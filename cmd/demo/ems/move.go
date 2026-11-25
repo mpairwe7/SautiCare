@@ -68,7 +68,7 @@ func (w *World) timers() {
 			if a := w.actor(lastFRKind(inc, w)); a != nil {
 				w.replaceFirst(inc, a.Kind, a.Label)
 			}
-		case inc.Mode == "pickup" && inc.Pickup == "":
+		case inc.Mode == "pickup" && inc.Pickup == "" && w.firstStage(inc) == SgWaitPickup:
 			w.requestPickup(inc, "")
 		}
 		if inc.open() && inc.Assessment == "" && inc.FR != "" && !inc.recheck.IsZero() && !w.now.Before(inc.recheck) {

@@ -13,6 +13,7 @@
 }
 
 .wordmark .x { font-weight: 500; color: var(--muted); margin: 0 2px; }
+.sim-clock.waiting { background: #dbe9fb; border-color: #9cc0ee; color: #174a8b; }
 .sim-clock { margin: 0; font-size: 13px; font-weight: 700; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; }
 
 /* Scenarios: a card per scenario, a button per branch. */

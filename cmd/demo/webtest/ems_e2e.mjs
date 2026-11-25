@@ -7,6 +7,10 @@
 //
 //   node cmd/demo/webtest/ems_e2e.mjs [base URL] [preset ...]
 //   node cmd/demo/webtest/ems_e2e.mjs http://127.0.0.1:7860 config feature smart mixed
+//   E2E_ONLY=S1-7A,S8 node cmd/demo/webtest/ems_e2e.mjs <url>   # some scenarios only
+//
+// Every answer window is 5 real minutes, so "Window", S4 and S5-noack each
+// wait that long; a full run takes about 20 minutes per phone combination.
 //
 // It resets the demo's ambulance world: do not run it against a demo in use.
 
@@ -170,6 +174,19 @@ async function s3Start() {
 }
 
 const SCENARIOS = {
+  "Window": async () => {
+    // Nobody answers VHT 1: the next nearest is asked only after 5 real minutes.
+    await report("caller-1");
+    expect(v.effective === 1, `the clock runs in real time while VHT 1 is asked, not x${v.effective}`);
+    const t0 = Date.now();
+    await waitFor(offerTo("boda-1", "M3"), "VHT 1's 5 minutes, then Boda 1", { ms: 420000 });
+    const s = (Date.now() - t0) / 1000;
+    expect(s >= 290 && s <= 320, `VHT 1 had about 5 real minutes, not ${s.toFixed(0)} s`);
+    await choose("boda-1", "decline");
+    await choose("boda-3", "accept");
+    await waitFor(stage("boda-3", "on_scene"), "Boda 3 on scene", { fast: true });
+    await choose("boda-3", "assess:none");
+  },
   "S1-7A": async () => { await s1Start(); await choose("vht-1", "assess:ambulance"); expectMsgs({ "boda-1": ["M14"] }); await waitFor(offerTo("amb-4", "M11"), "M11"); await choose("amb-4", "ack"); expectMsgs({ "vht-1": ["M13"], "caller-1": ["M13"] }); await deliver("amb-4"); },
   "S1-7B": async () => { await s1Start(); await choose("vht-1", "assess:boda"); expectMsgs({ "amb-4": ["M14"] }); await waitFor(offerTo("boda-1", "M12"), "M12"); await choose("boda-1", "ack"); expectMsgs({ "vht-1": ["M13"], "caller-1": ["M13"] }); await bodaDelivers("boda-1"); },
   "S1-7C": async () => { await s1Start(); await choose("vht-1", "assess:none"); expectMsgs({ "boda-1": ["M14"], "amb-4": ["M14"] }); },
@@ -184,7 +201,7 @@ const SCENARIOS = {
     await waitFor(offerTo("vht-1", "M3"), "VHT 1's M3");
     await choose("vht-1", "decline", { sms: true });
     await waitFor(offerTo("boda-1", "M3"), "Boda 1 next (S2)");
-    await waitFor(offerTo("boda-3", "M3"), "Boda 1's timeout, then Boda 3", { ms: 60000 });
+    await waitFor(offerTo("boda-3", "M3"), "Boda 1's 5-minute timeout, then Boda 3", { ms: 420000 });
     await choose("boda-3", "decline");
     await waitFor(offerTo("vht-5", "M3"), "VHT 5 next (S3)");
     await choose("vht-5", "accept");
@@ -198,7 +215,7 @@ const SCENARIOS = {
   "S5-noack": async () => {
     await s1Start();
     await choose("vht-1", "assess:ambulance");
-    await waitFor(offerTo("amb-2", "M11"), "Ambulance 4's timeout, then Ambulance 2", { ms: 60000 });
+    await waitFor(offerTo("amb-2", "M11"), "Ambulance 4's 5-minute timeout, then Ambulance 2", { ms: 420000 });
     await choose("amb-2", "ack");
     await deliver("amb-2");
   },
@@ -221,16 +238,15 @@ const SCENARIOS = {
     await call("POST", "api/ems/pace", { pace: 20 });
     await report("caller-6", "illness");
     const asked = new Set();
-    for (let n = 0; !incOf("caller-6").escalation; n++) {
+    while (!incOf("caller-6").escalation) {
       await waitFor(() => incOf("caller-6").escalation || v.actors.some((a) => a.offers.some((o) => o.kind === "first")), "the next request");
       const o = v.actors.flatMap((a) => a.offers).find((x) => x.kind === "first");
       if (!o) continue;
       asked.add(o.actor);
-      if (n % 3 === 2) await waitFor(() => incOf("caller-6").escalation || !v.actors.some((a) => a.offers.some((x) => x.id === o.id)), "the lapse");
-      else await choose(o.actor, "decline").catch(() => {});
+      await choose(o.actor, "decline");
     }
     await call("POST", "api/ems/pace", { pace: BASE_PACE });
-    expect(asked.size >= 6, `responders asked in turn: ${asked.size}`);
+    expect(asked.size === 12, `every community responder asked in turn: ${asked.size}`);
     const inc = incOf("caller-6");
     const after = (Date.parse(inc.times.escalated) - Date.parse(inc.times.reported)) / 60000;
     expect(after >= 10, `escalated after the 10-minute search, not ${after.toFixed(1)} min`);
@@ -280,9 +296,11 @@ const SCENARIOS = {
   },
 };
 
+const ONLY = (process.env.E2E_ONLY || "").split(",").filter(Boolean);
 const results = [];
 for (const preset of PRESETS) {
   for (const [name, run] of Object.entries(SCENARIOS)) {
+    if (ONLY.length && !ONLY.includes(name)) continue;
     const t0 = Date.now();
     let outcome = "PASS";
     try {

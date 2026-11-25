@@ -48,8 +48,9 @@ const app = {
 
 const view = () => app.v;
 const live = () => Boolean(app.v) && !app.lost;
-// simNow estimates the simulated clock between polls.
-const simNow = () => (app.v ? Date.parse(app.v.now) + (Date.now() - app.readAt) * app.v.pace : Date.now());
+// simNow estimates the simulated clock between polls, at the pace it runs
+// now: real time while a request waits for an answer.
+const simNow = () => (app.v ? Date.parse(app.v.now) + (Date.now() - app.readAt) * (app.v.effective || app.v.pace) : Date.now());
 const simClock = (at) => {
   if (!app.v) return "";
   const t0 = app.v.incidents.length ? Math.min(...app.v.incidents.map((i) => Date.parse(i.times.reported))) : Date.parse(at);
@@ -199,7 +200,9 @@ async function closeIncident(id) {
 
 function renderClock() {
   const v = app.v;
-  $("#sim-clock").textContent = `Simulated time ${new Date(simNow()).toISOString().slice(11, 19)} · ×${v.pace}`;
+  const waiting = v.effective !== v.pace;
+  $("#sim-clock").textContent = `Simulated time ${new Date(simNow()).toISOString().slice(11, 19)} · ${waiting ? "real time: waiting for an answer" : "×" + v.pace}`;
+  $("#sim-clock").classList.toggle("waiting", waiting);
   const sel = $("#pace");
   if (sel.childElementCount !== v.paces.length) {
     sel.replaceChildren(...v.paces.map((p) => h("option", { value: String(p), text: p === 1 ? "Real time (×1)" : `×${p} faster` })));
@@ -279,8 +282,9 @@ async function play(sc, branch) {
   runCtl = new AbortController();
   const signal = runCtl.signal;
   const deps = {
-    // Requests are answered at x10, where a 60 s window is 6 real seconds;
-    // the runner goes to x30 only while people travel.
+    // Every answer window is 5 real minutes: the world runs in real time while
+    // a request waits. The runner answers at once, and goes to x30 while
+    // people travel.
     signal, gap: 500, pace: 10, fastPace: 30,
     view,
     sleep: (ms) => sleep(ms, signal),

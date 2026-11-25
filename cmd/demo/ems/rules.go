@@ -120,9 +120,9 @@ func (inc *Incident) needsStandby(kind Kind) bool {
 		return false
 	}
 	if kind == KindBoda {
-		return inc.needBoda && inc.FR != ""
+		return inc.needBoda && inc.FR != "" && inc.Transport == ""
 	}
-	return true
+	return inc.Ambulance == "" // an ambulance on the way needs no standby one
 }
 
 // spare: a standby unit every undecided incident of which has another
@@ -612,8 +612,8 @@ func (w *World) requestPickup(inc *Incident, replacing string) {
 		return
 	}
 	v := w.actor(inc.FR)
-	if v == nil || v.Kind != KindVHT {
-		return
+	if v == nil || v.Kind != KindVHT || w.firstStage(inc) != SgWaitPickup {
+		return // only a VHT still waiting is picked up: one already on scene is not
 	}
 	if replacing == "" && w.planSharedFromPickup(inc) {
 		return
@@ -652,7 +652,7 @@ func (w *World) acceptPickup(o *Offer, inc *Incident, a *Actor) {
 	}
 }
 
-// ---------- Shared trips (R13, S8): this demo's proposal ----------
+// ---------- Shared trips (R13, S8): the mechanism approved on 2026-11-25 ----------
 //
 // Two open incidents are linked when they are within the shared-trip link
 // radius. Responders are scarce for the second when no Available VHT or boda
@@ -882,10 +882,12 @@ func (w *World) acceptDispatch(o *Offer, inc *Incident, a *Actor) {
 	if j := w.job(a.ID, inc.ID, RoleStandby); j != nil {
 		w.dropJob(j)
 	}
-	w.leaveStandby(a)
-	w.retire(inc, KindAmbulance, "")
+	// The job first: covering the incidents it stood by for must not see
+	// this ambulance as free.
 	w.jobs = append(w.jobs, &Job{Actor: a.ID, Incident: inc.ID, Role: RoleAmbulance, Stage: SgMobilising, Since: w.now,
 		until: w.now.Add(w.cfg.Sim.Mobilise.Duration), replaced: o.replaces})
+	w.leaveStandby(a)
+	w.retire(inc, KindAmbulance, "")
 	inc.Facility = w.nearestFacility(inc.Victim).ID
 	w.stamp(inc, "ambulance_acknowledged")
 	if o.replaces != "" && o.replaces != "agent" {
@@ -937,11 +939,11 @@ func (w *World) acceptTransport(o *Offer, inc *Incident, a *Actor) {
 	if j := w.job(a.ID, inc.ID, RolePickup); j != nil {
 		w.dropJob(j) // the rider who brought the VHT is already on scene
 	}
-	w.leaveStandby(a)
-	w.retire(inc, KindBoda, "")
 	inc.needBoda = false
 	inc.Facility = w.nearestFacility(inc.Victim).ID
 	w.jobs = append(w.jobs, &Job{Actor: a.ID, Incident: inc.ID, Role: RoleTransport, Stage: stage, Since: w.now, replaced: o.replaces})
+	w.leaveStandby(a) // after the job: the rider is not free to cover anything
+	w.retire(inc, KindBoda, "")
 	w.stamp(inc, "transport_acknowledged")
 	w.m13(inc, a, false)
 }

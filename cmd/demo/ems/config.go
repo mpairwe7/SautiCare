@@ -36,7 +36,7 @@ type Point struct {
 }
 
 // Params are the design's configurable parameters, with this demo's
-// shared-trip proposal for S8.
+// shared-trip mechanism for S8 (approved 2026-11-25).
 type Params struct {
 	VHTRadiusM             float64         `yaml:"vht_radius_m" json:"vhtRadiusM"`
 	ResponseTimeout        config.Duration `yaml:"response_timeout" json:"-"`

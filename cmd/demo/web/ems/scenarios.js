@@ -99,13 +99,13 @@ export const SCENARIOS = [
     },
   },
   {
-    id: "S4", title: "S4 · Decline and timeout cascade", text: "Each no moves the call to the next nearest, and R2 picks the scenario again from their position.",
+    id: "S4", title: "S4 · Decline and timeout cascade", text: "Each no moves the call to the next nearest, and R2 picks the scenario again from their position. One rider lets his 5 minutes run out.",
     branches: {
       run: { label: "Play", steps: [
         step("Caller 1 reports at Test Market 1; VHT 1 is asked (M3)", async (d) => { await d.report("caller-1", "injury"); await d.wait(offerTo("vht-1"), "VHT 1's request"); }),
         step("VHT 1 declines (by SMS reply code on a feature phone)", (d) => d.choose("vht-1", "decline", { sms: true })),
         step("Without VHT 1, Boda 1 is nearer than any VHT: asked as S2", (d) => d.wait(offerTo("boda-1"), "Boda 1's request")),
-        step("Boda 1 does not answer: the response timeout runs out", (d) => d.wait(offerTo("boda-3"), "the timeout, then Boda 3")),
+        step("Boda 1 does not answer: after his 5 minutes (real time) the request lapses", (d) => d.wait(offerTo("boda-3"), "the timeout, then Boda 3", { ms: 420000 })),
         step("Boda 3 declines", (d) => d.choose("boda-3", "decline")),
         step("VHT 5 is next: past 300 m, so S3 follows", (d) => d.wait(offerTo("vht-5"), "VHT 5's request")),
         step("VHT 5 accepts; the caller is told (M5); a pick-up is asked (M8)", (d) => d.choose("vht-5", "accept")),
@@ -117,11 +117,11 @@ export const SCENARIOS = [
     },
   },
   {
-    id: "S5", title: "S5 · The ambulance cannot go", text: "The standby ambulance does not acknowledge: the next nearest goes; with none, the agent at once.",
+    id: "S5", title: "S5 · The ambulance cannot go", text: "The standby ambulance lets its 5 minutes run out: the next nearest goes; with none free, the agent at once.",
     branches: {
       A: { label: "No acknowledgement", steps: [...S1_START,
         step("VHT 1: ambulance needed (M10); Ambulance 4 dispatched (M11)", (d) => d.choose("vht-1", "assess:ambulance")),
-        step("Ambulance 4 does not acknowledge in time: Ambulance 2, the next nearest, gets M11", (d) => d.wait(offerTo("amb-2"), "the timeout, then Ambulance 2")),
+        step("Ambulance 4 does not acknowledge within its 5 minutes (real time): Ambulance 2, the next nearest, gets M11", (d) => d.wait(offerTo("amb-2"), "the timeout, then Ambulance 2", { ms: 420000 })),
         step("Ambulance 2 acknowledges (M13)", (d) => d.choose("amb-2", "ack")),
         ...deliver("Ambulance 2")] },
       B: { label: "None available", steps: [
@@ -138,19 +138,17 @@ export const SCENARIOS = [
     },
   },
   {
-    id: "S6", title: "S6 · Nobody accepts", text: "Every responder asked declines or lets it lapse: after the 10-minute search the agent takes over.",
+    id: "S6", title: "S6 · Nobody accepts", text: "Every responder asked declines: after the 10-minute search the agent takes over. (S4 and S5 show a request left to run out.)",
     pace: 20,
     branches: {
       run: { label: "Play", steps: [
         step("Caller 6 reports at Test Well 2; Ambulance 1 on standby (M2)", (d) => d.report("caller-6", "illness")),
-        step("Each responder asked declines, or lets the request lapse (every third), nearest first, until the search time ends", async (d) => {
+        step("Each responder asked declines in turn, nearest first; then the search runs on until its 10 minutes end", async (d) => {
           const escalated = (v) => Boolean(incOf("caller-6")(v)?.escalation);
-          for (let n = 0; !escalated(d.view()); n++) {
-            await d.wait((v) => escalated(v) || v.actors.some((a) => a.offers.some((o) => o.kind === "first")), "the next request", { ms: 120000 });
+          while (!escalated(d.view())) {
+            await d.wait((v) => escalated(v) || v.actors.some((a) => a.offers.some((o) => o.kind === "first")), "the next request or the escalation", { ms: 240000, fast: true });
             const o = d.view().actors.flatMap((a) => a.offers).find((x) => x.kind === "first");
-            if (!o) continue;
-            if (n % 3 === 2) await d.wait((v) => escalated(v) || !v.actors.some((a) => a.offers.some((x) => x.id === o.id)), "the request to lapse", { ms: 120000 });
-            else await d.choose(o.actor, "decline").catch(() => {}); // it may lapse first: the answer is no either way
+            if (o) await d.choose(o.actor, "decline");
           }
         }),
         step("Escalated (M16 to the agent, M17 to the caller): the agent dispatches the standby ambulance", async (d) => {

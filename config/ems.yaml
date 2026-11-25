@@ -4,28 +4,31 @@
 # Ungated demo configuration: it is not a study protocol parameter, and no
 # Sauti service reads it. The dispatch rules (R1-R13) are code; every value
 # below is configuration, as the design asks. Values the design marks
-# Proposed are defaults to be confirmed; the shared-trip values are this
-# demo's proposal for S8, which the design asks to be agreed before it is
-# built for real.
-version: "ems-demo-2026-11-25"
+# Proposed are defaults to be confirmed. The answer windows are 5 minutes
+# (the design proposed 60 s), and the S8 shared trip as proposed here was
+# approved on 2026-11-25.
+version: "ems-demo-2026-11-25b"
 
 params:
   vht_radius_m: 300                # Given: a VHT this close walks (S1); farther, a boda rider picks them up (S3)
-  response_timeout: 60s            # Proposed: accept or decline (M3, M8, M18, M19)
-  ack_timeout: 60s                 # Proposed: dispatch, pick-up and transport acknowledgement (M11, M12)
+  response_timeout: 5m             # Chosen (the design proposed 60 s): accept or decline (M3, M8, M18, M19)
+  ack_timeout: 5m                  # Chosen (the design proposed 60 s): dispatch and transport acknowledgement (M11, M12)
   search_before_escalation: 10m    # Given: then the 24/7 human agent takes over (R12)
   standby_expiry: 30m              # Proposed: then the platform re-checks with the first responder
   distance: straight_line          # Proposed for the demo; road travel time later
-  ussd_push_lifetime: 30s          # a network-initiated USSD session ends quickly; the SMS fallback follows
+  ussd_push_lifetime: 2m           # a network-initiated USSD session ends within about 3 minutes; the SMS fallback follows
   ambulance_baseline_min: 50       # EMS today: an ambulance reaches the incident 50-60 minutes after it is notified
   ambulance_baseline_max: 60
-  shared_trip_link_radius_m: 1500  # Proposal (S8): two open incidents this close are linked
-  shared_trip_area_radius_m: 1000  # Proposal (S8): responders are scarce when no other Available one is this close
+  shared_trip_link_radius_m: 1500  # Approved (S8): two open incidents this close are linked
+  shared_trip_area_radius_m: 1000  # Approved (S8): responders are scarce when no other Available one is this close
 
 # The simulated world: how fast people move and how long things take on the
 # ground. Demo only; the dispatch rules never read these.
 simulation:
-  pace: 10                  # simulated seconds per real second; the page can change it
+  # Simulated seconds per real second; the page can change it. While any
+  # request waits for a person's answer the clock runs at real time (x1),
+  # so every answer window above is that long in real time too.
+  pace: 10
   walk_kmh: 4.5             # a VHT on foot
   boda_kmh: 25              # a boda boda in town
   ambulance_kmh: 20         # an ambulance in Kampala traffic

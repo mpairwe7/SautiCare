@@ -97,19 +97,19 @@ export function renderParams(mount, v) {
   const s = (x) => (x >= 60 ? (x % 60 ? (x / 60).toFixed(1) : x / 60) + " min" : x + " s");
   const rows = [
     ["VHT radius", p.vhtRadiusM + " m", "Given", "A VHT this close walks (S1); farther, a boda rider brings them (S3)"],
-    ["Response timeout", s(p.responseTimeoutS), "Proposed", "Accept or decline: M3, M8, M18, M19"],
-    ["Acknowledgement timeout", s(p.ackTimeoutS), "Proposed", "Dispatch and transport: M11, M12"],
+    ["Response timeout", s(p.responseTimeoutS), "Chosen", "Accept or decline: M3, M8, M18, M19. Real time: the clock slows while a request waits"],
+    ["Acknowledgement timeout", s(p.ackTimeoutS), "Chosen", "Dispatch and transport: M11, M12. Real time too"],
     ["Search before escalation", s(p.searchS), "Given", "Then the 24/7 agent takes over (R12)"],
     ["Standby expiry", s(p.standbyExpiryS), "Proposed", "Then the platform re-checks with the first responder"],
     ["Distance measure", p.distance.replace("_", " "), "Proposed", "Road travel time later"],
     ["USSD push lifetime", s(p.pushS), "Network", "Then the SMS fallback with reply codes"],
     ["Ambulance baseline", `${p.baselineMin}–${p.baselineMax} min`, "Given", "EMS today, from notified to arrival"],
-    ["Shared trip: link radius", p.linkRadiusM + " m", "Proposal", "Two open incidents this close are linked (S8)"],
-    ["Shared trip: scarcity radius", p.areaRadiusM + " m", "Proposal", "No other Available responder this close (S8)"],
+    ["Shared trip: link radius", p.linkRadiusM + " m", "Approved", "Two open incidents this close are linked (S8)"],
+    ["Shared trip: scarcity radius", p.areaRadiusM + " m", "Approved", "No other Available responder this close (S8)"],
     ["Speeds (simulation)", `walk ${p.walkKmh}, boda ${p.bodaKmh}, ambulance ${p.ambulanceKmh} km/h`, "Demo", "Straight lines"],
     ["Ambulance mobilisation", s(p.mobiliseS), "Demo", "From acknowledging to leaving, on standby"],
   ];
   mount.replaceChildren(h("table", { class: "params" }, h("thead", {}, h("tr", {}, ["Parameter", "Value", "Status", "What it does"].map((x) => h("th", { text: x })))),
     h("tbody", {}, rows.map((r) => h("tr", {}, r.map((x, i) => (i === 0 ? h("th", { scope: "row", text: x }) : h("td", { text: x }))))))),
-  h("p", { class: "hint", text: `Read from config/ems.yaml (${v.version}). The page's pace speeds the simulated clock up; every time shown is simulated.` }));
+  h("p", { class: "hint", text: `Read from config/ems.yaml (${v.version}). Every time shown is on one simulated clock: real time while a request waits for an answer, the page's pace otherwise.` }));
 }

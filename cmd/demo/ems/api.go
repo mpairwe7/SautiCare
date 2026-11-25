@@ -262,7 +262,8 @@ func clean(s string) string {
 type View struct {
 	Run        int            `json:"run"`
 	Now        time.Time      `json:"now"`
-	Pace       float64        `json:"pace"`
+	Pace       float64        `json:"pace"`      // the chosen pace
+	Effective  float64        `json:"effective"` // the clock's pace now: 1 while a request waits for an answer
 	Paces      []float64      `json:"paces"`
 	Code       string         `json:"code"`
 	Version    string         `json:"version"`
@@ -406,7 +407,7 @@ func (w *World) Snapshot(wall time.Time) View {
 	defer w.mu.Unlock()
 	w.tick(wall)
 	p, s := w.cfg.Params, w.cfg.Sim
-	v := View{Run: w.run, Now: w.now, Pace: w.pace, Paces: Paces, Code: Code, Version: w.cfg.Version, Bases: w.cfg.Bases,
+	v := View{Run: w.run, Now: w.now, Pace: w.pace, Effective: w.effectivePace(), Paces: Paces, Code: Code, Version: w.cfg.Version, Bases: w.cfg.Bases,
 		Wards: w.geo.Wards, Landmarks: w.geo.Landmarks, Facilities: w.geo.Facilities,
 		Params: ParamsView{VHTRadiusM: p.VHTRadiusM, ResponseTimeoutS: p.ResponseTimeout.Seconds(), AckTimeoutS: p.AckTimeout.Seconds(),
 			SearchS: p.SearchBeforeEscalation.Seconds(), StandbyExpiryS: p.StandbyExpiry.Seconds(), PushS: p.USSDPushLifetime.Seconds(),

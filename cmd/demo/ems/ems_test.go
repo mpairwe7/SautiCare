@@ -307,6 +307,9 @@ func TestS1A_AmbulanceNeeded(t *testing.T) {
 			h.mustGet("amb-4", "M11")
 			h.mustGet("boda-1", "M14")
 			h.choose("amb-4", "ack")
+			if len(h.w.offers) != 0 {
+				t.Fatalf("nobody is asked anything once the ambulance acknowledged: %+v", h.w.offers)
+			}
 			h.mustGet("vht-1", "M13")
 			h.mustGet("caller-1", "M13")
 			h.until("ambulance on scene", 80, func() bool { return h.stage("amb-4") == SgPickupReady })
@@ -483,7 +486,7 @@ func TestS4_DeclineMovesToTheNextNearestAndChangesTheScenario(t *testing.T) {
 	}
 	// Boda 1 lets it time out; Boda 3 is next, then VHT 5 (farther than
 	// 300 m: S3).
-	h.until("boda-1 times out", 5, func() bool { return h.offerTo("boda-3") != nil })
+	h.until("boda-1 times out", 400, func() bool { return h.offerTo("boda-3") != nil })
 	h.choose("boda-3", "decline")
 	if o := h.offerTo("vht-5"); o == nil || o.mode != "pickup" {
 		t.Fatalf("vht-5 next, as S3: %+v", h.w.offers)
@@ -511,7 +514,7 @@ func TestS5_NoAcknowledgementGoesToTheNextAmbulance(t *testing.T) {
 	h := s1(t, "")
 	h.choose("vht-1", "assess:ambulance")
 	h.mustGet("amb-4", "M11")
-	h.until("amb-4 times out; amb-2 dispatched", 5, func() bool { return h.offerTo("amb-2") != nil })
+	h.until("amb-4 times out; amb-2 dispatched", 400, func() bool { return h.offerTo("amb-2") != nil })
 	if h.offerTo("amb-2").Msg != "M11" {
 		t.Fatal(h.offerTo("amb-2").Msg)
 	}
@@ -669,6 +672,10 @@ func TestS8_SharedTripAndSharedStandby(t *testing.T) {
 	if i1.FR != "vht-4" || i2.FR != "boda-5" {
 		t.Fatalf("first responders %s %s", i1.FR, i2.FR)
 	}
+	h.step()
+	if len(h.w.offers) != 0 {
+		t.Fatalf("once both are on scene nobody is asked anything (no pick-up for a VHT already there): %+v", h.w.offers)
+	}
 	// Incident 2 confirms first: it gets the standby ambulance nearest it
 	// (Ambulance 3); Ambulance 4 stays on standby for incident 1.
 	h.choose("boda-5", "assess:ambulance")
@@ -695,6 +702,34 @@ func (h *harness) standby(inc *Incident) []string {
 	return out
 }
 
+// ---------- The answer window ----------
+
+// A request gives its actor 5 minutes of real time, whatever the pace: the
+// clock runs at real time while a request waits for an answer, and at the
+// pace while people travel.
+func TestAnswerWindowIsFiveRealMinutes(t *testing.T) {
+	h := loadWorld(t)
+	inc := h.report("caller-1")
+	if h.w.effectivePace() != 1 {
+		t.Fatalf("the clock runs at x%v while VHT 1 is asked, want real time", h.w.effectivePace())
+	}
+	start, simStart := h.wall, h.w.now
+	h.until("VHT 1's request lapses", 400, func() bool { return h.offerTo("vht-1") == nil })
+	if got := h.wall.Sub(start); got < 5*time.Minute || got > 5*time.Minute+2*time.Second {
+		t.Errorf("VHT 1 had %s of real time to answer, want 5 minutes", got)
+	}
+	if got := h.w.now.Sub(simStart); got < 5*time.Minute || got > 5*time.Minute+2*time.Second {
+		t.Errorf("the timeline shows %s for the wait, want the same 5 minutes", got)
+	}
+	if o := h.offerTo("boda-1"); o == nil || o.Incident != inc.ID {
+		t.Fatalf("only then is the next nearest asked: %+v", h.w.offers)
+	}
+	h.choose("boda-1", "accept")
+	if h.w.effectivePace() != 30 {
+		t.Fatalf("with nobody asked, the clock runs at the pace: x%v", h.w.effectivePace())
+	}
+}
+
 // ---------- Channels ----------
 
 func TestFeaturePhonePushThenSMSFallback(t *testing.T) {
@@ -705,9 +740,13 @@ func TestFeaturePhonePushThenSMSFallback(t *testing.T) {
 	if !o.Push {
 		t.Fatal("a feature phone gets a USSD push")
 	}
-	h.step() // 30 s: the USSD session lapses, before the 60 s response timeout
-	if o.Push || !h.got("vht-1", "M3") {
-		t.Fatal("the push lapses and the SMS fallback follows")
+	start := h.wall
+	h.until("the USSD session lapses", 200, func() bool { return !o.Push })
+	if got := h.wall.Sub(start); got < 2*time.Minute || got > 2*time.Minute+2*time.Second {
+		t.Errorf("the push lasted %s of real time, want the 2-minute lifetime", got)
+	}
+	if !h.got("vht-1", "M3") || h.offerTo("vht-1") == nil {
+		t.Fatal("the SMS fallback follows, inside the 5-minute response window")
 	}
 	if _, err := h.w.SMS(h.wall, "vht-1", "1"); err != nil {
 		t.Fatal(err)

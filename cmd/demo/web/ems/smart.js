@@ -210,7 +210,7 @@ export class SmartApp {
     if (o) {
       const left = Date.parse(o.deadline) - this.ctx.now();
       kids.push(h("section", { class: "sp-card alert" }, h("h3", { text: `${o.msg} · ${o.title}` }), h("p", { class: "sp-text", text: o.text }),
-        h("p", { class: "sp-small", text: `Answer within ${mmss(left)} (simulated time), or Sauti asks the next nearest.` })));
+        h("p", { class: "sp-small", text: `Answer within ${mmss(left)}, or Sauti asks the next nearest.` })));
       const oi = v.incidents.find((x) => x.id === o.incident);
       if (oi) kids.push(miniMap(v, { me: a.pos, dest: oi.at, route: oi.at }));
       kids.push(h("div", { class: "sp-actions two" }, o.options.map((op) => this.btn(op.label, op.act, op.act.startsWith("decline") ? "alt" : ""))));

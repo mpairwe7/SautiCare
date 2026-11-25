@@ -339,15 +339,28 @@ func (w *World) Reset(wall time.Time) {
 	w.reset(wall)
 }
 
-// advance moves simulated time on to the wall time given, at the pace.
+// advance moves simulated time on to the wall time given, at the effective
+// pace.
 func (w *World) advance(wall time.Time) time.Duration {
 	if wall.Before(w.wall) {
 		return 0
 	}
-	d := time.Duration(float64(wall.Sub(w.wall)) * w.pace)
+	d := time.Duration(float64(wall.Sub(w.wall)) * w.effectivePace())
 	w.wall = wall
 	w.now = w.now.Add(d)
 	return d
+}
+
+// effectivePace is the pace the clock runs at now: real time (x1) while any
+// request waits for a person's answer, so every answer window (M3, M8, M11,
+// M12, M18, M19) lasts as long in real time as it says; the chosen pace
+// otherwise, while people travel. One clock keeps every timestamp
+// consistent: a 5-minute wait shows as 5 minutes on the timeline.
+func (w *World) effectivePace() float64 {
+	if len(w.offers) > 0 {
+		return 1
+	}
+	return w.pace
 }
 
 // SetPace changes the simulation speed from now on.
