@@ -304,7 +304,7 @@ func pressFor(inc boardIncident, phones []phone) pressed {
 		out.wake, out.harder = true, true
 		asked := 0
 		for _, a := range inc.Alerts {
-			if a.Role != role || !(a.Outcome == "pending" || (a.Outcome == "no_response" && looking)) {
+			if a.Role != role || (a.Outcome != "pending" && (a.Outcome != "no_response" || !looking)) {
 				continue
 			}
 			asked++
