@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"sautihealth.com/sauti/cmd/demo/ems"
 	"sautihealth.com/sauti/internal/config"
 	"sautihealth.com/sauti/internal/location"
 	"sautihealth.com/sauti/internal/pii"
@@ -45,6 +46,7 @@ type app struct {
 	cfg config.Bundle
 	gaz location.File
 	geo mapView
+	ems *ems.World // the ambulance dispatch option (ems_web.go); nil when not configured
 
 	mu    sync.Mutex
 	st    *stack
@@ -138,6 +140,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /api/share", a.share)
 	mux.HandleFunc("POST /api/arrival", a.arrival)
 	mux.HandleFunc("POST /api/arrival-pace", a.arrivalPace)
+	a.emsRoutes(mux)
 	return headers(mux)
 }
 

@@ -1,0 +1,88 @@
+# Sauti Care x EMS Uganda: the ambulance dispatch option, as the demo runs it
+# (cmd/demo/ems; the design is "Sauti Care x EMS Ambulance Dispatch").
+#
+# Ungated demo configuration: it is not a study protocol parameter, and no
+# Sauti service reads it. The dispatch rules (R1-R13) are code; every value
+# below is configuration, as the design asks. Values the design marks
+# Proposed are defaults to be confirmed; the shared-trip values are this
+# demo's proposal for S8, which the design asks to be agreed before it is
+# built for real.
+version: "ems-demo-2026-11-25"
+
+params:
+  vht_radius_m: 300                # Given: a VHT this close walks (S1); farther, a boda rider picks them up (S3)
+  response_timeout: 60s            # Proposed: accept or decline (M3, M8, M18, M19)
+  ack_timeout: 60s                 # Proposed: dispatch, pick-up and transport acknowledgement (M11, M12)
+  search_before_escalation: 10m    # Given: then the 24/7 human agent takes over (R12)
+  standby_expiry: 30m              # Proposed: then the platform re-checks with the first responder
+  distance: straight_line          # Proposed for the demo; road travel time later
+  ussd_push_lifetime: 30s          # a network-initiated USSD session ends quickly; the SMS fallback follows
+  ambulance_baseline_min: 50       # EMS today: an ambulance reaches the incident 50-60 minutes after it is notified
+  ambulance_baseline_max: 60
+  shared_trip_link_radius_m: 1500  # Proposal (S8): two open incidents this close are linked
+  shared_trip_area_radius_m: 1000  # Proposal (S8): responders are scarce when no other Available one is this close
+
+# The simulated world: how fast people move and how long things take on the
+# ground. Demo only; the dispatch rules never read these.
+simulation:
+  pace: 10                  # simulated seconds per real second; the page can change it
+  walk_kmh: 4.5             # a VHT on foot
+  boda_kmh: 25              # a boda boda in town
+  ambulance_kmh: 20         # an ambulance in Kampala traffic
+  ambulance_mobilise: 2m    # from acknowledging the dispatch to leaving (the crew is ready: on standby)
+  boda_on_scene: 1m         # a boda rider helping the victim on before leaving
+  boarding: 30s             # a VHT getting on the boda
+
+# Ambulance stations of EMS Uganda (synthetic names and points), around the
+# demo's four placeholder wards.
+bases:
+  - {id: ems_north, name: "EMS Base North", point: {lat: 0.3975, lon: 32.5585}}
+  - {id: ems_east, name: "EMS Base East", point: {lat: 0.3790, lon: 32.5755}}
+  - {id: ems_southwest, name: "EMS Base South-West", point: {lat: 0.3585, lon: 32.5480}}
+  - {id: ems_west, name: "EMS Base West", point: {lat: 0.3770, lon: 32.5440}}
+  - {id: ems_southeast, name: "EMS Base South-East", point: {lat: 0.3600, lon: 32.5700}}
+
+# The actors. Synthetic labels and numbers; every phone type can be changed
+# on the page. Each caller stands at a gazetteer landmark, so a call from a
+# basic phone (ward, then landmark) and one from a smartphone (GPS) start at
+# the same place. The layout gives each scenario its own corner of the map:
+#   Caller 1, Test Market 1:  VHT 1 222 m away walks (S1); Boda 1 438 m is the
+#                             standby rider; Boda 3 735 m replaces him (S7);
+#                             if VHT 1 declines, Boda 1 is next (S4 -> S2).
+#   Caller 2, Test School 2:  Boda 2 113 m is nearer than any VHT (S2).
+#   Caller 3, Test Market 3:  VHT 3 488 m is nearest but past 300 m, Boda 4 is
+#                             the rider nearest VHT 3 (S3).
+#   Callers 4 and 5, Test Market 4 and Test Church 4, 567 m apart: VHT 4 and
+#                             Boda 5 are the only responders within 1 km (S8).
+#   Caller 6, Test Well 2:    a spare caller anywhere on the map.
+# Ambulances: each site has a nearest and a next nearest (S5); Ambulance 3 is
+# nearest both S8 sites, so the second call puts Ambulance 4 on standby (R9).
+actors:
+  - {id: caller-1, label: "Caller 1", kind: caller, phone: "+256772000301", device: smart, landmark: w01_market}
+  - {id: caller-2, label: "Caller 2", kind: caller, phone: "+256772000302", device: feature, landmark: w02_school}
+  - {id: caller-3, label: "Caller 3", kind: caller, phone: "+256772000303", device: smart, landmark: w03_market}
+  - {id: caller-4, label: "Caller 4", kind: caller, phone: "+256772000304", device: feature, landmark: w04_market}
+  - {id: caller-5, label: "Caller 5", kind: caller, phone: "+256772000305", device: smart, landmark: w04_church}
+  - {id: caller-6, label: "Caller 6", kind: caller, phone: "+256772000306", device: feature, landmark: w02_well}
+
+  - {id: vht-1, label: "VHT 1", kind: vht, phone: "+256772000311", device: feature, home: {lat: 0.3758, lon: 32.5588}}
+  - {id: vht-2, label: "VHT 2", kind: vht, phone: "+256772000312", device: smart, home: {lat: 0.3902, lon: 32.5598}}
+  - {id: vht-3, label: "VHT 3", kind: vht, phone: "+256772000313", device: feature, home: {lat: 0.3728, lon: 32.5640}}
+  - {id: vht-4, label: "VHT 4", kind: vht, phone: "+256772000314", device: smart, home: {lat: 0.3655, lon: 32.5575}}
+  - {id: vht-5, label: "VHT 5", kind: vht, phone: "+256772000315", device: feature, home: {lat: 0.3828, lon: 32.5536}}
+  - {id: vht-6, label: "VHT 6", kind: vht, phone: "+256772000316", device: smart, home: {lat: 0.3745, lon: 32.5675}}
+
+  - {id: boda-1, label: "Boda 1", kind: boda, phone: "+256772000321", device: smart, home: {lat: 0.3805, lon: 32.5590}}
+  - {id: boda-2, label: "Boda 2", kind: boda, phone: "+256772000322", device: feature, home: {lat: 0.3890, lon: 32.5630}}
+  - {id: boda-3, label: "Boda 3", kind: boda, phone: "+256772000323", device: smart, home: {lat: 0.3835, lon: 32.5560}}
+  - {id: boda-4, label: "Boda 4", kind: boda, phone: "+256772000324", device: smart, home: {lat: 0.3760, lon: 32.5650}}
+  - {id: boda-5, label: "Boda 5", kind: boda, phone: "+256772000325", device: feature, home: {lat: 0.3690, lon: 32.5560}}
+  - {id: boda-6, label: "Boda 6", kind: boda, phone: "+256772000326", device: feature, home: {lat: 0.3925, lon: 32.5645}}
+
+  - {id: amb-1, label: "Ambulance 1", kind: ambulance, phone: "+256772000331", device: smart, base: ems_north}
+  - {id: amb-2, label: "Ambulance 2", kind: ambulance, phone: "+256772000332", device: feature, base: ems_east}
+  - {id: amb-3, label: "Ambulance 3", kind: ambulance, phone: "+256772000333", device: smart, base: ems_southwest}
+  - {id: amb-4, label: "Ambulance 4", kind: ambulance, phone: "+256772000334", device: smart, base: ems_west}
+  - {id: amb-5, label: "Ambulance 5", kind: ambulance, phone: "+256772000335", device: smart, base: ems_southeast}
+
+  - {id: agent, label: "Agent on duty", kind: agent, phone: "+256772000340", device: smart}

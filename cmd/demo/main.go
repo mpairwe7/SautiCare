@@ -80,9 +80,16 @@ func run(log *slog.Logger, args, environ []string) error {
 		return err
 	}
 
+	world, err := loadEMS(o.configDir, gaz, geo, time.Now())
+	if err != nil {
+		return fmt.Errorf("demo: the ambulance dispatch option (config/ems.yaml): %w", err)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	a := newApp(ctx, o, log, cfg, gaz, geo)
+	a.ems = world
+	go runEMS(ctx, world)
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", o.addr)
 	if err != nil {
 		return err

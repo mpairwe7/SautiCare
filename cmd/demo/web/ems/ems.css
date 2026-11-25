@@ -1,0 +1,178 @@
+/* The ambulance dispatch option's page, on top of app.css: the same
+   tokens, controls and phones, plus the crew screen, the agent screen and
+   the map of actors. */
+
+:root {
+  --k-vht: #7a3fb0;
+  --k-boda: #c2410c;
+  --k-amb: #b42318;
+  --k-caller: #1f5fb0;
+  --st-notified: #2a78d6;
+  --st-standby: #d08700;
+  --st-engaged: #1baf7a;
+}
+
+.wordmark .x { font-weight: 500; color: var(--muted); margin: 0 2px; }
+.sim-clock { margin: 0; font-size: 13px; font-weight: 700; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; }
+
+/* Scenarios: a card per scenario, a button per branch. */
+.ems-scenarios { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.ems-sc { cursor: default; }
+.ems-sc:hover { border-color: var(--line-strong); background: var(--panel); }
+.branches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.branch { font: inherit; font-size: 13px; font-weight: 700; padding: 6px 12px; min-height: 32px; border-radius: 999px; cursor: pointer; border: 1px solid var(--brand); background: var(--brand); color: var(--lime); }
+.branch:hover:not(:disabled) { background: #2a262b; }
+.branch:disabled { opacity: 0.45; cursor: not-allowed; }
+.branch.running, .branch.running:disabled { opacity: 1; background: var(--lime); color: var(--brand); }
+.ems-run .autopilot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
+.ems-run .ap-delay select { max-width: 100%; min-width: 0; flex: 1 1 12em; }
+.ems-run .ap-delay { flex-wrap: wrap; }
+
+/* Four panels of phones and screens. */
+.ems-phones { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+.tab-state.st-notified, .tab-state.alert { color: var(--t-pending); }
+.tab-state.st-standby { color: var(--t-yellow); }
+.tab-state.st-engaged { color: var(--t-green); }
+.tab-state.st-unavailable { color: var(--muted); }
+.tab[aria-selected="true"] .tab-state { color: var(--lime); }
+
+.chip { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: var(--line); color: var(--ink); }
+.chip.st-notified { background: #dbe9fb; color: #174a8b; }
+.chip.st-standby { background: #fdf0d2; color: #7a4a00; }
+.chip.st-engaged { background: #d7f2e5; color: #05603a; }
+.chip.st-unavailable { background: #eceae6; color: var(--muted); }
+
+/* A feature phone's SMS reply. */
+.sms-reply { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 8px 0 0; font-size: 13px; }
+.sms-reply label { flex: 1 1 100%; color: var(--muted); font-weight: 600; }
+.sms-reply-input { font: 15px var(--mono); width: 80px; min-height: 32px; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: 8px; }
+.sms-reply-note { margin: 4px 0 0; font-size: 12px; color: var(--t-red); min-height: 0; }
+.msgs li.out { background: #eef4fd; border-color: #c9dcf5; margin-left: 24px; }
+
+/* Smartphone extras. */
+.sp-card.standby { border-color: #f0d9a8; background: var(--amber-tint); }
+.sp-call { font: inherit; font-size: 13px; font-weight: 800; padding: 6px 12px; min-height: 32px; border-radius: 999px; border: 1px solid #067647; background: #067647; color: #fff; cursor: pointer; flex: none; }
+.sp-map .other { stroke: #fff; stroke-width: 2; }
+.sp-map .other.k-vht { fill: var(--k-vht); }
+.sp-map .other.k-boda { fill: var(--k-boda); }
+.sp-map .other.k-ambulance { fill: var(--k-amb); }
+.sp-map .other.k-caller { fill: var(--k-caller); }
+.notes li { align-items: flex-start; }
+.notes small { color: var(--muted); white-space: nowrap; }
+
+/* The ambulance crew screen: a tablet in the cab. */
+.crew { background: #0f1720; color: #e7edf3; border-radius: 22px; padding: 14px; box-shadow: 0 10px 24px rgba(16, 13, 16, 0.2); max-width: 420px; margin: 0 auto; }
+.crew.driven { box-shadow: 0 0 0 3px var(--lime), 0 10px 24px rgba(16, 13, 16, 0.2); }
+.crew-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 2px 4px 10px; border-bottom: 1px solid #2a3542; }
+.crew-head h3 { font-size: 18px; color: #fff; }
+.crew-brand { margin: 0 0 2px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #ff8a7a; }
+.crew-meta { margin: 0; font-size: 12px; color: #a9b6c3; text-align: right; }
+.crew-body { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; min-height: 420px; }
+.crew .sp-card { border-color: #2a3542; background: #16212c; color: #e7edf3; }
+.crew .sp-card h3 { color: #a9b6c3; }
+.crew .sp-card.alert { border-color: #ff8a7a; background: #3a1714; }
+.crew .sp-card.standby { border-color: #8a6a1c; background: #2b2412; }
+.crew .sp-text, .crew .sp-row { color: #e7edf3; }
+.crew .sp-small, .crew .sp-sub { color: #a9b6c3; }
+.crew .sp-btn { background: var(--lime); color: var(--brand); border-color: var(--lime); }
+.crew .sp-btn.alt { background: transparent; color: #e7edf3; border-color: #4b5966; }
+.crew .sp-toast { background: #1b2d1c; border-color: #3f6b2c; color: #c9f44b; }
+.crew .sp-toast.bad { background: #3a1714; border-color: #ff8a7a; color: #ffb4a8; }
+.crew .sp-map { border-color: #2a3542; }
+.crew .sp-recent li { border-color: #2a3542; }
+.crew .sp-recent small { color: #a9b6c3; }
+
+/* The map of actors. */
+.ems-map-panel .map-mount { height: clamp(520px, 78vh, 860px); }
+.ems-base path { fill: #dbe9fb; stroke: #174a8b; stroke-width: 1.5; }
+.ems-base text { font-size: 11px; font-weight: 700; fill: #174a8b; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.vht-radius { fill: rgba(122, 63, 176, 0.06); stroke: var(--k-vht); stroke-width: 1.25; stroke-dasharray: 4 4; }
+.ln { stroke-linecap: round; fill: none; }
+.ln.offer { stroke: var(--st-notified); stroke-width: 2; stroke-dasharray: 6 4; animation: march 0.9s linear infinite; }
+.ln.standby { stroke: var(--st-standby); stroke-width: 1.75; stroke-dasharray: 1.5 5; }
+.ln.route { stroke-width: 2.5; opacity: 0.85; }
+.ln.route.k-vht { stroke: var(--k-vht); }
+.ln.route.k-boda { stroke: var(--k-boda); }
+.ln.route.k-ambulance { stroke: var(--k-amb); stroke-width: 3; }
+.inc-pin { cursor: pointer; }
+.inc-pin:focus { outline: none; }
+.inc-pin .dot { fill: #8a8781; stroke: #fff; stroke-width: 2; }
+.inc-pin.active .dot { fill: var(--red); }
+.inc-pin.esc.active .dot { fill: #7a271a; }
+.inc-pin .letter { font-size: 14px; font-weight: 900; text-anchor: middle; fill: #fff; pointer-events: none; }
+.inc-pin .pulse { fill: none; stroke: var(--red); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: pulse 1.8s ease-out infinite; }
+.inc-pin.hl .dot, .inc-pin:focus-visible .dot { stroke: var(--brand); stroke-width: 3.5; }
+.inc-pin:not(.active) { opacity: 0.55; }
+.actor { cursor: pointer; }
+.actor:focus { outline: none; }
+.actor .body { stroke: #fff; stroke-width: 2; }
+.actor.k-caller .body { fill: var(--k-caller); }
+.actor.k-vht .body { fill: var(--k-vht); }
+.actor.k-boda .body { fill: var(--k-boda); }
+.actor.k-ambulance .body { fill: var(--k-amb); }
+.actor .tag { font-size: 10.5px; font-weight: 800; text-anchor: middle; fill: #fff; pointer-events: none; }
+.actor .halo { fill: none; stroke: transparent; stroke-width: 3; }
+.actor.st-notified .halo { stroke: var(--st-notified); animation: pulse 1.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.actor.st-standby .halo { stroke: var(--st-standby); }
+.actor.st-engaged .halo { stroke: var(--st-engaged); }
+.actor.off { opacity: 0.4; }
+.actor.sel .body { stroke: var(--brand); stroke-width: 3; }
+.actor:focus-visible .halo { stroke: var(--focus); }
+.actor .gps { fill: #fff; stroke: #1f5fb0; stroke-width: 2; }
+.actor .rider { font-size: 11px; font-weight: 800; fill: var(--k-vht); paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.ring-key { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 3px solid; vertical-align: -1px; }
+.ring-key.st-notified { border-color: var(--st-notified); }
+.ring-key.st-standby { border-color: var(--st-standby); }
+.ring-key.st-engaged { border-color: var(--st-engaged); }
+
+/* The incidents. */
+.ems-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) 66px; }
+.saved { border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 0 0 12px; background: #faf9f6; font-size: 14px; }
+.saved.ok { border-color: #b7e2c8; background: var(--green-tint); }
+.saved p { margin: 2px 0; }
+.ems-stamps { list-style: none; padding: 0; margin: 0 0 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 4px; }
+.ems-stamps li { background: var(--green-tint); color: var(--t-green); border-radius: 10px; padding: 6px 8px; font-size: 12px; }
+.ems-stamps li b { display: block; font-size: 12.5px; color: var(--ink); }
+.ems-stamps .v { font-variant-numeric: tabular-nums; font-weight: 700; }
+.ems-people { margin: 6px 0; padding-left: 18px; font-size: 14px; }
+.tl-list { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; display: grid; gap: 4px; }
+.tl-list li { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.tl-list time { font-variant-numeric: tabular-nums; font-weight: 700; margin-right: 8px; color: var(--muted); }
+.msg-chip, .rule-chip { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 6px; margin-right: 4px; font-variant-numeric: tabular-nums; }
+.msg-chip { background: #e6edf7; color: #174a8b; }
+.rule-chip { background: #f4eedf; color: #6b4a00; }
+.ans-declined, .ans-no_answer { color: var(--t-declined); font-weight: 600; }
+.ans-accepted, .ans-acknowledged { color: var(--t-green); font-weight: 600; }
+.ans-waiting { color: var(--t-pending); font-weight: 600; }
+
+/* The agent screen. */
+.agent-wrap { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 18px; margin-top: 12px; align-items: start; }
+@media (max-width: 900px) { .agent-wrap { grid-template-columns: minmax(0, 1fr); } }
+.agent-side h3 { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+.agent-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.agent-row { font: inherit; text-align: left; width: 100%; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid #f1b8ae; background: var(--red-tint); cursor: pointer; color: var(--ink); }
+.agent-row span { font-size: 12px; font-weight: 700; color: var(--t-red); text-align: right; }
+.agent-row small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.agent-row.sel { box-shadow: 0 0 0 2px var(--brand); }
+.agent-row.done { border-color: var(--line); background: #fff; }
+.agent-row.done span { color: var(--muted); }
+.agent-record { border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; min-width: 0; }
+.agent-why { margin: 6px 0 12px; }
+.agent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 20px; margin-bottom: 10px; }
+.agent-grid h4 { font-size: 13px; margin: 0 0 8px; }
+.agent-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-units { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.agent-units li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+.agent-calls { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.agent-outcome { display: grid; gap: 4px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.agent-outcome select { font: inherit; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line-strong); background: #fff; }
+.agent-note { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--lime-text); }
+
+/* The parameters. */
+.params-wrap { overflow-x: auto; }
+.params th[scope="row"] { color: var(--ink); white-space: nowrap; }
+
+@media (max-width: 700px) {
+  .ems-map-panel .map-mount { height: clamp(460px, 140vw, 640px); }
+  .crew { max-width: none; }
+}

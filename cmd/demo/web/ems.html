@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sauti Care x EMS Uganda</title>
+<meta name="description" content="The Sauti Care ambulance dispatch option with EMS Uganda: a trained community responder reaches the victim first, and an ambulance goes only when it is needed. Synthetic data only.">
+<link rel="icon" href="data:,">
+<link rel="preload" href="fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="ems/ems.css">
+<script type="module" src="ems/app.js"></script>
+</head>
+<body class="ems-page">
+<a class="skip" href="#board-h">Skip to the incidents</a>
+<p class="banner" role="note"><strong>Demo, synthetic data only.</strong> Every actor, number and place is invented. Do not enter real names, numbers or health information.</p>
+
+<header class="top">
+  <div class="brand">
+    <p class="wordmark">Sauti <span>Care</span> <span class="x">×</span> EMS Uganda</p>
+    <h1>A trained responder there in minutes, the ambulance only when it is needed</h1>
+    <p class="lede">The ambulance dispatch option: rules R1–R13, messages M1–M19, on feature phones and smartphones.</p>
+    <nav class="demo-nav" aria-label="Demo">
+      <a href="./">Study protocol dispatch</a>
+      <a href="ems.html" aria-current="page">EMS ambulance dispatch</a>
+    </nav>
+  </div>
+  <div class="actions">
+    <p id="status" class="status" role="status" aria-live="polite">Connecting…</p>
+    <p id="sim-clock" class="sim-clock num"></p>
+    <button id="reset-btn" type="button" class="btn btn-quiet">Reset the world</button>
+  </div>
+</header>
+
+<section class="strip" aria-labelledby="kpi-h">
+  <h2 id="kpi-h" class="visually-hidden">Live figures</h2>
+  <div id="kpis" class="kpis"></div>
+</section>
+
+<section class="runbar ems-run" aria-labelledby="run-h">
+  <div class="run-main">
+    <h2 id="run-h">Play a scenario</h2>
+    <p class="hint">Each one resets the world with the phones chosen here, then presses the keys and taps the buttons of the actors below, through the same service a person uses. Times are simulated: the pace speeds the clock up.</p>
+    <div id="scenarios" class="scenarios ems-scenarios"></div>
+    <div class="run-line">
+      <p id="run-status" class="run-status" role="status" aria-live="polite"></p>
+      <button id="run-cancel" type="button" class="btn btn-quiet" hidden>Cancel scenario</button>
+    </div>
+  </div>
+  <fieldset class="autopilot">
+    <legend>Phones and pace</legend>
+    <label class="ap-delay" for="combo">Phones
+      <select id="combo">
+        <option value="config">As configured: a mix</option>
+        <option value="feature">Everyone on a feature phone</option>
+        <option value="smart">Everyone on a smartphone</option>
+        <option value="mixed">Caller smart, VHT feature, rider and crew smart</option>
+      </select>
+    </label>
+    <label class="ap-delay" for="pace">Pace
+      <select id="pace"></select>
+    </label>
+    <p class="ap-log">The phones apply at the next reset or scenario. Change one actor's phone with the switch on their panel. The pace is for playing by hand: scenarios answer at ×10 and speed up to ×30 while people travel.</p>
+  </fieldset>
+</section>
+
+<main class="layout">
+  <section class="phones ems-phones" aria-label="Phones and screens">
+    <section id="caller-panel" class="panel panel-phone" aria-labelledby="caller-h">
+      <div class="panel-head"><h2 id="caller-h">Caller</h2><div class="mode" role="group" aria-label="Caller's phone" data-mode-for="caller"></div></div>
+      <p class="hint" data-hint="caller"></p>
+      <div id="caller-tabs" class="tabs" role="tablist" aria-label="Callers"></div>
+      <div id="caller-phone" class="phone-mount" role="tabpanel" aria-labelledby="caller-h"></div>
+    </section>
+    <section id="vht-panel" class="panel panel-phone" aria-labelledby="vht-h">
+      <div class="panel-head"><h2 id="vht-h">VHT</h2><div class="mode" role="group" aria-label="VHT's phone" data-mode-for="vht"></div></div>
+      <p class="hint" data-hint="vht"></p>
+      <div id="vht-tabs" class="tabs" role="tablist" aria-label="Village Health Team members"></div>
+      <div id="vht-phone" class="phone-mount" role="tabpanel" aria-labelledby="vht-h"></div>
+    </section>
+    <section id="boda-panel" class="panel panel-phone" aria-labelledby="boda-h">
+      <div class="panel-head"><h2 id="boda-h">Boda rider</h2><div class="mode" role="group" aria-label="Boda rider's phone" data-mode-for="boda"></div></div>
+      <p class="hint" data-hint="boda"></p>
+      <div id="boda-tabs" class="tabs" role="tablist" aria-label="Boda boda riders"></div>
+      <div id="boda-phone" class="phone-mount" role="tabpanel" aria-labelledby="boda-h"></div>
+    </section>
+    <section id="ambulance-panel" class="panel panel-phone" aria-labelledby="amb-h">
+      <div class="panel-head"><h2 id="amb-h">Ambulance crew</h2><div class="mode" role="group" aria-label="Ambulance crew's screen" data-mode-for="ambulance"></div></div>
+      <p class="hint" data-hint="ambulance"></p>
+      <div id="ambulance-tabs" class="tabs" role="tablist" aria-label="EMS Uganda ambulances"></div>
+      <div id="ambulance-phone" class="phone-mount" role="tabpanel" aria-labelledby="amb-h"></div>
+    </section>
+  </section>
+
+  <section class="panel panel-map ems-map-panel" aria-labelledby="map-h">
+    <div class="map-head">
+      <h2 id="map-h">Map: everyone where they are</h2>
+      <p class="hint">Live positions in the simulated world. Select an actor to open their phone, an incident to open its record. The dashed ring is the 300 m a VHT walks.</p>
+    </div>
+    <figure class="map"><div id="map" class="map-mount"></div></figure>
+    <ul class="legend" aria-label="Map key">
+      <li><svg viewBox="0 0 28 28" width="24" height="24" aria-hidden="true"><g class="inc-pin active" transform="translate(14 14)"><circle class="dot" r="11"/><text class="letter" y="4.5">!</text></g></svg> Open incident, with the 300 m VHT radius</li>
+      <li><svg viewBox="0 0 28 28" width="24" height="24" aria-hidden="true"><g class="actor k-caller" transform="translate(14 14)"><circle class="body" r="10"/><text class="tag" y="4">C</text></g></svg> Caller</li>
+      <li><svg viewBox="0 0 28 28" width="24" height="24" aria-hidden="true"><g class="actor k-vht" transform="translate(14 14)"><circle class="body" r="11"/><text class="tag" y="4">V</text></g></svg> VHT worker</li>
+      <li><svg viewBox="0 0 28 28" width="24" height="24" aria-hidden="true"><g class="actor k-boda" transform="translate(14 14)"><rect class="body" x="-9" y="-9" width="18" height="18" rx="9" transform="rotate(45)"/><text class="tag" y="4">B</text></g></svg> Boda boda rider</li>
+      <li><svg viewBox="0 0 34 28" width="30" height="24" aria-hidden="true"><g class="actor k-ambulance" transform="translate(17 14)"><rect class="body" x="-15" y="-10" width="30" height="20" rx="4"/><text class="tag" y="4">A</text></g></svg> EMS ambulance; <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g class="ems-base"><path d="M2 20V10L12 2L22 10V20Z"/></g></svg> its base</li>
+      <li><svg viewBox="0 0 28 28" width="24" height="24" aria-hidden="true"><g class="facility"><rect x="5" y="5" width="18" height="18" rx="3"/><path class="cross" d="M9.5 14h9M14 9.5v9"/></g></svg> Health facility</li>
+      <li><span class="ring-key st-notified"></span> Notified · <span class="ring-key st-standby"></span> Standby · <span class="ring-key st-engaged"></span> Engaged · faded: off duty. A small dot: live GPS (smartphone)</li>
+      <li><svg viewBox="0 0 34 10" width="34" height="10" aria-hidden="true"><line class="ln offer" x1="2" y1="5" x2="32" y2="5"/></svg> Request waiting for an answer</li>
+      <li><svg viewBox="0 0 34 10" width="34" height="10" aria-hidden="true"><line class="ln standby" x1="2" y1="5" x2="32" y2="5"/></svg> Standby for the incident</li>
+      <li><svg viewBox="0 0 34 10" width="34" height="10" aria-hidden="true"><line class="ln route k-boda" x1="2" y1="5" x2="32" y2="5"/></svg> Heading to</li>
+    </ul>
+  </section>
+
+  <section id="agent-panel" class="panel panel-agent" aria-labelledby="agent-h">
+    <div class="panel-head">
+      <h2 id="agent-h">Human agent screen</h2>
+      <p class="hint inline">The Sauti operator on duty 24/7 (R12). An incident arrives here, with its full record, when no responder is found within the search time, or no ambulance for a confirmed need.</p>
+    </div>
+    <div id="agent" class="agent"></div>
+  </section>
+
+  <section class="panel panel-queue" aria-labelledby="board-h">
+    <div class="panel-head">
+      <h2 id="board-h" tabindex="-1">Incidents</h2>
+      <p class="hint inline">Every event timestamped in simulated time from the report, so the time saved against the EMS baseline shows.</p>
+    </div>
+    <div class="queue-wrap">
+      <div id="queue" class="queue"></div>
+      <aside id="queue-detail" class="queue-detail" aria-label="Selected incident"></aside>
+    </div>
+  </section>
+
+  <section class="panel panel-feed" aria-labelledby="feed-h">
+    <div class="panel-head">
+      <h2 id="feed-h">Activity</h2>
+      <p class="hint inline">Every platform decision with its rule, and every message with its catalogue ID and channel, newest first.</p>
+    </div>
+    <ol id="feed" class="feed" tabindex="0" aria-labelledby="feed-h"></ol>
+  </section>
+
+  <section class="panel" aria-labelledby="params-h">
+    <h2 id="params-h">Configurable parameters</h2>
+    <div id="params" class="params-wrap"></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>A preview inside the demo process: the dispatch rules, statuses, stages, timers and messages of the design "Sauti Care x EMS Ambulance Dispatch" run here once, whatever phone each actor carries; the phone only changes the channel. No Sauti service runs them yet, and nothing reaches the operational store or the audit ledger. SMS and app notifications stay on this page; no call is made. Numbers show their last three digits only. The world is simulated: people move in straight lines at configured speeds, and a feature phone's location is its registered base or last check-in. The shared trip (S8) follows this demo's proposal, which the design asks to be agreed before it is built for real.</p>
+</footer>
+</body>
+</html>
