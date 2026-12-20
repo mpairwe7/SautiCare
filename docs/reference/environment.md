@@ -40,13 +40,20 @@ Processes read deployment settings from the environment (12-factor), so a later 
 | `SAUTI_DEV_DB_PASSWORD` | sautictl dev-bootstrap, sautictl demo | the dev server's password for all Sauti roles. Roles are server-global, so the demo reuses it and never changes it. | — (required) |
 | `SAUTI_TEST_PG_DSN` | tests, `sautictl demo m0` | superuser URL of a shared PostgreSQL 18 test server; unset → each test process starts a private embedded PostgreSQL with random credentials | — |
 | `SAUTI_TEST_ROLE_PASSWORD` | tests | role password on a shared test server; **required with `SAUTI_TEST_PG_DSN`**, because every test process shares the roles (CI derives it from the run ID) | — |
+| `SAUTI_OP_SESSION_DSN` | console-api (`op_session`) | operational store DSN for dedicated session and HA OIDC pending-auth role (`0046`) | — (required for `console-api`) |
 | `SAUTI_OP_READONLY_DSN` | console-api | optional `op_readonly` DSN enabling MoH SP II and UGX financing reports | — |
 | `SAUTI_CONSOLE_WEB_DIR` | console-api | optional built SPA directory (`web/console/dist`) served alongside the API | — |
 | `SAUTI_CONSOLE_DEV_AUTH` | console-api | `true` enables `/auth/dev-login` in `dev`/`test` only (refused in `production`) | `false` |
 | `SAUTI_CONSOLE_ALLOWED_ORIGINS` | console-api | comma-separated CSRF/Origin allowlist beyond same-origin `Host` | — |
 | `SAUTI_CONSOLE_TILE_ORIGIN` | console-api | optional self-hosted PMTiles/tile origin added to CSP `connect-src` | — |
+| `SAUTI_TRUSTED_PROXY_CIDRS` | console-api | comma-separated CIDR/IP list of reverse proxies trusted to supply `X-Forwarded-For` and `X-Forwarded-Proto` | — |
+| `SAUTI_SESSION_IDLE_TIMEOUT` | console-api | sliding idle timeout for coordinator sessions (Go duration; passive `WatchBoard` checks do not extend it) | `30m` |
+| `SAUTI_STEP_UP_MAX_AGE` | console-api | RFC 9470 max `auth_time` age for `RevealCallerPhone` and `SuspendDispatch` (Go duration; `0` disables in dev/test) | `15m` |
 | `SAUTI_OIDC_ISSUER` | console-api | OIDC issuer URL (`https://` required in production) | — |
 | `SAUTI_OIDC_CLIENT_ID` | console-api | OIDC client identifier | — |
 | `SAUTI_OIDC_CLIENT_SECRET` | console-api | optional OIDC confidential client secret (OpenBao in production) | — |
 | `SAUTI_OIDC_REDIRECT_URI` | console-api | OIDC callback URL ending in `/auth/callback` | — |
+| `SAUTI_OIDC_POST_LOGOUT_URI` | console-api | optional RP-Initiated Logout redirect URI returned in `POST /auth/logout` | — |
+| `SAUTI_OIDC_REQUIRE_MFA` | console-api | `true` enforces NIST SP 800-63-4 MFA/ACR claims (`amr` or `SAUTI_OIDC_ALLOWED_ACRS`) on ID tokens | `false` |
+| `SAUTI_OIDC_ALLOWED_ACRS` | console-api | comma-separated accepted OIDC `acr` values when `SAUTI_OIDC_REQUIRE_MFA=true` | — |
 | `SAUTI_DPOP_ENABLED` | console-api | `true` enables RFC 9449 DPoP proof verification and session JKT binding | `false` |

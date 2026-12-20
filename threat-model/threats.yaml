@@ -687,32 +687,38 @@ threats:
       - internal/platform/pg/opstore/responder_integration_test.go::TestResponderQualificationsAndExpiryEnforcedInSQL
       - internal/dispatch/plan_test.go::TestCapabilityAwareForwardingFlagOffAndOn
   - id: T-037
-    title: Unauthorized or unlogged caller phone reveal, or BFF session hijack/CSRF bypass on console-api (ADR-0049)
+    title: Unauthorized or unlogged caller phone reveal, or BFF session hijack/CSRF bypass on console-api (ADR-0049, ADR-0051)
     stride: Information disclosure
     linddun: Identifying
     asset: caller phone numbers, coordinator sessions and audit ledger
     hard_constraints: [5, 7, 8]
     mitigations:
-      - op_console has no direct SELECT on op.sessions; op.reveal_caller_phone writes append-only op.reveal_log and op.outbox (id = entry_id) atomically before returning ciphertext
-      - Connect RPC v2 auth interceptor enforces fail-closed RBAC (RevealCallerPhone restricted to coordinator and dpo, rate-limited 10/min), Cache-Control no-store, strict CSP, CSRF Origin checks, HttpOnly SameSite=Strict session cookies stored as SHA-256 hashes, and optional RFC 9449 DPoP binding
+      - Dedicated op_session role owns all console session and HA pending-auth RPCs (migration 0046); op_console has no direct SELECT on op.sessions and no session-issuance privilege
+      - op.reveal_caller_phone writes append-only op.reveal_log, op.console_audit_events (persisting salted hashes), and op.outbox (id = entry_id) atomically before returning ciphertext; decrypted phone bytes are zeroed via defer clear(plain)
+      - Connect RPC v2 auth interceptor enforces fail-closed RBAC (RevealCallerPhone restricted to coordinator and dpo, rate-limited 10/min), RFC 9470 step-up auth_time freshness on RevealCallerPhone and SuspendDispatch, sliding idle expiry (passive on WatchBoard streams), Cache-Control no-store, strict CSP + Trusted Types report-only, CSRF Origin checks with trusted-proxy CIDR parsing, HttpOnly SameSite=Strict SHA-256 session cookies, OIDC Back-Channel Logout 1.0, multi-aud azp, fail-closed multi-role rejection, optional MFA/ACR, and optional RFC 9449 DPoP binding
       - DevAuthenticator and /auth/dev-login refuse to start when SAUTI_ENV=production
-      - RevealDialog bypasses TanStack Query cache and clears phoneE164 from React memory after 60s, close, or unmount
+      - RevealDialog bypasses TanStack Query cache and clears phoneE164 from React memory after 60s, close, or unmount; promtool-tested SautiConsolePhoneRevealBurst alerts DPO on reveal spikes
     verified_by:
       - internal/platform/pg/opstore/console_integration_test.go::TestConsoleM5SecurityAndWorkflows
       - internal/platform/oidc/oidc_test.go::TestOIDCVerifyAndPKCE
       - internal/platform/oidc/oidc_test.go::TestDPoPProofBindingAndReplay
       - internal/platform/oidc/oidc_test.go::TestDevAuthenticatorRefusesProduction
+      - internal/platform/oidc/oidc_test.go::TestOIDCHardeningAZPMFAMultiRoleAndLogout
       - internal/platform/consoleapi/consoleapi_test.go::TestConsoleAPISecurityRBACRevealAndStream
+      - internal/platform/consoleapi/consoleapi_test.go::TestOIDCCallbackRejectsMissingTxBindingCookie
+      - internal/platform/consoleapi/consoleapi_test.go::TestWatchBoardExpiryReturnsUnauthenticated
+      - internal/platform/consoleapi/consoleapi_test.go::TestBoardHubCoalescesConcurrentSubscribers
+      - internal/platform/consoleapi/consoleapi_test.go::TestStepUpAuthTrustedProxiesAndBackchannelLogout
       - cmd/console-api/main_test.go::TestRunRefusesDevAuthInProduction
   - id: T-038
-    title: Tool 4 interview completes before consent, withdrawn consent is reverted, or DSR/breach statutory timers slip (ADR-0049, ADR-0050)
+    title: Tool 4 interview completes before consent, withdrawn consent is reverted, or DSR/breach statutory timers slip (ADR-0049, ADR-0050, ADR-0051)
     stride: Repudiation
     linddun: Non-compliance
-    asset: follow-up consent ordering, R12 breach register and R13 14-day DSR clocks
+    asset: follow-up consent ordering, R12 breach register (Uganda DPPA 2019 §23) and R13 14-day DSR clocks
     hard_constraints: [10, 12]
     mitigations:
       - Consent-first enforcement, 3-attempt untraceable cap, terminal withdrawn consent, and 48h late-contact flag are enforced both in pure Go packages (internal/consent, internal/followup) and inside SECURITY DEFINER SQL functions in migration 0045
-      - DSR 14-day statutory deadlines (R13) and breach 24h/48h/72h/7d timers (R12) are server-derived with forward-only progression and coded non-PII fields
+      - DSR 14-day statutory deadlines (R13) and breach 24h/48h/72h/7d timers (R12) are server-derived with forward-only progression, coded non-PII fields, and Uganda DPPA 2019 §23 PDPO Form 7 reference and subject_notice_directive tracking (migration 0046)
     verified_by:
       - internal/consent/consent_test.go::TestConsentValidationAndWithdrawnIsTerminal
       - internal/followup/followup_test.go::TestScenario17ThreeFailedAttemptsAnd50hLateContact
