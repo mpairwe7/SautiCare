@@ -15,4 +15,12 @@ if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then
   exit "$rc"
 fi
 test -s dist/sbom-console.cdx.json
+python3 - <<'PY'
+import json
+for path in ("dist/sbom.cdx.json", "dist/sbom-console.cdx.json"):
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    if doc.get("bomFormat") != "CycloneDX" or not isinstance(doc.get("components"), list):
+        raise SystemExit(f"invalid CycloneDX SBOM: {path}")
+PY
 echo "SBOM (Console): dist/sbom-console.cdx.json ($(wc -c < dist/sbom-console.cdx.json) bytes)"

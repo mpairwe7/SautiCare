@@ -259,6 +259,56 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION op.reconcile_breach_authority_notice(
+    p_id uuid, p_pdpo_form7_ref text, p_notified_at timestamptz, p_staff uuid
+) RETURNS op.breach_register
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = op, pg_temp
+AS $$
+DECLARE
+    v_prev  op.breach_register%ROWTYPE;
+    v_row   op.breach_register%ROWTYPE;
+    v_at    timestamptz := clock_timestamp();
+    v_form7 text := coalesce(trim(p_pdpo_form7_ref), '');
+BEGIN
+    IF p_staff IS NULL THEN
+        PERFORM op.reject('breach reconciliation requires staff identity');
+    END IF;
+    IF v_form7 = '' OR v_form7 !~ '^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,63}$' THEN
+        PERFORM op.reject('reconciliation requires valid pdpo_form7_ref');
+    END IF;
+    IF p_notified_at IS NULL OR p_notified_at > v_at THEN
+        PERFORM op.reject('reconciliation requires actual past notified_authority_at timestamp');
+    END IF;
+    SELECT * INTO v_prev FROM op.breach_register b WHERE b.id = p_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'unknown breach %', p_id USING ERRCODE = 'SA404';
+    END IF;
+    IF v_prev.status <> 'notified_subjects' OR v_prev.notified_authority_at IS NOT NULL THEN
+        PERFORM op.reject('reconciliation applies only to notified_subjects breaches missing notified_authority_at');
+    END IF;
+    IF p_notified_at < v_prev.detected_at THEN
+        PERFORM op.reject('notified_authority_at cannot precede detected_at');
+    END IF;
+    UPDATE op.breach_register
+       SET notified_authority_at = p_notified_at,
+           pdpo_form7_ref        = v_form7,
+           owner_staff_id        = p_staff,
+           updated_at            = v_at
+     WHERE id = p_id
+     RETURNING * INTO v_row;
+    PERFORM op.enqueue_console_audit(
+        uuidv7(), v_at, 'breach.authority_reconciled', NULL, p_staff,
+        jsonb_build_object(
+            'breach_id', p_id,
+            'pdpo_form7_ref', v_row.pdpo_form7_ref,
+            'notified_authority_at', v_row.notified_authority_at
+        )
+    );
+    RETURN v_row;
+END
+$$;
+
 DELETE FROM op.console_sessions;
 
 ALTER TABLE op.console_sessions
@@ -492,6 +542,7 @@ REVOKE ALL ON FUNCTION
     op.set_responder_availability_console(uuid, boolean, uuid),
     op.split_incident_checked(uuid, uuid, bigint, uuid),
     op.update_breach_stage_v2(uuid, text, text, text, uuid),
+    op.reconcile_breach_authority_notice(uuid, text, timestamptz, uuid),
     op.upsert_console_session_v2(bytea, uuid, text, text, text, text, text, timestamptz, text, text[], timestamptz, timestamptz),
     op.lookup_console_session_v2(bytea, boolean, int),
     op.revoke_console_sessions_by_sid(text),
@@ -515,7 +566,8 @@ GRANT EXECUTE ON FUNCTION
     op.set_responder_qualifications_console(uuid, timestamptz, text[], text, text, uuid),
     op.set_responder_availability_console(uuid, boolean, uuid),
     op.split_incident_checked(uuid, uuid, bigint, uuid),
-    op.update_breach_stage_v2(uuid, text, text, text, uuid)
+    op.update_breach_stage_v2(uuid, text, text, text, uuid),
+    op.reconcile_breach_authority_notice(uuid, text, timestamptz, uuid)
 TO op_console;
 
 GRANT EXECUTE ON FUNCTION

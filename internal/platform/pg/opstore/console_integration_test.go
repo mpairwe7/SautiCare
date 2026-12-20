@@ -258,6 +258,26 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 	if err != nil || b.ClosedAt == nil || b.NotifiedSubjectsAt != nil {
 		t.Fatalf("direct close after PDPO no-notify directive failed: %+v err=%v", b, err)
 	}
+	legacyBreach, err := console.ConsoleRecordBreach(ctx, "BR-LEGACY", dsr.SeverityMedium, staff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(ctx, "UPDATE op.breach_register SET status = 'notified_subjects', notified_subjects_at = clock_timestamp() WHERE id = $1", legacyBreach.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := console.ConsoleUpdateBreachStage(ctx, legacyBreach.ID, dsr.BreachClosed, "PDPO-F7-LEG", dsr.DirectiveNotify, staff); !errors.Is(err, incident.ErrIllegalTransition) {
+		t.Fatalf("expected legacy breach without notified_authority_at to reject close, got %v", err)
+	}
+	if _, err := pgtest.Connect(t, c.DSN(pg.StoreOperational, "op_console")).Exec(ctx,
+		"SELECT op.reconcile_breach_authority_notice($1, $2, $3, $4)",
+		legacyBreach.ID, "PDPO-F7-LEG", legacyBreach.DetectedAt, staff,
+	); err != nil {
+		t.Fatalf("reconcile_breach_authority_notice failed: %v", err)
+	}
+	legacyClosed, err := console.ConsoleUpdateBreachStage(ctx, legacyBreach.ID, dsr.BreachClosed, "", "", staff)
+	if err != nil || legacyClosed.ClosedAt == nil || legacyClosed.NotifiedAuthorityAt == nil || legacyClosed.PDPOForm7Ref != "PDPO-F7-LEG" {
+		t.Fatalf("reconciled legacy breach close failed: %+v err=%v", legacyClosed, err)
+	}
 
 	sessStore := storeAs(t, c, "op_session")
 	sum := sha256.Sum256([]byte("secret-session-token"))

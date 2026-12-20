@@ -581,7 +581,7 @@ func satisfiesMFA(acr string, amr []string, allowedACRs []string) bool {
 			knowledge = true
 		case "hwk", "otp", "totp", "sms", "tel", "swk", "fido", "webauthn":
 			possession = true
-		case "fpt", "face", "iris", "retina", "vbm", "user":
+		case "fpt", "face", "iris", "retina", "vbm":
 			inherence = true
 		}
 	}

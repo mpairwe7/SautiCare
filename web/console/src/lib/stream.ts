@@ -5,6 +5,13 @@ import { consoleClient } from "./client";
 
 export type StreamStatus = "connecting" | "live" | "reconnecting" | "error";
 
+function snapshotFreshnessMs(snap: BoardSnapshot): number {
+  const ts = snap.generatedAt;
+  if (!ts) return Date.now();
+  const ms = Number(ts.seconds) * 1000 + Math.floor(ts.nanos / 1_000_000);
+  return Number.isFinite(ms) && ms > 0 ? Math.min(Date.now(), ms) : Date.now();
+}
+
 export function useBoardStream(
   enabled: boolean,
   includeTerminal: boolean,
@@ -38,7 +45,7 @@ export function useBoardStream(
       if (refreshSeqRef.current !== seq) return;
       if (res.snapshot) {
         setSnapshot(res.snapshot);
-        setLastReceivedMs(Date.now());
+        setLastReceivedMs(snapshotFreshnessMs(res.snapshot));
         setError(null);
       }
     } catch (err) {
@@ -75,7 +82,7 @@ export function useBoardStream(
           if (msg.snapshot) {
             refreshSeqRef.current += 1;
             setSnapshot(msg.snapshot);
-            setLastReceivedMs(Date.now());
+            setLastReceivedMs(snapshotFreshnessMs(msg.snapshot));
             setStatus("live");
             setError(null);
             attempt = 0;
@@ -106,7 +113,7 @@ export function useBoardStream(
             fallback.snapshot
           ) {
             setSnapshot(fallback.snapshot);
-            setLastReceivedMs(Date.now());
+            setLastReceivedMs(snapshotFreshnessMs(fallback.snapshot));
           }
         } catch (fbErr) {
           if (!active || myController.signal.aborted) {
