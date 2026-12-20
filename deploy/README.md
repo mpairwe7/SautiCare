@@ -1,9 +1,11 @@
 # deploy
 
-**Planned, P0** (`docs/superpowers/plans/2026-11-12-phased-roadmap.md`, phase 9; spec §5, §11). Nothing is built here yet.
+Deployment templates and P0 infrastructure-as-code home (`docs/superpowers/plans/2026-11-12-phased-roadmap.md`, phase 9; spec §5, §11; [ADR-0051](../docs/adr/ADR-0051-console-m5-enterprise-hardening-and-boardhub.md)).
 
-Infrastructure as code for the hosts in Uganda, in four planned homes:
+Present:
+- `console-api/`: multi-stage distroless non-root `Dockerfile` and HTTP/2 unbuffered streaming `nginx-console.conf` template for `cmd/console-api` and `web/console/`.
 
+Planned for P0 hosts in Uganda:
 - `ansible/`: the Ansible roles for every host and process;
 - `quadlet/`: the Podman Quadlet units, one per process;
 - `haproxy/`: HAProxy and keepalived configuration;

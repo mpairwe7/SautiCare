@@ -61,21 +61,23 @@ type OpAvailabilityClock struct {
 }
 
 type OpBreachRegister struct {
-	ID                  pgtype.UUID
-	SummaryCode         string
-	Severity            string
-	Status              string
-	DetectedAt          pgtype.Timestamptz
-	Due24h              pgtype.Timestamptz
-	Due48h              pgtype.Timestamptz
-	Due72h              pgtype.Timestamptz
-	Due7d               pgtype.Timestamptz
-	ContainedAt         pgtype.Timestamptz
-	NotifiedAuthorityAt pgtype.Timestamptz
-	NotifiedSubjectsAt  pgtype.Timestamptz
-	ClosedAt            pgtype.Timestamptz
-	OwnerStaffID        pgtype.UUID
-	UpdatedAt           pgtype.Timestamptz
+	ID                     pgtype.UUID
+	SummaryCode            string
+	Severity               string
+	Status                 string
+	DetectedAt             pgtype.Timestamptz
+	Due24h                 pgtype.Timestamptz
+	Due48h                 pgtype.Timestamptz
+	Due72h                 pgtype.Timestamptz
+	Due7d                  pgtype.Timestamptz
+	ContainedAt            pgtype.Timestamptz
+	NotifiedAuthorityAt    pgtype.Timestamptz
+	NotifiedSubjectsAt     pgtype.Timestamptz
+	ClosedAt               pgtype.Timestamptz
+	OwnerStaffID           pgtype.UUID
+	UpdatedAt              pgtype.Timestamptz
+	PdpoForm7Ref           string
+	SubjectNoticeDirective string
 }
 
 type OpBridgeCall struct {
@@ -104,15 +106,47 @@ type OpConfigVersion struct {
 	AmendmentDate pgtype.Date
 }
 
-type OpConsoleSession struct {
-	IDHash      []byte
-	StaffID     pgtype.UUID
-	Role        string
-	DisplayName string
-	DpopJkt     string
-	CreatedAt   pgtype.Timestamptz
-	LastSeenAt  pgtype.Timestamptz
+type OpConsoleAuditEvent struct {
+	ID            pgtype.UUID
+	EventID       pgtype.UUID
+	OccurredAt    pgtype.Timestamptz
+	EventType     string
+	IncidentID    pgtype.UUID
+	StaffID       pgtype.UUID
+	Payload       []byte
+	PayloadSalt   []byte
+	PayloadSha256 string
+}
+
+type OpConsoleLogoutJti struct {
+	Issuer    string
+	Jti       string
+	ExpiresAt pgtype.Timestamptz
+}
+
+type OpConsolePendingAuth struct {
+	StateHash   []byte
+	Nonce       string
+	Verifier    string
+	BindingHash []byte
 	ExpiresAt   pgtype.Timestamptz
+}
+
+type OpConsoleSession struct {
+	IDHash        []byte
+	StaffID       pgtype.UUID
+	Role          string
+	DisplayName   string
+	DpopJkt       string
+	CreatedAt     pgtype.Timestamptz
+	LastSeenAt    pgtype.Timestamptz
+	ExpiresAt     pgtype.Timestamptz
+	Subject       string
+	Sid           string
+	AuthTime      pgtype.Timestamptz
+	Acr           string
+	Amr           []string
+	IdleExpiresAt pgtype.Timestamptz
 }
 
 type OpCoordinatorCall struct {

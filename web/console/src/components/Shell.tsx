@@ -1,5 +1,15 @@
-import { Activity, BarChart3, ClipboardCheck, LogOut, ShieldCheck, Users } from "lucide-react";
-import type { ReactNode } from "react";
+import {
+  Activity,
+  BarChart3,
+  ClipboardCheck,
+  LogOut,
+  RefreshCw,
+  ShieldCheck,
+  Users,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { BoardSnapshot } from "../gen/sauti/v1/console_pb";
 import { type AuthSession, ROLE_LABELS } from "../lib/auth";
 import { formatEAT } from "../lib/format";
@@ -11,6 +21,8 @@ interface ShellProps {
   session: AuthSession;
   snapshot: BoardSnapshot | null;
   streamStatus: StreamStatus;
+  lastReceivedMs: number | null;
+  onRefresh: () => void;
   activeTab: ConsoleTab;
   onSelectTab: (tab: ConsoleTab) => void;
   onLogout: () => void;
@@ -24,15 +36,86 @@ const STREAM_BADGE: Record<StreamStatus, { label: string; dot: string }> = {
   error: { label: "Fallback poll", dot: "bg-t-red" },
 };
 
+function playAlertChime(): void {
+  const AudioCtx = window.AudioContext;
+  if (typeof AudioCtx !== "function") return;
+  const ctx = new AudioCtx();
+  if (ctx.state === "suspended") {
+    void ctx.close();
+    return;
+  }
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(880, ctx.currentTime);
+  osc.frequency.setValueAtTime(660, ctx.currentTime + 0.14);
+  gain.gain.setValueAtTime(0.08, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.32);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  let closed = false;
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    void ctx.close();
+  };
+  const fallback = window.setTimeout(cleanup, 600);
+  osc.onended = () => {
+    window.clearTimeout(fallback);
+    cleanup();
+  };
+  osc.start();
+  osc.stop(ctx.currentTime + 0.32);
+}
+
 export function Shell({
   session,
   snapshot,
   streamStatus,
+  lastReceivedMs,
+  onRefresh,
   activeTab,
   onSelectTab,
   onLogout,
   children,
 }: ShellProps) {
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const seenEscKeysRef = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 5_000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const escalations = snapshot?.escalations ?? [];
+    const currentKeys = new Set(escalations.map((e) => `${e.incidentId}:${e.seq.toString()}`));
+    if (seenEscKeysRef.current === null) {
+      seenEscKeysRef.current = currentKeys;
+      return;
+    }
+    const newlyArrived = escalations.filter(
+      (e) => !seenEscKeysRef.current?.has(`${e.incidentId}:${e.seq.toString()}`),
+    );
+    seenEscKeysRef.current = currentKeys;
+    if (newlyArrived.length > 0) {
+      const first = newlyArrived[0];
+      if (first) {
+        const prefix =
+          newlyArrived.length > 1
+            ? `${newlyArrived.length} new escalations (latest: `
+            : "New escalation on ";
+        const suffix = newlyArrived.length > 1 ? ")." : ".";
+        setAnnouncement(
+          `${prefix}incident ${first.reference}: ${first.reasons.join(", ")}${suffix}`,
+        );
+      }
+      if (soundEnabled) playAlertChime();
+    }
+  }, [snapshot?.escalations, soundEnabled]);
+
   const counts = snapshot?.taskCounts;
   const openTasks =
     (counts?.unackedEscalations ?? 0) +
@@ -52,14 +135,18 @@ export function Shell({
       id: "board",
       label: "Live Board",
       icon: Activity,
-      badge: snapshot?.incidents.length ?? 0,
+      badge: snapshot?.totalActiveCount || snapshot?.incidents.length || 0,
     },
     {
       id: "tasks",
       label: "Tasks & Tool 4",
       icon: ClipboardCheck,
       badge: openTasks,
-      urgent: (counts?.dsrsOverdue ?? 0) > 0 || (counts?.breachesOpen ?? 0) > 0,
+      urgent:
+        (counts?.unackedEscalations ?? 0) > 0 ||
+        (counts?.locationCallbacks ?? 0) > 0 ||
+        (counts?.dsrsOverdue ?? 0) > 0 ||
+        (counts?.breachesOpen ?? 0) > 0,
     },
     { id: "responders", label: "Responders", icon: Users },
     { id: "audit", label: "Audit & Control", icon: ShieldCheck },
@@ -69,12 +156,39 @@ export function Shell({
   const badge = STREAM_BADGE[streamStatus];
   const suspended = Boolean(snapshot?.control?.suspended);
   const surge = Boolean(snapshot?.surge?.surge);
+  const staleSec = lastReceivedMs ? Math.max(0, Math.floor((nowMs - lastReceivedMs) / 1000)) : 0;
+  const isStale = lastReceivedMs !== null && staleSec >= 30;
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <a href="#main" className="skip-link">
         Skip to workspace
       </a>
+
+      <div aria-live="assertive" aria-atomic="true" className="sr-only">
+        {announcement}
+      </div>
+
+      {isStale || streamStatus === "error" ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-t-red/30 bg-red-tint px-5 py-2 text-sm font-semibold text-t-red"
+        >
+          <span>
+            Live stream unavailable — board data may be stale
+            {lastReceivedMs ? ` (last synced ${staleSec}s ago)` : ""}. Core USSD/voice dispatch
+            continues unaffected.
+          </span>
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="inline-flex items-center gap-1 rounded-md border border-t-red/40 bg-panel px-2.5 py-1 text-xs font-bold text-t-red hover:bg-t-red hover:text-white"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Reconnect now
+          </button>
+        </div>
+      ) : null}
 
       {suspended ? (
         <div
@@ -122,7 +236,28 @@ export function Shell({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((v) => !v)}
+              aria-pressed={soundEnabled}
+              title={
+                soundEnabled ? "Mute escalation chime" : "Enable audible chime for new escalations"
+              }
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                soundEnabled
+                  ? "border-brand bg-lime-tint text-ink"
+                  : "border-line-strong bg-panel text-muted hover:text-ink"
+              }`}
+            >
+              {soundEnabled ? (
+                <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{soundEnabled ? "Chime on" : "Chime off"}</span>
+            </button>
+
             <div className="text-right">
               <div className="text-sm font-semibold text-ink">
                 {session.display_name || "Staff"}

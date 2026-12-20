@@ -187,6 +187,8 @@ message BoardSnapshot {
   TaskCounts task_counts = 7;
   string tool4_status = 8;
   bool capability_aware_forwarding = 9;
+  int32 total_active_count = 10;
+  bool truncated = 11;
 }
 
 message GetIncidentRequest {
@@ -303,6 +305,7 @@ message ResumeDispatchRequest {
 message SplitIncidentRequest {
   string survivor_id = 1;
   string member_id = 2;
+  int64 expected_merge_seq = 3;
 }
 
 message SplitIncidentResponse {
@@ -499,6 +502,8 @@ message BreachRecord {
   google.protobuf.Timestamp closed_at = 13;
   string owner_staff_id = 14;
   google.protobuf.Timestamp updated_at = 15;
+  string pdpo_form7_ref = 16;
+  string subject_notice_directive = 17;
 }
 
 message ListBreachesResponse {
@@ -513,6 +518,8 @@ message RecordBreachRequest {
 message UpdateBreachStageRequest {
   string id = 1;
   string status = 2;
+  string pdpo_form7_ref = 3;
+  string subject_notice_directive = 4;
 }
 
 message GetGazetteerRequest {}

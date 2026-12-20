@@ -265,3 +265,73 @@ tests:
       - eval_time: 30m
         alertname: Watchdog
         exp_alerts: *watchdog
+
+  # console-api observability and security alerts.
+  - name: console-api healthy target is quiet
+    input_series:
+      - series: 'up{job="console-api", instance="console-api-a"}'
+        values: '1x5'
+      - series: 'sauti_console_rpc_requests_total{instance="console-api-a"}'
+        values: '0+100x5'
+      - series: 'sauti_console_rpc_errors_total{instance="console-api-a"}'
+        values: '0x5'
+      - series: 'sauti_console_phone_reveals_total{instance="console-api-a"}'
+        values: '0+1x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: SautiConsoleAPIDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: SautiConsoleAPIErrorBudgetFastBurn
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: SautiConsolePhoneRevealBurst
+        exp_alerts: []
+
+  - name: console-api down warns after 2 minutes
+    input_series:
+      - series: 'up{job="console-api", instance="console-api-a"}'
+        values: '0x4'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SautiConsoleAPIDown
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: SautiConsoleAPIDown
+        exp_alerts:
+          - exp_labels: { severity: warn }
+            exp_annotations:
+              summary: No healthy console-api instance is scraped; browser dispatch visibility is unavailable (USSD/voice unaffected).
+              runbook: docs/runbooks/console-api-operations.md
+
+  - name: console-api fast error burn triggers alert
+    input_series:
+      - series: 'up{job="console-api", instance="console-api-a"}'
+        values: '1x8'
+      - series: 'sauti_console_rpc_requests_total{instance="console-api-a"}'
+        values: '0+100x8'
+      - series: 'sauti_console_rpc_errors_total{instance="console-api-a"}'
+        values: '0+20x8'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: SautiConsoleAPIErrorBudgetFastBurn
+        exp_alerts:
+          - exp_labels: { severity: warn }
+            exp_annotations:
+              summary: console-api Connect RPC server error rate exceeded 5% over 5 minutes.
+              runbook: docs/runbooks/console-api-operations.md
+
+  - name: console-api phone reveal burst triggers DPO review alert
+    input_series:
+      - series: 'up{job="console-api", instance="console-api-a"}'
+        values: '1x8'
+      - series: 'sauti_console_phone_reveals_total{instance="console-api-a"}'
+        values: '0+5x8'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: SautiConsolePhoneRevealBurst
+        exp_alerts:
+          - exp_labels: { severity: warn }
+            exp_annotations:
+              summary: Audited caller phone reveal volume exceeded 20 attempts in 15 minutes; review reveal_log with DPO.
+              runbook: docs/runbooks/console-api-operations.md

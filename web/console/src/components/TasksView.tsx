@@ -1,9 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertCircle, Clock, ShieldAlert } from "lucide-react";
+import { AlertCircle, Clock, PhoneCall, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type ConsoleRole, canManageBreach, canManageDSR, canManageFollowUps } from "../lib/auth";
 import { consoleClient } from "../lib/client";
-import { formatCountdown, formatEATDate } from "../lib/format";
+import { formatCountdown, formatEAT, formatEATDate, severityMeta } from "../lib/format";
+import { IncidentDrawer } from "./IncidentDrawer";
 
 interface TasksViewProps {
   role: ConsoleRole | undefined;
@@ -24,6 +25,12 @@ const CONSENT_OPTIONS = [
 const WAIVER_OPTIONS = ["deceased", "untraceable", "unable_to_understand"] as const;
 const DSR_TYPES = ["access", "rectification", "erasure", "withdrawal", "objection"] as const;
 const BREACH_SEVERITIES = ["low", "medium", "high", "critical"] as const;
+const SUBJECT_NOTICE_DIRECTIVES = [
+  { value: "", label: "Directive unset" },
+  { value: "pending_pdpo", label: "Pending PDPO direction" },
+  { value: "directed_notify", label: "PDPO directed notify subjects" },
+  { value: "directed_no_notify", label: "PDPO directed no subject notice" },
+] as const;
 
 const BREACH_NEXT: Record<string, string> = {
   open: "contained",
@@ -34,13 +41,19 @@ const BREACH_NEXT: Record<string, string> = {
 
 export function TasksView({ role, onMutated }: TasksViewProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [selectedIncidentId, setSelectedIncidentId] = useState<string | null>(null);
   const [dsrType, setDsrType] = useState<(typeof DSR_TYPES)[number]>("access");
   const [dsrSubject, setDsrSubject] = useState("");
+  const [dsrIncidentId, setDsrIncidentId] = useState("");
+  const [dsrResolutions, setDsrResolutions] = useState<Record<string, string>>({});
   const [breachCode, setBreachCode] = useState("");
   const [breachSev, setBreachSev] = useState<(typeof BREACH_SEVERITIES)[number]>("medium");
+  const [breachForm7Refs, setBreachForm7Refs] = useState<Record<string, string>>({});
+  const [breachDirectives, setBreachDirectives] = useState<Record<string, string>>({});
   const [fuIncidentId, setFuIncidentId] = useState("");
   const [fuConsent, setFuConsent] = useState<(typeof CONSENT_OPTIONS)[number]>("consented");
   const [fuWaiver, setFuWaiver] = useState<(typeof WAIVER_OPTIONS)[number]>("untraceable");
+  const [fuOutcomeCodes, setFuOutcomeCodes] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -75,15 +88,20 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
   });
 
   const attemptMut = useMutation({
-    mutationFn: async (vars: { incidentId: string; outcome: string }) => {
+    mutationFn: async (vars: { incidentId: string; outcome: string; outcomeCode: string }) => {
       await consoleClient.recordFollowUpAttempt({
         incidentId: vars.incidentId,
         outcome: vars.outcome,
-        outcomeCode: "",
+        outcomeCode: vars.outcomeCode.trim(),
       });
     },
-    onSuccess: async () => {
+    onSuccess: async (_data, vars) => {
       setNotice("Follow-up attempt recorded.");
+      setFuOutcomeCodes((prev) => {
+        const next = { ...prev };
+        delete next[vars.incidentId];
+        return next;
+      });
       await invalidate();
     },
     onError: (err) => setNotice(err instanceof Error ? err.message : "Attempt rejected."),
@@ -93,28 +111,36 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
     mutationFn: async () => {
       await consoleClient.createDSR({
         requestType: dsrType,
-        incidentId: "",
+        incidentId: dsrIncidentId.trim(),
         subjectRef: dsrSubject.trim(),
       });
     },
     onSuccess: async () => {
       setNotice("DSR opened with statutory 14-day clock.");
       setDsrSubject("");
+      setDsrIncidentId("");
       await invalidate();
     },
     onError: (err) => setNotice(err instanceof Error ? err.message : "DSR rejected."),
   });
 
   const advanceDsrMut = useMutation({
-    mutationFn: async (vars: { id: string; status: string }) => {
+    mutationFn: async (vars: { id: string; status: string; resolutionCode: string }) => {
+      const defaultRes =
+        vars.status === "completed" ? "fulfilled" : vars.status === "rejected" ? "rejected" : "";
       await consoleClient.advanceDSR({
         id: vars.id,
         status: vars.status,
-        resolutionCode: vars.status === "completed" ? "fulfilled" : "",
+        resolutionCode: vars.resolutionCode.trim() || defaultRes,
       });
     },
-    onSuccess: async () => {
+    onSuccess: async (_data, vars) => {
       setNotice("DSR status updated.");
+      setDsrResolutions((prev) => {
+        const next = { ...prev };
+        delete next[vars.id];
+        return next;
+      });
       await invalidate();
     },
     onError: (err) => setNotice(err instanceof Error ? err.message : "DSR update rejected."),
@@ -128,7 +154,9 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
       });
     },
     onSuccess: async () => {
-      setNotice("Breach recorded with 24h / 48h / 72h / 7d timers.");
+      setNotice(
+        "Breach recorded — notify PDPO immediately (DPPA 2019 §23 Form 7) alongside internal 24h / 48h / 72h / 7d timers.",
+      );
       setBreachCode("");
       await invalidate();
     },
@@ -136,11 +164,21 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
   });
 
   const stageMut = useMutation({
-    mutationFn: async (vars: { id: string; status: string }) => {
-      await consoleClient.updateBreachStage({ id: vars.id, status: vars.status });
+    mutationFn: async (vars: {
+      id: string;
+      status: string;
+      pdpoForm7Ref: string;
+      subjectNoticeDirective: string;
+    }) => {
+      await consoleClient.updateBreachStage({
+        id: vars.id,
+        status: vars.status,
+        pdpoForm7Ref: vars.pdpoForm7Ref.trim(),
+        subjectNoticeDirective: vars.subjectNoticeDirective,
+      });
     },
     onSuccess: async () => {
-      setNotice("Breach stage advanced.");
+      setNotice("Breach stage updated.");
       await invalidate();
     },
     onError: (err) => setNotice(err instanceof Error ? err.message : "Breach update rejected."),
@@ -164,6 +202,78 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
           {notice}
         </div>
       ) : null}
+
+      <section
+        className={`rounded-xl border p-5 ${
+          (data?.locationCallbacks.length ?? 0) > 0
+            ? "border-t-red/40 bg-red-tint/40"
+            : "border-line bg-panel"
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+            <PhoneCall className="h-4 w-4 text-t-red" aria-hidden="true" />
+            Location callbacks needed
+          </h2>
+          <span className="text-xs font-semibold text-muted tabular-nums">
+            {data?.locationCallbacks.length ?? 0} unlocated
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-muted">
+          Incidents flagged <code className="font-mono">needs_location_callback</code> require an
+          audited coordinator callback to confirm ward or landmark before dispatch.
+        </p>
+
+        <div className="mt-3 space-y-2">
+          {tasksQuery.isLoading ? (
+            <p className="py-3 text-center text-xs text-muted">Checking unlocated callbacks…</p>
+          ) : tasksQuery.isError ? (
+            <p className="py-3 text-center text-xs">
+              <span role="alert" className="font-semibold text-t-red">
+                Unable to load location callback queue.
+              </span>{" "}
+              <button
+                type="button"
+                onClick={() => void tasksQuery.refetch()}
+                className="ml-2 rounded border border-line-strong px-2 py-0.5 font-semibold text-ink hover:bg-canvas"
+              >
+                Retry
+              </button>
+            </p>
+          ) : (data?.locationCallbacks.length ?? 0) === 0 ? (
+            <p className="py-2 text-xs text-muted">
+              No active incidents are waiting for a location callback.
+            </p>
+          ) : (
+            data?.locationCallbacks.map((cb) => {
+              const sev = severityMeta(cb.severity);
+              return (
+                <div
+                  key={cb.incidentId}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-t-red/30 bg-panel px-3 py-2.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-bold text-ink">{cb.reference}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${sev.className}`}
+                    >
+                      {sev.label}
+                    </span>
+                    <span className="text-muted tabular-nums">Reported {formatEAT(cb.t1)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIncidentId(cb.incidentId)}
+                    className="rounded-md bg-brand px-3 py-1.5 text-xs font-bold text-lime hover:bg-brand/90"
+                  >
+                    Open incident
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </section>
 
       <section className="rounded-xl border border-line bg-panel p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -302,7 +412,20 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
                       </td>
                       <td className="py-2.5">
                         {canManageFollowUps(role) && !blocked ? (
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={fuOutcomeCodes[f.incidentId] ?? ""}
+                              onChange={(e) =>
+                                setFuOutcomeCodes((prev) => ({
+                                  ...prev,
+                                  [f.incidentId]: e.target.value,
+                                }))
+                              }
+                              placeholder="Outcome code"
+                              aria-label={`Outcome code for ${f.reference}`}
+                              className="w-28 rounded border border-line-strong bg-canvas px-2 py-1 font-mono text-[11px] text-ink"
+                            />
                             <button
                               type="button"
                               disabled={attemptMut.isPending}
@@ -310,6 +433,7 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
                                 attemptMut.mutate({
                                   incidentId: f.incidentId,
                                   outcome: "no_answer",
+                                  outcomeCode: fuOutcomeCodes[f.incidentId] ?? "",
                                 })
                               }
                               className="rounded border border-line-strong px-2 py-1 font-semibold hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-40"
@@ -320,11 +444,29 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
                               type="button"
                               disabled={attemptMut.isPending}
                               onClick={() =>
-                                attemptMut.mutate({ incidentId: f.incidentId, outcome: "reached" })
+                                attemptMut.mutate({
+                                  incidentId: f.incidentId,
+                                  outcome: "reached",
+                                  outcomeCode: fuOutcomeCodes[f.incidentId] ?? "",
+                                })
                               }
                               className="rounded border border-line-strong px-2 py-1 font-semibold hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               Reached
+                            </button>
+                            <button
+                              type="button"
+                              disabled={attemptMut.isPending}
+                              onClick={() =>
+                                attemptMut.mutate({
+                                  incidentId: f.incidentId,
+                                  outcome: "declined",
+                                  outcomeCode: fuOutcomeCodes[f.incidentId] ?? "",
+                                })
+                              }
+                              className="rounded border border-t-red/40 px-2 py-1 font-semibold text-t-red hover:bg-red-tint disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              Declined
                             </button>
                             <button
                               type="button"
@@ -333,6 +475,7 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
                                 attemptMut.mutate({
                                   incidentId: f.incidentId,
                                   outcome: "completed",
+                                  outcomeCode: fuOutcomeCodes[f.incidentId] ?? "",
                                 })
                               }
                               title={allowedComplete ? "Mark completed" : "Grant consent first"}
@@ -396,6 +539,16 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
                   className="rounded-md border border-line-strong bg-panel px-2.5 py-1.5 font-mono text-xs text-ink"
                 />
               </label>
+              <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                Incident UUID (optional)
+                <input
+                  type="text"
+                  value={dsrIncidentId}
+                  onChange={(e) => setDsrIncidentId(e.target.value)}
+                  placeholder="0193..."
+                  className="w-48 rounded-md border border-line-strong bg-panel px-2.5 py-1.5 font-mono text-xs text-ink"
+                />
+              </label>
               <button
                 type="submit"
                 disabled={createDsrMut.isPending}
@@ -453,13 +606,46 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
                       </div>
                     </div>
                     {canManageDSR(role) && nextStatus ? (
-                      <button
-                        type="button"
-                        onClick={() => advanceDsrMut.mutate({ id: d.id, status: nextStatus })}
-                        className="rounded border border-line-strong px-2.5 py-1 font-semibold hover:bg-canvas"
-                      >
-                        Move to {nextStatus}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={dsrResolutions[d.id] ?? ""}
+                          onChange={(e) =>
+                            setDsrResolutions((prev) => ({ ...prev, [d.id]: e.target.value }))
+                          }
+                          placeholder="Resolution code"
+                          aria-label={`Resolution code for ${d.subjectRef}`}
+                          className="w-28 rounded border border-line-strong bg-canvas px-2 py-1 font-mono text-[11px] text-ink"
+                        />
+                        <button
+                          type="button"
+                          disabled={advanceDsrMut.isPending}
+                          onClick={() =>
+                            advanceDsrMut.mutate({
+                              id: d.id,
+                              status: nextStatus,
+                              resolutionCode: dsrResolutions[d.id] ?? "",
+                            })
+                          }
+                          className="rounded border border-line-strong px-2.5 py-1 font-semibold hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          Move to {nextStatus}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={advanceDsrMut.isPending}
+                          onClick={() =>
+                            advanceDsrMut.mutate({
+                              id: d.id,
+                              status: "rejected",
+                              resolutionCode: dsrResolutions[d.id] ?? "",
+                            })
+                          }
+                          className="rounded border border-t-red/40 px-2 py-1 font-semibold text-t-red hover:bg-red-tint disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          Reject
+                        </button>
+                      </div>
                     ) : null}
                   </div>
                 );
@@ -549,17 +735,32 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
                 const d24 = formatCountdown(b.due24h, nowMs);
                 const d48 = formatCountdown(b.due48h, nowMs);
                 const d72 = formatCountdown(b.due72h, nowMs);
+                const form7Val = breachForm7Refs[b.id] ?? b.pdpoForm7Ref;
+                const directiveVal = breachDirectives[b.id] ?? b.subjectNoticeDirective;
                 return (
                   <div key={b.id} className="space-y-1.5 rounded-lg border border-line p-3 text-xs">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-mono font-bold text-ink">
                         {b.summaryCode} · {b.severity.toUpperCase()}
                       </span>
-                      <span className="rounded-full bg-canvas px-2 py-0.5 font-semibold">
-                        {b.status}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {b.pdpoForm7Ref ? (
+                          <span className="rounded-full border border-line-strong bg-canvas px-2 py-0.5 font-mono text-[11px] text-ink">
+                            Form 7: {b.pdpoForm7Ref}
+                          </span>
+                        ) : null}
+                        {b.subjectNoticeDirective ? (
+                          <span className="rounded-full bg-amber-tint px-2 py-0.5 text-[11px] font-semibold text-t-yellow">
+                            {b.subjectNoticeDirective}
+                          </span>
+                        ) : null}
+                        <span className="rounded-full bg-canvas px-2 py-0.5 font-semibold">
+                          {b.status}
+                        </span>
+                      </div>
                     </div>
                     <div className="flex flex-wrap gap-3 text-muted tabular-nums">
+                      <span className="font-semibold text-ink">PDPO §23: Immediate (Form 7)</span>
                       <span
                         className={d24.overdue && b.status === "open" ? "text-t-red font-bold" : ""}
                       >
@@ -582,13 +783,69 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
                       <span>7d due: {formatEATDate(b.due7d)}</span>
                     </div>
                     {canManageBreach(role) && next ? (
-                      <button
-                        type="button"
-                        onClick={() => stageMut.mutate({ id: b.id, status: next })}
-                        className="mt-1 rounded border border-line-strong px-2.5 py-1 font-semibold hover:bg-canvas"
-                      >
-                        Advance to {next}
-                      </button>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={form7Val}
+                          onChange={(e) =>
+                            setBreachForm7Refs((prev) => ({ ...prev, [b.id]: e.target.value }))
+                          }
+                          placeholder="PDPO Form 7 ref"
+                          aria-label={`PDPO Form 7 ref for ${b.summaryCode}`}
+                          className="w-36 rounded border border-line-strong bg-canvas px-2 py-1 font-mono text-[11px] text-ink"
+                        />
+                        <select
+                          value={directiveVal}
+                          onChange={(e) =>
+                            setBreachDirectives((prev) => ({ ...prev, [b.id]: e.target.value }))
+                          }
+                          aria-label={`Subject notice directive for ${b.summaryCode}`}
+                          className="rounded border border-line-strong bg-canvas px-2 py-1 text-[11px] text-ink"
+                        >
+                          {SUBJECT_NOTICE_DIRECTIVES.map((opt) => (
+                            <option key={opt.value || "unset"} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={stageMut.isPending}
+                          onClick={() =>
+                            stageMut.mutate({
+                              id: b.id,
+                              status: next,
+                              pdpoForm7Ref: form7Val,
+                              subjectNoticeDirective: directiveVal,
+                            })
+                          }
+                          className="rounded border border-line-strong px-2.5 py-1 font-semibold hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          Advance to {next}
+                        </button>
+                        {b.status === "notified_authority" ? (
+                          <button
+                            type="button"
+                            disabled={stageMut.isPending || !form7Val.trim()}
+                            title={
+                              form7Val.trim()
+                                ? "Close breach with PDPO no-notice directive"
+                                : "Enter PDPO Form 7 reference first"
+                            }
+                            onClick={() =>
+                              stageMut.mutate({
+                                id: b.id,
+                                status: "closed",
+                                pdpoForm7Ref: form7Val,
+                                subjectNoticeDirective: "directed_no_notify",
+                              })
+                            }
+                            className="rounded bg-brand px-2.5 py-1 font-bold text-lime hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            Close (PDPO no subject notice)
+                          </button>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
                 );
@@ -617,6 +874,13 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
           </div>
         </section>
       ) : null}
+
+      <IncidentDrawer
+        incidentId={selectedIncidentId}
+        role={role}
+        onClose={() => setSelectedIncidentId(null)}
+        onMutated={() => void invalidate()}
+      />
     </div>
   );
 }

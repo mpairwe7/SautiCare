@@ -14,6 +14,8 @@ export interface AuthSession {
   role?: ConsoleRole | undefined;
   display_name?: string | undefined;
   expires_at?: string | undefined;
+  idle_expires_at?: string | undefined;
+  auth_time?: string | undefined;
   dev_auth: boolean;
 }
 
@@ -64,6 +66,8 @@ export async function fetchSession(): Promise<AuthSession> {
     role: data.role,
     display_name: data.display_name,
     expires_at: data.expires_at,
+    idle_expires_at: data.idle_expires_at,
+    auth_time: data.auth_time,
     dev_auth: Boolean(data.dev_auth),
   };
 }
@@ -81,7 +85,7 @@ export async function devLogin(role: ConsoleRole): Promise<AuthSession> {
   return (await res.json()) as AuthSession;
 }
 
-export async function logout(): Promise<void> {
+export async function logout(): Promise<{ endSessionUrl?: string | undefined }> {
   const res = await fetch("/auth/logout", {
     method: "POST",
     credentials: "same-origin",
@@ -89,4 +93,15 @@ export async function logout(): Promise<void> {
   if (!res.ok) {
     throw new Error(`Sign-out could not revoke server session (${res.status}). Retry.`);
   }
+  if (res.status === 200) {
+    try {
+      const data = (await res.json()) as { end_session_url?: string };
+      if (typeof data.end_session_url === "string" && data.end_session_url) {
+        return { endSessionUrl: data.end_session_url };
+      }
+    } catch {
+      return {};
+    }
+  }
+  return {};
 }

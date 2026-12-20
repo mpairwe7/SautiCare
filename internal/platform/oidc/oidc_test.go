@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -28,6 +29,15 @@ func signES256(t *testing.T, priv *ecdsa.PrivateKey, hdr, payload any) string {
 	r.FillBytes(sig[:32])
 	s.FillBytes(sig[32:])
 	return in + "." + base64.RawURLEncoding.EncodeToString(sig)
+}
+
+func containsAll(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if !strings.Contains(s, sub) {
+			return false
+		}
+	}
+	return true
 }
 
 func TestOIDCVerifyAndPKCE(t *testing.T) {
@@ -70,9 +80,13 @@ func TestOIDCVerifyAndPKCE(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authURL, err := v.AuthorizationURL(context.Background(), "st1", "nc1", pkce)
+	authURL, err := v.AuthorizationURL(context.Background(), "st1", "nc1", pkce, false)
 	if err != nil || authURL == "" {
 		t.Fatalf("auth URL failed: %v", err)
+	}
+	stepUpURL, err := v.AuthorizationURL(context.Background(), "st1", "nc1", pkce, true)
+	if err != nil || !containsAll(stepUpURL, "prompt=login", "max_age=0") {
+		t.Fatalf("step-up auth URL missing prompt=login/max_age=0: %q err=%v", stepUpURL, err)
 	}
 
 	now := time.Now().UTC()
@@ -99,7 +113,6 @@ func TestOIDCVerifyAndPKCE(t *testing.T) {
 	if _, err := v.VerifyIDToken(context.Background(), badAlg, ""); err == nil {
 		t.Fatal("expected alg=none rejection")
 	}
-	// Empty kid must continue matching a single-key fresh JWKS cache.
 	noKid := signES256(t, priv,
 		map[string]string{"alg": "ES256", "typ": "JWT"},
 		map[string]any{"iss": srv.URL, "sub": "user-42", "aud": "sauti-console", "exp": now.Add(time.Hour).Unix(), "sauti_role": "dpo"})
@@ -151,8 +164,171 @@ func TestDevAuthenticatorRefusesProduction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := da.Principal(RoleCoordinator)
-	if err != nil || p.Role != RoleCoordinator {
+	if p, err := da.Principal(RoleCoordinator); err != nil || p.Role != RoleCoordinator {
 		t.Fatalf("unexpected dev principal: %+v err=%v", p, err)
 	}
+}
+
+func TestOIDCHardeningAZPMFAMultiRoleAndLogout(t *testing.T) {
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := base64.RawURLEncoding.EncodeToString(priv.X.FillBytes(make([]byte, 32)))
+	y := base64.RawURLEncoding.EncodeToString(priv.Y.FillBytes(make([]byte, 32)))
+	jwk := map[string]string{"kty": "EC", "crv": "P-256", "kid": "k1", "use": "sig", "alg": "ES256", "x": x, "y": y}
+
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/.well-known/openid-configuration":
+			_ = json.NewEncoder(w).Encode(Discovery{
+				Issuer:                srv.URL,
+				AuthorizationEndpoint: srv.URL + "/auth",
+				TokenEndpoint:         srv.URL + "/token",
+				JWKSURI:               srv.URL + "/jwks",
+				EndSessionEndpoint:    srv.URL + "/logout",
+			})
+		case "/jwks":
+			_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{jwk}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	v, err := NewVerifier(Config{
+		Issuer:                srv.URL,
+		ClientID:              "sauti-console",
+		RedirectURI:           "http://localhost:8080/auth/callback",
+		PostLogoutRedirectURI: "http://localhost:8080/",
+		RequireMFA:            true,
+		AllowInsecureHTTP:     true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+
+	multiAudNoAZP := signES256(t, priv,
+		map[string]string{"alg": "ES256", "typ": "JWT", "kid": "k1"},
+		map[string]any{
+			"iss": srv.URL, "sub": "u1", "aud": []string{"sauti-console", "other-client"},
+			"exp": now.Add(time.Hour).Unix(), "amr": []string{"pwd", "hwk"}, "sauti_role": "dpo",
+		})
+	if _, err := v.VerifyIDToken(context.Background(), multiAudNoAZP, ""); err == nil {
+		t.Fatal("expected multi-aud missing azp rejection")
+	}
+
+	multiRole := signES256(t, priv,
+		map[string]string{"alg": "ES256", "typ": "JWT", "kid": "k1"},
+		map[string]any{
+			"iss": srv.URL, "sub": "u1", "aud": "sauti-console",
+			"exp": now.Add(time.Hour).Unix(), "amr": []string{"pwd", "hwk"},
+			"realm_access": map[string]any{"roles": []string{"readonly_observer", "coordinator"}},
+		})
+	if _, err := v.VerifyIDToken(context.Background(), multiRole, ""); err == nil {
+		t.Fatal("expected ambiguous multi-role rejection")
+	}
+
+	pwdOnly := signES256(t, priv,
+		map[string]string{"alg": "ES256", "typ": "JWT", "kid": "k1"},
+		map[string]any{
+			"iss": srv.URL, "sub": "u1", "aud": "sauti-console",
+			"exp": now.Add(time.Hour).Unix(), "amr": []string{"pwd"}, "sauti_role": "dpo",
+		})
+	if _, err := v.VerifyIDToken(context.Background(), pwdOnly, ""); err == nil {
+		t.Fatal("expected RequireMFA rejection on password-only amr")
+	}
+
+	validTok := signES256(t, priv,
+		map[string]string{"alg": "ES256", "typ": "JWT", "kid": "k1"},
+		map[string]any{
+			"iss": srv.URL, "sub": "u1", "aud": []string{"sauti-console", "other"}, "azp": "sauti-console",
+			"sid": "sid-99", "auth_time": now.Add(-2 * time.Minute).Unix(),
+			"exp": now.Add(time.Hour).Unix(), "acr": "aal2", "amr": []string{"pwd", "hwk"},
+			"realm_access": map[string]any{"roles": []string{"dpo"}},
+		})
+	p, err := v.VerifyIDToken(context.Background(), validTok, "")
+	if err != nil || p.Role != RoleDPO || p.SID != "sid-99" || p.ACR != "aal2" {
+		t.Fatalf("expected valid MFA principal, got %+v err=%v", p, err)
+	}
+
+	endURL, err := v.EndSessionURL(context.Background())
+	if err != nil || endURL == "" {
+		t.Fatalf("EndSessionURL failed: %q err=%v", endURL, err)
+	}
+
+	bclValid := signES256(t, priv,
+		map[string]string{"alg": "ES256", "typ": "logout+jwt", "kid": "k1"},
+		map[string]any{
+			"iss": srv.URL, "sub": "u1", "aud": "sauti-console", "iat": now.Unix(), "jti": "l1", "sid": "sid-99",
+			"events": map[string]any{backchannelLogoutEvent: map[string]any{}},
+		})
+	lt, err := v.VerifyLogoutToken(context.Background(), bclValid)
+	if err != nil || lt.SID != "sid-99" || lt.Subject != "u1" {
+		t.Fatalf("VerifyLogoutToken failed: %+v err=%v", lt, err)
+	}
+	bclWithNonce := signES256(t, priv,
+		map[string]string{"alg": "ES256", "typ": "logout+jwt", "kid": "k1"},
+		map[string]any{
+			"iss": srv.URL, "sub": "u1", "aud": "sauti-console", "iat": now.Unix(), "jti": "l2", "nonce": "",
+			"events": map[string]any{backchannelLogoutEvent: map[string]any{}},
+		})
+	if _, err := v.VerifyLogoutToken(context.Background(), bclWithNonce); err == nil {
+		t.Fatal("expected rejection for empty nonce claim in logout_token")
+	}
+	bclNoJTI := signES256(t, priv,
+		map[string]string{"alg": "ES256", "typ": "logout+jwt", "kid": "k1"},
+		map[string]any{
+			"iss": srv.URL, "sub": "u1", "aud": "sauti-console", "iat": now.Unix(), "sid": "sid-99",
+			"events": map[string]any{backchannelLogoutEvent: map[string]any{}},
+		})
+	if _, err := v.VerifyLogoutToken(context.Background(), bclNoJTI); err == nil {
+		t.Fatal("expected rejection for missing jti in logout_token")
+	}
+	if satisfiesMFA("", []string{"swk"}, nil) {
+		t.Fatal("swk alone must not satisfy MFA")
+	}
+	if satisfiesMFA("", []string{"otp"}, nil) || satisfiesMFA("", []string{"hwk"}, nil) {
+		t.Fatal("single possession factor alone must not satisfy MFA")
+	}
+	if satisfiesMFA("", []string{"pwd", "user"}, nil) || satisfiesMFA("", []string{"hwk", "user"}, nil) {
+		t.Fatal("user presence test must not count as a second MFA factor")
+	}
+	if !satisfiesMFA("", []string{"mfa"}, nil) {
+		t.Fatal("explicit mfa claim must satisfy MFA")
+	}
+	if !satisfiesMFA("", []string{"pwd", "swk"}, nil) || !satisfiesMFA("", []string{"hwk", "fpt"}, nil) {
+		t.Fatal("two independent factors must satisfy MFA")
+	}
+	if _, err := v.VerifyLogoutToken(context.Background(), bclWithNonce); err == nil {
+		t.Fatal("expected logout_token with nonce rejection")
+	}
+}
+
+func FuzzSplitCompactJWSAndJWK(f *testing.F) {
+	f.Add("eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1MSJ9.AAAA")
+	f.Add("not.a.valid.jwt")
+	f.Add("")
+	f.Fuzz(func(_ *testing.T, raw string) {
+		hdr, _, _, _, err := splitCompactJWS(raw)
+		if err == nil && len(hdr.JWK) > 0 {
+			var k jwkKey
+			if json.Unmarshal(hdr.JWK, &k) == nil {
+				_, _ = parsePublicJWK(k)
+				_, _ = jwkThumbprint(k)
+			}
+		}
+	})
+}
+
+func FuzzDPoPVerifyProof(f *testing.F) {
+	f.Add("eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2In0.eyJodG0iOiJQT1NUIn0.AAAA")
+	f.Add("")
+	v := NewDPoPVerifier(60 * time.Second)
+	req := httptest.NewRequest(http.MethodPost, "https://console.sauti.ug/sauti.v1.ConsoleService/GetBoardSnapshot", nil)
+	f.Fuzz(func(_ *testing.T, proof string) {
+		_, _ = v.VerifyProof(proof, req, "", "")
+	})
 }

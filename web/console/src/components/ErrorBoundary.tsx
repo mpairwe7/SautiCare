@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from "react";
+import { Component, type ErrorInfo, type ReactNode } from "react";
 
 interface Props {
   children: ReactNode;
@@ -6,13 +6,21 @@ interface Props {
 
 interface State {
   hasError: boolean;
+  errorName: string;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
-  override state: State = { hasError: false };
+  override state: State = { hasError: false, errorName: "" };
 
-  static getDerivedStateFromError(): State {
-    return { hasError: true };
+  static getDerivedStateFromError(error: Error): State {
+    return { hasError: true, errorName: error.name || "RenderError" };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error("console_render_error", {
+      name: error.name,
+      componentStackLines: info.componentStack?.split("\n").slice(0, 4).join(" | ") ?? "",
+    });
   }
 
   override render(): ReactNode {
@@ -24,16 +32,25 @@ export class ErrorBoundary extends Component<Props, State> {
         >
           <h1 className="text-lg font-bold text-ink">Console view paused</h1>
           <p className="mt-2 text-sm text-muted">
-            An unexpected rendering issue occurred. Operational dispatch on USSD and voice is
-            unaffected.
+            An unexpected rendering issue ({this.state.errorName}) occurred. Operational dispatch on
+            USSD and voice is unaffected.
           </p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="mt-4 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand/90"
-          >
-            Reload console
-          </button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, errorName: "" })}
+              className="rounded-lg border border-line-strong bg-canvas px-4 py-2 text-sm font-semibold text-ink hover:bg-lime-tint"
+            >
+              Retry view
+            </button>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-lime hover:bg-brand/90"
+            >
+              Reload console
+            </button>
+          </div>
         </div>
       );
     }

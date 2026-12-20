@@ -17,6 +17,11 @@ interface BoardViewProps {
 }
 
 const SEVERITY_FILTERS = ["all", "red", "yellow", "green"] as const;
+const SORT_OPTIONS = [
+  { value: "priority", label: "Severity & T2" },
+  { value: "oldest", label: "Longest elapsed" },
+  { value: "newest", label: "Newest first" },
+] as const;
 
 export function BoardView({
   snapshot,
@@ -26,6 +31,10 @@ export function BoardView({
   onRefresh,
 }: BoardViewProps) {
   const [sevFilter, setSevFilter] = useState<(typeof SEVERITY_FILTERS)[number]>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [escalatedOnly, setEscalatedOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<(typeof SORT_OPTIONS)[number]["value"]>("priority");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ackErr, setAckErr] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -59,10 +68,31 @@ export function BoardView({
     () => incidents.filter((i) => i.state !== "closed" && i.state !== "merged"),
     [incidents],
   );
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const i of incidents) {
+      if (i.category) set.add(i.category);
+    }
+    return Array.from(set).sort();
+  }, [incidents]);
   const filtered = useMemo(() => {
-    if (sevFilter === "all") return incidents;
-    return incidents.filter((i) => i.severity === sevFilter);
-  }, [incidents, sevFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    const list = incidents.filter((i) => {
+      if (sevFilter !== "all" && i.severity !== sevFilter) return false;
+      if (categoryFilter !== "all" && i.category !== categoryFilter) return false;
+      if (escalatedOnly && !i.escalated) return false;
+      if (q) {
+        const hay = `${i.reference} ${i.ward} ${i.landmark} ${i.category} ${i.state}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    if (sortBy === "priority") return list;
+    const tsSec = (i: (typeof list)[number]) => Number((i.t2 ?? i.t1)?.seconds ?? 0n);
+    return [...list].sort((a, b) =>
+      sortBy === "oldest" ? tsSec(a) - tsSec(b) : tsSec(b) - tsSec(a),
+    );
+  }, [incidents, sevFilter, categoryFilter, escalatedOnly, searchQuery, sortBy]);
 
   const counts = useMemo(() => {
     let red = 0;
@@ -85,7 +115,9 @@ export function BoardView({
         <div className="rounded-xl border border-line bg-panel px-4 py-3">
           <div className="text-xs font-medium text-muted">Active incidents</div>
           <div className="mt-1 text-2xl font-extrabold text-ink tabular-nums">
-            {activeIncidents.length}
+            {snapshot?.truncated && snapshot.totalActiveCount > 0
+              ? snapshot.totalActiveCount
+              : activeIncidents.length}
           </div>
         </div>
         <div className="rounded-xl border border-line bg-panel px-4 py-3">
@@ -173,6 +205,20 @@ export function BoardView({
         </section>
       ) : null}
 
+      {snapshot?.truncated ? (
+        <div
+          role="status"
+          className="rounded-xl border border-t-yellow/30 bg-amber-tint px-4 py-2.5 text-xs font-semibold text-t-yellow"
+        >
+          Queue truncated to first {incidents.length} records ({snapshot.totalActiveCount} active
+          incidents total).{" "}
+          {snapshot.totalActiveCount > activeIncidents.length
+            ? "Additional active incidents are omitted from this view"
+            : "Additional historical records are omitted from this view"}
+          ; local search and filters only narrow the loaded subset.
+        </div>
+      ) : null}
+
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_420px]">
         <section
           aria-label="Incident queue"
@@ -203,7 +249,50 @@ export function BoardView({
               })}
             </fieldset>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search ref, ward, landmark…"
+                aria-label="Search incidents"
+                className="w-44 rounded-lg border border-line-strong bg-canvas px-2.5 py-1 text-xs text-ink"
+              />
+              <select
+                aria-label="Filter by category"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="rounded-lg border border-line-strong bg-canvas px-2 py-1 text-xs font-semibold text-ink"
+              >
+                <option value="all">All categories</option>
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Sort incidents"
+                value={sortBy}
+                onChange={(e) =>
+                  setSortBy(e.target.value as (typeof SORT_OPTIONS)[number]["value"])
+                }
+                className="rounded-lg border border-line-strong bg-canvas px-2 py-1 text-xs font-semibold text-ink"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
+                <input
+                  type="checkbox"
+                  checked={escalatedOnly}
+                  onChange={(e) => setEscalatedOnly(e.target.checked)}
+                />
+                Escalated
+              </label>
               <label className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
                 <input
                   type="checkbox"

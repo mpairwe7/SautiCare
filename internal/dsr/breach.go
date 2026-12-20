@@ -2,6 +2,7 @@ package dsr
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"time"
 )
@@ -26,6 +27,33 @@ const (
 	BreachNotifiedSubjects  BreachStatus = "notified_subjects"
 	BreachClosed            BreachStatus = "closed"
 )
+
+// SubjectNoticeDirective records Uganda PDPO §23(2) direction on subject notice.
+type SubjectNoticeDirective string
+
+const (
+	DirectiveUnset       SubjectNoticeDirective = ""
+	DirectivePendingPDPO SubjectNoticeDirective = "pending_pdpo"
+	DirectiveNotify      SubjectNoticeDirective = "directed_notify"
+	DirectiveNoNotify    SubjectNoticeDirective = "directed_no_notify"
+)
+
+var form7Pattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,63}$`)
+var validDirectives = []SubjectNoticeDirective{DirectiveUnset, DirectivePendingPDPO, DirectiveNotify, DirectiveNoNotify}
+
+// Valid reports whether d is an accepted PDPO subject-notice directive.
+func (d SubjectNoticeDirective) Valid() bool { return slices.Contains(validDirectives, d) }
+
+// ValidateBreachMetadata validates optional PDPO Form 7 reference and directive.
+func ValidateBreachMetadata(form7Ref string, directive SubjectNoticeDirective) error {
+	if form7Ref != "" && !form7Pattern.MatchString(form7Ref) {
+		return fmt.Errorf("dsr: invalid pdpo_form7_ref %q", form7Ref)
+	}
+	if !directive.Valid() {
+		return fmt.Errorf("dsr: invalid subject_notice_directive %q", directive)
+	}
+	return nil
+}
 
 // BreachTimers holds the server-derived 24h, 48h, 72h and 7-day deadlines (R12).
 type BreachTimers struct {
@@ -77,4 +105,31 @@ func CanAdvanceBreach(from, to BreachStatus) bool {
 		BreachOpen: 0, BreachContained: 1, BreachNotifiedAuthority: 2, BreachNotifiedSubjects: 3, BreachClosed: 4,
 	}
 	return order[to] > order[from]
+}
+
+// ValidateBreachTransition enforces Uganda DPPA 2019 §23 Form 7 and subject-notice
+// directive requirements alongside forward-only stage progression.
+func ValidateBreachTransition(from, to BreachStatus, effectiveForm7 string, effectiveDirective SubjectNoticeDirective) error {
+	if !CanAdvanceBreach(from, to) {
+		return fmt.Errorf("dsr: illegal breach transition %q -> %q", from, to)
+	}
+	if err := ValidateBreachMetadata(effectiveForm7, effectiveDirective); err != nil {
+		return err
+	}
+	order := map[BreachStatus]int{
+		BreachOpen: 0, BreachContained: 1, BreachNotifiedAuthority: 2, BreachNotifiedSubjects: 3, BreachClosed: 4,
+	}
+	if order[to] >= order[BreachNotifiedAuthority] && effectiveForm7 == "" {
+		return fmt.Errorf("dsr: pdpo_form7_ref is required before notifying authority or closing")
+	}
+	if order[to] >= order[BreachNotifiedSubjects] && order[from] < order[BreachNotifiedAuthority] {
+		return fmt.Errorf("dsr: authority must be notified before notifying subjects or closing")
+	}
+	if to == BreachClosed && from == BreachNotifiedAuthority && effectiveDirective != DirectiveNoNotify {
+		return fmt.Errorf("dsr: direct closure without subject notice requires directed_no_notify directive")
+	}
+	if order[from] >= order[BreachNotifiedSubjects] && effectiveDirective == DirectiveNoNotify {
+		return fmt.Errorf("dsr: cannot set directed_no_notify after subjects were already notified")
+	}
+	return nil
 }

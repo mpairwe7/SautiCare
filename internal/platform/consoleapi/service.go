@@ -32,14 +32,15 @@ import (
 )
 
 const (
-	revealTTLSeconds     = 60
-	certExpiryWarning    = 30 * 24 * time.Hour
-	defaultStreamPoll    = time.Second
-	defaultStreamKA      = 15 * time.Second
-	defaultMaxStreams    = 64
-	defaultListLimit     = 200
-	defaultHistoryLimit  = 50
-	capabilityForwarding = false
+	revealTTLSeconds       = 60
+	certExpiryWarning      = 30 * 24 * time.Hour
+	defaultStreamPoll      = time.Second
+	defaultStreamKA        = 15 * time.Second
+	defaultSessionCheckInt = 5 * time.Second
+	defaultMaxStreams      = 64
+	defaultListLimit       = 200
+	defaultHistoryLimit    = 50
+	capabilityForwarding   = false
 )
 
 var errReportingUnavailable = errors.New("reporting store is not configured")
@@ -48,6 +49,7 @@ var errReportingUnavailable = errors.New("reporting store is not configured")
 type Store interface {
 	ConsoleBoardCursor(ctx context.Context) (opstore.ConsoleBoardCursor, error)
 	ConsoleBoardSnapshot(ctx context.Context, includeTerminal bool, limit int) (opstore.ConsoleBoardSnapshot, error)
+	ConsoleDispatchControl(ctx context.Context) (opstore.ConsoleDispatchControl, error)
 	ConsoleIncidentDetail(ctx context.Context, incidentID uuid.UUID) (opstore.ConsoleIncidentDetail, error)
 	ConsoleListControlLog(ctx context.Context, limit int) ([]opstore.ConsoleControlEntry, error)
 	ConsoleListLocationCallbacks(ctx context.Context, limit int) ([]opstore.ConsoleLocationCallback, error)
@@ -55,6 +57,11 @@ type Store interface {
 	ConsoleRevealCallerPhone(ctx context.Context, incidentID uuid.UUID, reason string, staffID uuid.UUID) (opstore.ConsoleRevealedPhone, error)
 	ConsoleAcknowledgeEscalation(ctx context.Context, incidentID uuid.UUID, seq int64, staffID uuid.UUID) error
 	ConsoleListResponders(ctx context.Context) ([]responder.Responder, error)
+	ConsoleGetResponderByID(ctx context.Context, id uuid.UUID) (responder.Responder, error)
+	ConsoleSetResponderGates(ctx context.Context, id uuid.UUID, g responder.Gates, staffID uuid.UUID) error
+	ConsoleSetResponderQualifications(ctx context.Context, id uuid.UUID, q responder.Qualifications, staffID uuid.UUID) error
+	ConsoleSetResponderAvailability(ctx context.Context, id uuid.UUID, available bool, staffID uuid.UUID) (responder.Period, error)
+	ConsoleSplitIncidentChecked(ctx context.Context, survivor, member uuid.UUID, expectedMergeSeq int64, staffID uuid.UUID) error
 	ConsoleListFollowUps(ctx context.Context, limit int) ([]opstore.ConsoleFollowUp, error)
 	ConsoleSetFollowUpConsent(ctx context.Context, incidentID uuid.UUID, cs consent.Status, waiver consent.WaiverReason, staffID uuid.UUID) (opstore.ConsoleFollowUp, error)
 	ConsoleRecordFollowUpAttempt(ctx context.Context, incidentID uuid.UUID, outcome followup.AttemptOutcome, outcomeCode string, staffID uuid.UUID) (opstore.ConsoleFollowUp, error)
@@ -63,19 +70,11 @@ type Store interface {
 	ConsoleAdvanceDSR(ctx context.Context, id uuid.UUID, status dsr.Status, resolutionCode string, staffID uuid.UUID) (opstore.ConsoleDSR, error)
 	ConsoleListBreaches(ctx context.Context, limit int) ([]opstore.ConsoleBreach, error)
 	ConsoleRecordBreach(ctx context.Context, summaryCode string, severity dsr.BreachSeverity, staffID uuid.UUID) (opstore.ConsoleBreach, error)
-	ConsoleUpdateBreachStage(ctx context.Context, id uuid.UUID, status dsr.BreachStatus, staffID uuid.UUID) (opstore.ConsoleBreach, error)
-	ConsoleUpsertSession(ctx context.Context, idHash []byte, sess opstore.ConsoleSession) error
-	ConsoleLookupSession(ctx context.Context, idHash []byte) (opstore.ConsoleSession, bool, error)
-	ConsoleDeleteSession(ctx context.Context, idHash []byte) error
+	ConsoleUpdateBreachStage(ctx context.Context, id uuid.UUID, status dsr.BreachStatus, pdpoForm7Ref string, directive dsr.SubjectNoticeDirective, staffID uuid.UUID) (opstore.ConsoleBreach, error)
 	ConsoleGazetteerSnapshot(ctx context.Context) (opstore.ConsoleGazetteer, error)
-	DispatchSurge(ctx context.Context) (dispatch.Surge, error)
 	SuspendDispatch(ctx context.Context, reason string, staff uuid.UUID) (bool, error)
 	ResumeDispatch(ctx context.Context, reason string, staff uuid.UUID) (bool, error)
-	SplitIncident(ctx context.Context, survivor, member, staff uuid.UUID) error
 	AlertHistoryFor(ctx context.Context, responderID uuid.UUID, n int) ([]dispatch.AlertHistory, error)
-	SetGates(ctx context.Context, id uuid.UUID, g responder.Gates) error
-	SetQualifications(ctx context.Context, id uuid.UUID, q responder.Qualifications) error
-	SetAvailability(ctx context.Context, id uuid.UUID, available bool, source string) (responder.Period, error)
 }
 
 // ReportingStore abstracts the op_readonly reporting query surface.
@@ -93,9 +92,11 @@ type Service struct {
 	cfg           ServerConfig
 	seq           atomic.Int64
 	activeStreams atomic.Int64
+	hub           *boardHub
+	metrics       *consoleMetrics
 }
 
-// NewService constructs a Service with safe streaming defaults.
+// NewService constructs a Service with safe streaming defaults and a shared BoardHub.
 func NewService(cfg ServerConfig) *Service {
 	if cfg.StreamPollInterval <= 0 {
 		cfg.StreamPollInterval = defaultStreamPoll
@@ -103,10 +104,22 @@ func NewService(cfg ServerConfig) *Service {
 	if cfg.StreamKeepAlive <= 0 {
 		cfg.StreamKeepAlive = defaultStreamKA
 	}
+	if cfg.SessionCheckInterval <= 0 {
+		cfg.SessionCheckInterval = defaultSessionCheckInt
+	}
 	if cfg.MaxConcurrentStreams <= 0 {
 		cfg.MaxConcurrentStreams = defaultMaxStreams
 	}
-	return &Service{cfg: cfg}
+	s := &Service{cfg: cfg}
+	s.hub = newBoardHub(s)
+	return s
+}
+
+// Close releases background BoardHub goroutines during graceful shutdown.
+func (s *Service) Close() {
+	if s.hub != nil {
+		s.hub.close()
+	}
 }
 
 func mapConnectErr(err error) error {
@@ -175,12 +188,8 @@ func toInt32(n int) int32 {
 	return int32(n)
 }
 
-func (s *Service) buildSnapshot(ctx context.Context, includeTerminal bool) (*v1.BoardSnapshot, opstore.ConsoleBoardCursor, error) {
+func (s *Service) buildRawSnapshot(ctx context.Context, includeTerminal bool) (*v1.BoardSnapshot, opstore.ConsoleBoardCursor, error) {
 	snap, err := s.cfg.Store.ConsoleBoardSnapshot(ctx, includeTerminal, defaultListLimit)
-	if err != nil {
-		return nil, opstore.ConsoleBoardCursor{}, err
-	}
-	surge, err := s.cfg.Store.DispatchSurge(ctx)
 	if err != nil {
 		return nil, opstore.ConsoleBoardCursor{}, err
 	}
@@ -202,9 +211,9 @@ func (s *Service) buildSnapshot(ctx context.Context, includeTerminal bool) (*v1.
 			ChangedAt: tsPB(snap.Control.ChangedAt),
 		},
 		Surge: &v1.SurgeState{
-			Waiting:   toInt32(surge.Waiting),
-			Available: toInt32(surge.Available),
-			Surge:     surge.Surge,
+			Waiting:   toInt32(snap.Surge.Waiting),
+			Available: toInt32(snap.Surge.Available),
+			Surge:     snap.Surge.Surge,
 		},
 		Incidents:   incidents,
 		Escalations: escalations,
@@ -219,17 +228,23 @@ func (s *Service) buildSnapshot(ctx context.Context, includeTerminal bool) (*v1.
 		},
 		Tool4Status:               followup.Tool4Status,
 		CapabilityAwareForwarding: capabilityForwarding,
+		TotalActiveCount:          toInt32(snap.ActiveIncidents),
+		Truncated:                 snap.Truncated,
 	}
 	return out, snap.Cursor, nil
 }
 
-// GetBoardSnapshot returns one consistent board snapshot without caller PII.
+// GetBoardSnapshot returns one consistent, role-filtered board snapshot without caller PII.
 func (s *Service) GetBoardSnapshot(ctx context.Context, req *v1.GetBoardSnapshotRequest) (*v1.GetBoardSnapshotResponse, error) {
-	snap, _, err := s.buildSnapshot(ctx, req.GetIncludeTerminal())
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	snap, _, err := s.buildRawSnapshot(ctx, req.GetIncludeTerminal())
 	if err != nil {
 		return nil, mapConnectErr(err)
 	}
-	return &v1.GetBoardSnapshotResponse{Snapshot: snap}, nil
+	return &v1.GetBoardSnapshotResponse{Snapshot: snapshotForRole(snap, p.Role)}, nil
 }
 
 // GetIncident returns one incident with events, alerts, assignments, and forwards.
@@ -426,13 +441,14 @@ func (s *Service) SuspendDispatch(ctx context.Context, req *v1.SuspendDispatchRe
 	if _, err := s.cfg.Store.SuspendDispatch(ctx, reason, p.StaffID); err != nil {
 		return nil, mapConnectErr(err)
 	}
-	snap, err := s.cfg.Store.ConsoleBoardSnapshot(ctx, false, 1)
+	s.hub.notifyChanged()
+	ctrl, err := s.cfg.Store.ConsoleDispatchControl(ctx)
 	if err != nil {
 		return nil, mapConnectErr(err)
 	}
 	return &v1.SuspendDispatchResponse{Control: &v1.DispatchControlState{
-		Suspended: snap.Control.Suspended, Reason: snap.Control.Reason,
-		StaffId: idStr(snap.Control.StaffID), ChangedAt: tsPB(snap.Control.ChangedAt),
+		Suspended: ctrl.Suspended, Reason: ctrl.Reason,
+		StaffId: idStr(ctrl.StaffID), ChangedAt: tsPB(ctrl.ChangedAt),
 	}}, nil
 }
 
@@ -449,17 +465,19 @@ func (s *Service) ResumeDispatch(ctx context.Context, req *v1.ResumeDispatchRequ
 	if _, err := s.cfg.Store.ResumeDispatch(ctx, reason, p.StaffID); err != nil {
 		return nil, mapConnectErr(err)
 	}
-	snap, err := s.cfg.Store.ConsoleBoardSnapshot(ctx, false, 1)
+	s.hub.notifyChanged()
+	ctrl, err := s.cfg.Store.ConsoleDispatchControl(ctx)
 	if err != nil {
 		return nil, mapConnectErr(err)
 	}
 	return &v1.ResumeDispatchResponse{Control: &v1.DispatchControlState{
-		Suspended: snap.Control.Suspended, Reason: snap.Control.Reason,
-		StaffId: idStr(snap.Control.StaffID), ChangedAt: tsPB(snap.Control.ChangedAt),
+		Suspended: ctrl.Suspended, Reason: ctrl.Reason,
+		StaffId: idStr(ctrl.StaffID), ChangedAt: tsPB(ctrl.ChangedAt),
 	}}, nil
 }
 
-// SplitIncident splits a wrongly merged member incident off its survivor.
+// SplitIncident splits a wrongly merged member incident off its survivor,
+// optionally asserting the member's expected_merge_seq precondition.
 func (s *Service) SplitIncident(ctx context.Context, req *v1.SplitIncidentRequest) (*v1.SplitIncidentResponse, error) {
 	p, err := requirePrincipal(ctx)
 	if err != nil {
@@ -473,9 +491,10 @@ func (s *Service) SplitIncident(ctx context.Context, req *v1.SplitIncidentReques
 	if err != nil {
 		return nil, err
 	}
-	if err := s.cfg.Store.SplitIncident(ctx, survivor, member, p.StaffID); err != nil {
+	if err := s.cfg.Store.ConsoleSplitIncidentChecked(ctx, survivor, member, req.GetExpectedMergeSeq(), p.StaffID); err != nil {
 		return nil, mapConnectErr(err)
 	}
+	s.hub.notifyChanged()
 	return &v1.SplitIncidentResponse{Split: true}, nil
 }
 
@@ -495,6 +514,7 @@ func (s *Service) AcknowledgeEscalation(ctx context.Context, req *v1.Acknowledge
 	if err := s.cfg.Store.ConsoleAcknowledgeEscalation(ctx, id, req.GetSeq(), p.StaffID); err != nil {
 		return nil, mapConnectErr(err)
 	}
+	s.hub.notifyChanged()
 	return &v1.AcknowledgeEscalationResponse{Acknowledged: true}, nil
 }
 
@@ -548,6 +568,7 @@ func (s *Service) RevealCallerPhone(ctx context.Context, req *v1.RevealCallerPho
 		}
 		return nil, connect.NewError(connect.CodeInternal, "unable to decrypt caller phone after logging reveal attempt")
 	}
+	defer clear(plain)
 	return &v1.RevealCallerPhoneResponse{
 		IncidentId: id.String(),
 		PhoneE164:  string(plain),
@@ -600,21 +621,19 @@ func (s *Service) GetResponderHistory(ctx context.Context, req *v1.GetResponderH
 }
 
 func (s *Service) findResponderPB(ctx context.Context, id uuid.UUID) (*v1.ResponderSummary, error) {
-	rows, err := s.cfg.Store.ConsoleListResponders(ctx)
+	r, err := s.cfg.Store.ConsoleGetResponderByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
-	for _, r := range rows {
-		if r.ID == id {
-			return toResponderPB(r, now), nil
-		}
-	}
-	return nil, incident.ErrNotFound
+	return toResponderPB(r, time.Now().UTC()), nil
 }
 
-// SetResponderGates updates certification, insurance, kit, and active status.
+// SetResponderGates updates certification, insurance, kit, and active status with staff audit.
 func (s *Service) SetResponderGates(ctx context.Context, req *v1.SetResponderGatesRequest) (*v1.SetResponderGatesResponse, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
 	id, err := parseUUID(req.GetResponderId(), "responder_id")
 	if err != nil {
 		return nil, err
@@ -628,9 +647,10 @@ func (s *Service) SetResponderGates(ctx context.Context, req *v1.SetResponderGat
 		t := req.GetInsuredUntil().AsTime().UTC()
 		g.InsuredUntil = &t
 	}
-	if err := s.cfg.Store.SetGates(ctx, id, g); err != nil {
+	if err := s.cfg.Store.ConsoleSetResponderGates(ctx, id, g, p.StaffID); err != nil {
 		return nil, mapConnectErr(err)
 	}
+	s.hub.notifyChanged()
 	res, err := s.findResponderPB(ctx, id)
 	if err != nil {
 		return nil, mapConnectErr(err)
@@ -638,8 +658,12 @@ func (s *Service) SetResponderGates(ctx context.Context, req *v1.SetResponderGat
 	return &v1.SetResponderGatesResponse{Responder: res}, nil
 }
 
-// SetResponderQualifications updates refresher expiry, skills, scope, and cadre.
+// SetResponderQualifications updates refresher expiry, skills, scope, and cadre with staff audit.
 func (s *Service) SetResponderQualifications(ctx context.Context, req *v1.SetResponderQualificationsRequest) (*v1.SetResponderQualificationsResponse, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
 	id, err := parseUUID(req.GetResponderId(), "responder_id")
 	if err != nil {
 		return nil, err
@@ -656,9 +680,10 @@ func (s *Service) SetResponderQualifications(ctx context.Context, req *v1.SetRes
 	if err := q.Validate(); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
 	}
-	if err := s.cfg.Store.SetQualifications(ctx, id, q); err != nil {
+	if err := s.cfg.Store.ConsoleSetResponderQualifications(ctx, id, q, p.StaffID); err != nil {
 		return nil, mapConnectErr(err)
 	}
+	s.hub.notifyChanged()
 	res, err := s.findResponderPB(ctx, id)
 	if err != nil {
 		return nil, mapConnectErr(err)
@@ -666,15 +691,20 @@ func (s *Service) SetResponderQualifications(ctx context.Context, req *v1.SetRes
 	return &v1.SetResponderQualificationsResponse{Responder: res}, nil
 }
 
-// SetResponderAvailability toggles a responder on/off via console source.
+// SetResponderAvailability toggles a responder on/off via console source with staff audit.
 func (s *Service) SetResponderAvailability(ctx context.Context, req *v1.SetResponderAvailabilityRequest) (*v1.SetResponderAvailabilityResponse, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
 	id, err := parseUUID(req.GetResponderId(), "responder_id")
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.cfg.Store.SetAvailability(ctx, id, req.GetAvailable(), "console"); err != nil {
+	if _, err := s.cfg.Store.ConsoleSetResponderAvailability(ctx, id, req.GetAvailable(), p.StaffID); err != nil {
 		return nil, mapConnectErr(err)
 	}
+	s.hub.notifyChanged()
 	res, err := s.findResponderPB(ctx, id)
 	if err != nil {
 		return nil, mapConnectErr(err)
@@ -714,6 +744,7 @@ func (s *Service) SetFollowUpConsent(ctx context.Context, req *v1.SetFollowUpCon
 	if err != nil {
 		return nil, mapConnectErr(err)
 	}
+	s.hub.notifyChanged()
 	return &v1.SetFollowUpConsentResponse{Record: toFollowUpPB(rec)}, nil
 }
 
@@ -736,6 +767,7 @@ func (s *Service) RecordFollowUpAttempt(ctx context.Context, req *v1.RecordFollo
 	if err != nil {
 		return nil, mapConnectErr(err)
 	}
+	s.hub.notifyChanged()
 	return &v1.RecordFollowUpAttemptResponse{Record: toFollowUpPB(rec)}, nil
 }
 
@@ -771,6 +803,7 @@ func (s *Service) CreateDSR(ctx context.Context, req *v1.CreateDSRRequest) (*v1.
 	if err != nil {
 		return nil, mapConnectErr(err)
 	}
+	s.hub.notifyChanged()
 	return &v1.CreateDSRResponse{Record: toDSRPB(rec, time.Now().UTC())}, nil
 }
 
@@ -788,6 +821,7 @@ func (s *Service) AdvanceDSR(ctx context.Context, req *v1.AdvanceDSRRequest) (*v
 	if err != nil {
 		return nil, mapConnectErr(err)
 	}
+	s.hub.notifyChanged()
 	return &v1.AdvanceDSRResponse{Record: toDSRPB(rec, time.Now().UTC())}, nil
 }
 
@@ -814,6 +848,7 @@ func (s *Service) RecordBreach(ctx context.Context, req *v1.RecordBreachRequest)
 	if err != nil {
 		return nil, mapConnectErr(err)
 	}
+	s.hub.notifyChanged()
 	return &v1.RecordBreachResponse{Record: toBreachPB(rec)}, nil
 }
 
@@ -827,10 +862,17 @@ func (s *Service) UpdateBreachStage(ctx context.Context, req *v1.UpdateBreachSta
 	if err != nil {
 		return nil, err
 	}
-	rec, err := s.cfg.Store.ConsoleUpdateBreachStage(ctx, id, dsr.BreachStatus(strings.TrimSpace(req.GetStatus())), p.StaffID)
+	rec, err := s.cfg.Store.ConsoleUpdateBreachStage(
+		ctx, id,
+		dsr.BreachStatus(strings.TrimSpace(req.GetStatus())),
+		strings.TrimSpace(req.GetPdpoForm7Ref()),
+		dsr.SubjectNoticeDirective(strings.TrimSpace(req.GetSubjectNoticeDirective())),
+		p.StaffID,
+	)
 	if err != nil {
 		return nil, mapConnectErr(err)
 	}
+	s.hub.notifyChanged()
 	return &v1.UpdateBreachStageResponse{Record: toBreachPB(rec)}, nil
 }
 
@@ -852,20 +894,20 @@ func (s *Service) GetGazetteer(ctx context.Context, _ *v1.GetGazetteerRequest) (
 	for _, w := range g.Wards {
 		resp.Wards = append(resp.Wards, &v1.WardView{
 			Id: w.ID, NameEn: w.NameEn, NameLg: w.NameLg,
-			CentreCol: int32(w.CentreCol), CentreRow: int32(w.CentreRow), //nolint:gosec // grid index
+			CentreCol: toInt32(w.CentreCol), CentreRow: toInt32(w.CentreRow),
 			Dhis2OrgunitId: w.DHIS2OrgUnitID, DispatchHubId: w.DispatchHubID,
 		})
 	}
 	for _, l := range g.Landmarks {
 		resp.Landmarks = append(resp.Landmarks, &v1.LandmarkView{
 			Id: l.ID, WardId: l.WardID, NameEn: l.NameEn, NameLg: l.NameLg,
-			Lat: l.Lat, Lon: l.Lon, ZoneCol: int32(l.ZoneCol), ZoneRow: int32(l.ZoneRow), Menu: int32(l.Menu), //nolint:gosec // grid/menu index
+			Lat: l.Lat, Lon: l.Lon, ZoneCol: toInt32(l.ZoneCol), ZoneRow: toInt32(l.ZoneRow), Menu: toInt32(l.Menu),
 		})
 	}
 	for _, f := range g.Facilities {
 		resp.Facilities = append(resp.Facilities, &v1.FacilityView{
 			Id: f.ID, NameEn: f.NameEn, NameLg: f.NameLg, Lat: f.Lat, Lon: f.Lon,
-			ZoneCol: int32(f.ZoneCol), ZoneRow: int32(f.ZoneRow), Phone: f.Phone, //nolint:gosec // grid index
+			ZoneCol: toInt32(f.ZoneCol), ZoneRow: toInt32(f.ZoneRow), Phone: f.Phone,
 			ForwardingEnabled: f.ForwardingEnabled, MflCode: f.MFLCode,
 			Dhis2OrgunitId: f.DHIS2OrgUnitID, FacilityLevel: f.FacilityLevel,
 			Capabilities: f.Capabilities, OperatingHours: f.OperatingHours,
@@ -1207,21 +1249,23 @@ func toDSRPB(d opstore.ConsoleDSR, now time.Time) *v1.DSRRecord {
 
 func toBreachPB(b opstore.ConsoleBreach) *v1.BreachRecord {
 	return &v1.BreachRecord{
-		Id:                  b.ID.String(),
-		SummaryCode:         b.SummaryCode,
-		Severity:            string(b.Severity),
-		Status:              string(b.Status),
-		DetectedAt:          tsPB(b.DetectedAt),
-		Due_24H:             tsPB(b.Due24h),
-		Due_48H:             tsPB(b.Due48h),
-		Due_72H:             tsPB(b.Due72h),
-		Due_7D:              tsPB(b.Due7d),
-		ContainedAt:         tsOptPB(b.ContainedAt),
-		NotifiedAuthorityAt: tsOptPB(b.NotifiedAuthorityAt),
-		NotifiedSubjectsAt:  tsOptPB(b.NotifiedSubjectsAt),
-		ClosedAt:            tsOptPB(b.ClosedAt),
-		OwnerStaffId:        b.OwnerStaffID.String(),
-		UpdatedAt:           tsPB(b.UpdatedAt),
+		Id:                     b.ID.String(),
+		SummaryCode:            b.SummaryCode,
+		Severity:               string(b.Severity),
+		Status:                 string(b.Status),
+		DetectedAt:             tsPB(b.DetectedAt),
+		Due_24H:                tsPB(b.Due24h),
+		Due_48H:                tsPB(b.Due48h),
+		Due_72H:                tsPB(b.Due72h),
+		Due_7D:                 tsPB(b.Due7d),
+		ContainedAt:            tsOptPB(b.ContainedAt),
+		NotifiedAuthorityAt:    tsOptPB(b.NotifiedAuthorityAt),
+		NotifiedSubjectsAt:     tsOptPB(b.NotifiedSubjectsAt),
+		ClosedAt:               tsOptPB(b.ClosedAt),
+		OwnerStaffId:           b.OwnerStaffID.String(),
+		UpdatedAt:              tsPB(b.UpdatedAt),
+		PdpoForm7Ref:           b.PDPOForm7Ref,
+		SubjectNoticeDirective: string(b.SubjectNoticeDirective),
 	}
 }
 

@@ -11,6 +11,8 @@ SELECT coalesce((SELECT max(i.updated_at) FROM op.incidents i), to_timestamp(0))
 
 -- name: ConsoleTaskCounts :one
 SELECT (SELECT count(*)::int FROM op.incidents i
+         WHERE i.state NOT IN ('closed', 'merged')) AS active_incidents,
+       (SELECT count(*)::int FROM op.incidents i
          WHERE i.state NOT IN ('closed', 'merged') AND 'needs_location_callback' = ANY (i.flags)) AS location_callbacks,
        (SELECT count(*)::int FROM op.follow_ups f
          WHERE f.status IN ('queued', 'awaiting_consent')) AS follow_ups_pending,
@@ -143,10 +145,49 @@ FROM op.responders r
 LEFT JOIN LATERAL (
     SELECT v.period FROM op.availability v
     WHERE v.responder_id = r.id
-    ORDER BY lower(v.period) DESC
+    ORDER BY (v.period @> now()) DESC, lower(v.period) DESC
     LIMIT 1
 ) a ON true
 ORDER BY r.role ASC, r.ward ASC, r.id ASC;
+
+-- name: ConsoleGetResponderByID :one
+SELECT r.id, r.role, r.ward, r.stage, r.certified_at, r.certified_until,
+       r.insured_until, r.kit_ok, r.research_consent, r.status,
+       r.skills, r.scope_of_practice, r.cadre_affiliation,
+       lower(a.period)::timestamptz AS available_from,
+       upper(a.period)::timestamptz AS available_until
+FROM op.responders r
+LEFT JOIN LATERAL (
+    SELECT v.period FROM op.availability v
+    WHERE v.responder_id = r.id
+    ORDER BY (v.period @> now()) DESC, lower(v.period) DESC
+    LIMIT 1
+) a ON true
+WHERE r.id = sqlc.arg(id)::uuid;
+
+-- name: ConsoleSetResponderGates :exec
+SELECT op.set_responder_gates_console(
+    sqlc.arg(id)::uuid, sqlc.narg(certified_at)::timestamptz, sqlc.narg(insured_until)::timestamptz,
+    sqlc.arg(kit_ok)::boolean, sqlc.arg(status)::text, sqlc.arg(staff_id)::uuid
+);
+
+-- name: ConsoleSetResponderQualifications :exec
+SELECT op.set_responder_qualifications_console(
+    sqlc.arg(id)::uuid, sqlc.narg(certified_until)::timestamptz, sqlc.arg(skills)::text[],
+    sqlc.arg(scope_of_practice)::text, sqlc.arg(cadre_affiliation)::text, sqlc.arg(staff_id)::uuid
+);
+
+-- name: ConsoleSetResponderAvailability :one
+SELECT r.period_from::timestamptz AS period_from, r.period_until::timestamptz AS period_until
+FROM op.set_responder_availability_console(
+    sqlc.arg(id)::uuid, sqlc.arg(available)::boolean, sqlc.arg(staff_id)::uuid
+) AS r(period_from, period_until);
+
+-- name: ConsoleSplitIncidentChecked :exec
+SELECT op.split_incident_checked(
+    sqlc.arg(survivor_id)::uuid, sqlc.arg(member_id)::uuid,
+    sqlc.arg(expected_merge_seq)::bigint, sqlc.arg(staff_id)::uuid
+);
 
 -- name: ConsoleRevealCallerPhone :one
 SELECT r.session_id::uuid AS session_id, r.phone_ct::bytea AS phone_ct,
@@ -218,7 +259,7 @@ FROM op.advance_dsr_request(
 SELECT id, summary_code, severity, status, detected_at,
        due_24h, due_48h, due_72h, due_7d,
        contained_at, notified_authority_at, notified_subjects_at, closed_at,
-       owner_staff_id, updated_at
+       owner_staff_id, updated_at, pdpo_form7_ref, subject_notice_directive
 FROM op.breach_register
 ORDER BY
     CASE status WHEN 'closed' THEN 1 ELSE 0 END ASC,
@@ -229,7 +270,7 @@ LIMIT sqlc.arg(max_rows)::int;
 SELECT id, summary_code, severity, status, detected_at,
        due_24h, due_48h, due_72h, due_7d,
        contained_at, notified_authority_at, notified_subjects_at, closed_at,
-       owner_staff_id, updated_at
+       owner_staff_id, updated_at, pdpo_form7_ref, subject_notice_directive
 FROM op.record_breach(
     sqlc.arg(summary_code)::text, sqlc.arg(severity)::text, sqlc.arg(staff_id)::uuid
 );
@@ -238,26 +279,60 @@ FROM op.record_breach(
 SELECT id, summary_code, severity, status, detected_at,
        due_24h, due_48h, due_72h, due_7d,
        contained_at, notified_authority_at, notified_subjects_at, closed_at,
-       owner_staff_id, updated_at
-FROM op.update_breach_stage(
-    sqlc.arg(id)::uuid, sqlc.arg(status)::text, sqlc.arg(staff_id)::uuid
+       owner_staff_id, updated_at, pdpo_form7_ref, subject_notice_directive
+FROM op.update_breach_stage_v2(
+    sqlc.arg(id)::uuid, sqlc.arg(status)::text,
+    sqlc.arg(pdpo_form7_ref)::text, sqlc.arg(subject_notice_directive)::text,
+    sqlc.arg(staff_id)::uuid
 );
 
 -- name: ConsoleUpsertSession :exec
-SELECT op.upsert_console_session(
+SELECT op.upsert_console_session_v2(
     sqlc.arg(id_hash)::bytea, sqlc.arg(staff_id)::uuid, sqlc.arg(role)::text,
-    sqlc.arg(display_name)::text, sqlc.arg(dpop_jkt)::text, sqlc.arg(expires_at)::timestamptz
+    sqlc.arg(display_name)::text, sqlc.arg(subject)::text, sqlc.arg(sid)::text,
+    sqlc.arg(dpop_jkt)::text, sqlc.arg(auth_time)::timestamptz, sqlc.arg(acr)::text,
+    sqlc.arg(amr)::text[], sqlc.arg(expires_at)::timestamptz, sqlc.arg(idle_expires_at)::timestamptz
 );
 
 -- name: ConsoleLookupSession :many
 SELECT s.staff_id::uuid AS staff_id, s.role::text AS role,
-       s.display_name::text AS display_name, s.dpop_jkt::text AS dpop_jkt,
-       s.expires_at::timestamptz AS expires_at
-FROM op.lookup_console_session(sqlc.arg(id_hash)::bytea)
-    AS s(staff_id, role, display_name, dpop_jkt, expires_at);
+       s.display_name::text AS display_name, s.subject::text AS subject,
+       s.sid::text AS sid, s.dpop_jkt::text AS dpop_jkt,
+       s.auth_time::timestamptz AS auth_time, s.acr::text AS acr,
+       s.amr::text[] AS amr, s.expires_at::timestamptz AS expires_at,
+       s.idle_expires_at::timestamptz AS idle_expires_at
+FROM op.lookup_console_session_v2(
+    sqlc.arg(id_hash)::bytea, sqlc.arg(touch)::boolean, sqlc.arg(idle_seconds)::int
+) AS s(staff_id, role, display_name, subject, sid, dpop_jkt, auth_time, acr, amr, expires_at, idle_expires_at);
 
 -- name: ConsoleDeleteSession :exec
 SELECT op.delete_console_session(sqlc.arg(id_hash)::bytea);
+
+-- name: ConsoleRevokeSessionsBySID :one
+SELECT op.revoke_console_sessions_by_sid(sqlc.arg(sid)::text)::int AS revoked;
+
+-- name: ConsoleRevokeSessionsBySubject :one
+SELECT op.revoke_console_sessions_by_subject(sqlc.arg(subject)::text)::int AS revoked;
+
+-- name: ConsolePutPendingAuth :exec
+SELECT op.put_console_pending_auth(
+    sqlc.arg(state_hash)::bytea, sqlc.arg(nonce)::text, sqlc.arg(verifier)::text,
+    sqlc.arg(binding_hash)::bytea, sqlc.arg(expires_at)::timestamptz, sqlc.arg(max_rows)::int
+);
+
+-- name: ConsoleConsumePendingAuth :many
+SELECT p.nonce::text AS nonce, p.verifier::text AS verifier,
+       p.binding_hash::bytea AS binding_hash, p.expires_at::timestamptz AS expires_at
+FROM op.consume_console_pending_auth(sqlc.arg(state_hash)::bytea)
+    AS p(nonce, verifier, binding_hash, expires_at);
+
+-- name: ConsoleApplyBackchannelLogout :one
+SELECT r.recorded::boolean AS recorded, r.revoked_count::int AS revoked_count
+FROM op.apply_console_backchannel_logout(
+    sqlc.arg(issuer)::text, sqlc.arg(jti)::text,
+    sqlc.arg(sid)::text, sqlc.arg(subject)::text,
+    sqlc.arg(expires_at)::timestamptz
+) AS r(recorded, revoked_count);
 
 -- name: ConsoleListHubs :many
 SELECT id, hub_code, name_en, name_lg, phone, active
