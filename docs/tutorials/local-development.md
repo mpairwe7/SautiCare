@@ -6,7 +6,7 @@ By the end you will have run the test suites against a real PostgreSQL 18 and wa
 
 ## 1. Prerequisites
 
-- Go: any version with `GOTOOLCHAIN=auto`. The module pins `toolchain go1.27.4`, and Go downloads it on first use.
+- Go: any version with `GOTOOLCHAIN=auto`. The module pins `toolchain go1.27.5`, and Go downloads it on first use.
 - `curl` and `tar`, to fetch the pinned tools.
 - Python 3.11 or newer, for the governance gates.
 - No Docker is needed: each integration test process starts a private embedded PostgreSQL 18.6 with random credentials. The first run downloads it, about 30 MB.

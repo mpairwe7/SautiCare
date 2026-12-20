@@ -27,7 +27,7 @@ The standard library covers UUIDs (`uuid`, Go 1.27), ML-DSA (`crypto/mldsa`), HK
 
 | Tool | Version | Pinning |
 |---|---|---|
-| Go toolchain | go1.27.4 | `toolchain` directive in `go.mod` |
+| Go toolchain | go1.27.5 | `toolchain` directive in `go.mod` |
 | sqlc | v1.31.1 | release binary sha256 in `scripts/tools/install-sqlc.sh` |
 | golangci-lint | v2.15.0 | GitHub Action pinned by commit SHA; local binary via `scripts/tools/fetch.sh` |
 | gitleaks / osv-scanner | v8.30.1 / v2.7.1 | release binaries sha256 in `scripts/tools/install-scanners.sh` |

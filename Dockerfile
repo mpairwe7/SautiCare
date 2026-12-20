@@ -7,7 +7,7 @@
 # Names are fully qualified so Podman builds it as Docker does, without a
 # short-name search list.
 
-FROM docker.io/library/golang:1.27.4 AS build
+FROM docker.io/library/golang:1.27.5 AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
 COPY go.mod go.sum ./

@@ -38,7 +38,7 @@ Voice calls are not part of the prototype.
 |---|---|---|
 | Linux x86-64, or WSL2 on Windows | the verified platform | `uname -sm` prints `Linux x86_64` |
 | An ordinary user account, not root | PostgreSQL refuses to run as root | `id -u` prints anything except `0` |
-| Go, any recent version | builds the prototype. The repository pins Go 1.27.4, which Go downloads by itself on first use. | `go version` |
+| Go, any recent version | builds the prototype. The repository pins Go 1.27.5, which Go downloads by itself on first use. | `go version` |
 | `git` | gets the code | `git --version` |
 | PostgreSQL 18 programs (`initdb`, `postgres`) | the prototype starts its own private database with them. You do **not** need a running PostgreSQL server. | step 3 |
 | Port 7860 free | the web page | `ss -ltn \| grep -c ':7860 '` prints `0` |
