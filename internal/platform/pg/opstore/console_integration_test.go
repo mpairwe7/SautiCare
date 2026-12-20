@@ -352,4 +352,18 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 	if !afterCur.AvailabilityAt.After(beforeCur.AvailabilityAt) || afterCur.Token() == beforeCur.Token() {
 		t.Fatalf("availability cursor did not advance on shorten: before=%v after=%v", beforeCur.AvailabilityAt, afterCur.AvailabilityAt)
 	}
+	if _, err := owner.Exec(ctx, "UPDATE op.availability SET reminded_at = now() WHERE false"); err != nil {
+		t.Fatal(err)
+	}
+	emptyCur, err := console.ConsoleBoardCursor(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !emptyCur.AvailabilityAt.Equal(afterCur.AvailabilityAt) {
+		t.Fatalf("empty availability UPDATE advanced clock: before=%v after=%v", afterCur.AvailabilityAt, emptyCur.AvailabilityAt)
+	}
+	ro := storeAs(t, c, "op_readonly")
+	if _, err := ro.ConsoleListRevealLog(ctx, 1); err == nil {
+		t.Fatal("op_readonly must not have SELECT access to op.reveal_log")
+	}
 }

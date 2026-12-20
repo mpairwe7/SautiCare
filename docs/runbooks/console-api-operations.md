@@ -38,6 +38,10 @@ Escalate persistent `op_reveal_log` failures, suspected unauthorized reveal atte
 2. Sign in via `/auth/login` (or `/auth/dev-login` in dev/test only) and confirm `WatchBoard` transitions to `Live stream`.
 3. Confirm `GET /api/v1/reports/moh-sp2.csv?fy=FY2026/27` returns `200 text/csv` when `SAUTI_OP_READONLY_DSN` is configured.
 
+## P0 production hardening items
+- Split session issuance (`op.console_sessions` write/lookup/delete) onto a dedicated `op_session` PostgreSQL role so legacy `op_console` dispatch credentials cannot mint console identities.
+- Add an explicit `merge_seq` precondition to `SplitIncident` / `op.split_incident` before GA so lost-response retries cannot accidentally undo a subsequent re-merge of the same incident pair.
+
 ## References
 - [ADR-0049](../adr/ADR-0049-console-api-connect-v2-oidc-bff-and-m5-workflows.md)
 - [ADR-0050](../adr/ADR-0050-coordinator-console-typescript-7-1-react-19-web-app.md)

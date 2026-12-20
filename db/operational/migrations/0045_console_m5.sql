@@ -596,9 +596,19 @@ BEGIN
 END
 $$;
 
-CREATE TRIGGER trg_availability_clock
-    AFTER INSERT OR UPDATE OR DELETE ON op.availability
-    FOR EACH STATEMENT EXECUTE FUNCTION op.bump_availability_clock();
+CREATE TRIGGER trg_availability_clock_ins
+    AFTER INSERT ON op.availability
+    FOR EACH ROW EXECUTE FUNCTION op.bump_availability_clock();
+
+CREATE TRIGGER trg_availability_clock_upd
+    AFTER UPDATE ON op.availability
+    FOR EACH ROW
+    WHEN (OLD.period IS DISTINCT FROM NEW.period OR OLD.source IS DISTINCT FROM NEW.source OR OLD.responder_id IS DISTINCT FROM NEW.responder_id)
+    EXECUTE FUNCTION op.bump_availability_clock();
+
+CREATE TRIGGER trg_availability_clock_del
+    AFTER DELETE ON op.availability
+    FOR EACH ROW EXECUTE FUNCTION op.bump_availability_clock();
 
 GRANT SELECT ON op.reveal_log, op.follow_ups, op.dsr_requests, op.breach_register,
                 op.coordinator_calls, op.forwards, op.assignments, op.availability,
@@ -613,5 +623,3 @@ GRANT SELECT (id, role, ward, stage, certified_at, certified_until, insured_unti
 ON op.responders TO op_console;
 
 GRANT SELECT (ring, wave) ON op.alerts TO op_console;
-
-GRANT SELECT ON op.reveal_log, op.follow_ups, op.dsr_requests, op.breach_register TO op_readonly;

@@ -13,6 +13,21 @@ interface IncidentDrawerProps {
   onMutated: () => void;
 }
 
+function parseEscalationSummary(payloadJson: string): string {
+  try {
+    const parsed: unknown = JSON.parse(payloadJson);
+    if (!parsed || typeof parsed !== "object") return "unspecified";
+    const reason = Object.getOwnPropertyDescriptor(parsed, "reason")?.value;
+    const role = Object.getOwnPropertyDescriptor(parsed, "role")?.value;
+    const parts: string[] = [];
+    if (typeof reason === "string" && reason) parts.push(reason);
+    if (typeof role === "string" && role) parts.push(`role:${role}`);
+    return parts.length > 0 ? parts.join(" · ") : "unspecified";
+  } catch {
+    return "unspecified";
+  }
+}
+
 export function IncidentDrawer({ incidentId, role, onClose, onMutated }: IncidentDrawerProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [revealOpen, setRevealOpen] = useState(false);
@@ -69,7 +84,8 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
       onMutated();
     },
     onError: (err) => {
-      setActionMsg(err instanceof Error ? err.message : "Split rejected.");
+      const msg = err instanceof Error ? err.message : "Split rejected.";
+      setActionMsg(`${msg} Confirm the member is still merged to this incident before retrying.`);
     },
   });
 
@@ -78,9 +94,12 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
   const meta = severityMeta(inc?.severity ?? "");
 
   let latestEscSeq = 0n;
+  const escSummaries: string[] = [];
   for (const ev of detail?.events ?? []) {
-    if (ev.type === "incident.escalated" && ev.seq > latestEscSeq) {
-      latestEscSeq = ev.seq;
+    if (ev.type === "incident.escalated") {
+      if (ev.seq > latestEscSeq) latestEscSeq = ev.seq;
+      const summary = parseEscalationSummary(ev.payloadJson);
+      if (!escSummaries.includes(summary)) escSummaries.push(summary);
     }
   }
 
@@ -155,10 +174,17 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
                       className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-lime disabled:opacity-50"
                     >
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      Acknowledge escalation
+                      Acknowledge through #{latestEscSeq.toString()}
                     </button>
                   ) : null}
                 </div>
+
+                {escSummaries.length > 0 ? (
+                  <p className="rounded-lg border border-t-yellow/30 bg-amber-tint px-3 py-2 text-xs text-t-yellow">
+                    <strong className="font-bold">Recorded escalation reasons:</strong>{" "}
+                    {escSummaries.join(", ")}
+                  </p>
+                ) : null}
 
                 {actionMsg ? (
                   <p
@@ -343,6 +369,9 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
                         </div>
                         <div className="mt-0.5 text-[11px] text-muted">
                           Actor: {ev.actorKind} {ev.logicVersion ? `· ${ev.logicVersion}` : ""}
+                          {ev.type === "incident.escalated"
+                            ? ` · ${parseEscalationSummary(ev.payloadJson)}`
+                            : ""}
                         </div>
                       </li>
                     ))}
