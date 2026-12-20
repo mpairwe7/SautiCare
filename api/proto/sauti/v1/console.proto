@@ -1,0 +1,682 @@
+syntax = "proto3";
+
+package sauti.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "sautihealth.com/sauti/internal/platform/consoleapi/gen/sauti/v1;sautiv1";
+
+// ConsoleService is the coordinator console API (Connect RPC v2; ADR-0049).
+// No board, list, detail or stream RPC ever returns a caller's phone number
+// (Hard Constraint 5). Personal numbers are accessible solely through
+// RevealCallerPhone, which writes an append-only audit record before decrypting.
+service ConsoleService {
+  rpc GetBoardSnapshot(GetBoardSnapshotRequest) returns (GetBoardSnapshotResponse);
+  rpc WatchBoard(WatchBoardRequest) returns (stream WatchBoardResponse);
+  rpc GetIncident(GetIncidentRequest) returns (GetIncidentResponse);
+  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
+  rpc ListControlLog(ListControlLogRequest) returns (ListControlLogResponse);
+  rpc ListRevealLog(ListRevealLogRequest) returns (ListRevealLogResponse);
+
+  rpc SuspendDispatch(SuspendDispatchRequest) returns (SuspendDispatchResponse);
+  rpc ResumeDispatch(ResumeDispatchRequest) returns (ResumeDispatchResponse);
+  rpc SplitIncident(SplitIncidentRequest) returns (SplitIncidentResponse);
+  rpc AcknowledgeEscalation(AcknowledgeEscalationRequest) returns (AcknowledgeEscalationResponse);
+  rpc RevealCallerPhone(RevealCallerPhoneRequest) returns (RevealCallerPhoneResponse);
+
+  rpc ListResponders(ListRespondersRequest) returns (ListRespondersResponse);
+  rpc GetResponderHistory(GetResponderHistoryRequest) returns (GetResponderHistoryResponse);
+  rpc SetResponderGates(SetResponderGatesRequest) returns (SetResponderGatesResponse);
+  rpc SetResponderQualifications(SetResponderQualificationsRequest) returns (SetResponderQualificationsResponse);
+  rpc SetResponderAvailability(SetResponderAvailabilityRequest) returns (SetResponderAvailabilityResponse);
+
+  rpc ListFollowUps(ListFollowUpsRequest) returns (ListFollowUpsResponse);
+  rpc SetFollowUpConsent(SetFollowUpConsentRequest) returns (SetFollowUpConsentResponse);
+  rpc RecordFollowUpAttempt(RecordFollowUpAttemptRequest) returns (RecordFollowUpAttemptResponse);
+
+  rpc ListDSRs(ListDSRsRequest) returns (ListDSRsResponse);
+  rpc CreateDSR(CreateDSRRequest) returns (CreateDSRResponse);
+  rpc AdvanceDSR(AdvanceDSRRequest) returns (AdvanceDSRResponse);
+
+  rpc ListBreaches(ListBreachesRequest) returns (ListBreachesResponse);
+  rpc RecordBreach(RecordBreachRequest) returns (RecordBreachResponse);
+  rpc UpdateBreachStage(UpdateBreachStageRequest) returns (UpdateBreachStageResponse);
+
+  rpc GetGazetteer(GetGazetteerRequest) returns (GetGazetteerResponse);
+  rpc GetMoHReport(GetMoHReportRequest) returns (GetMoHReportResponse);
+  rpc GetFinancingSummary(GetFinancingSummaryRequest) returns (GetFinancingSummaryResponse);
+}
+
+message GetBoardSnapshotResponse {
+  BoardSnapshot snapshot = 1;
+}
+
+message WatchBoardResponse {
+  BoardSnapshot snapshot = 1;
+}
+
+message GetIncidentResponse {
+  IncidentDetail detail = 1;
+}
+
+message SuspendDispatchResponse {
+  DispatchControlState control = 1;
+}
+
+message ResumeDispatchResponse {
+  DispatchControlState control = 1;
+}
+
+message SetResponderGatesResponse {
+  ResponderSummary responder = 1;
+}
+
+message SetResponderQualificationsResponse {
+  ResponderSummary responder = 1;
+}
+
+message SetResponderAvailabilityResponse {
+  ResponderSummary responder = 1;
+}
+
+message SetFollowUpConsentResponse {
+  FollowUpRecord record = 1;
+}
+
+message RecordFollowUpAttemptResponse {
+  FollowUpRecord record = 1;
+}
+
+message CreateDSRResponse {
+  DSRRecord record = 1;
+}
+
+message AdvanceDSRResponse {
+  DSRRecord record = 1;
+}
+
+message RecordBreachResponse {
+  BreachRecord record = 1;
+}
+
+message UpdateBreachStageResponse {
+  BreachRecord record = 1;
+}
+
+message GetBoardSnapshotRequest {
+  bool include_terminal = 1;
+}
+
+message WatchBoardRequest {
+  bool include_terminal = 1;
+}
+
+message DispatchControlState {
+  bool suspended = 1;
+  string reason = 2;
+  string staff_id = 3;
+  google.protobuf.Timestamp changed_at = 4;
+}
+
+message SurgeState {
+  int32 waiting = 1;
+  int32 available = 2;
+  bool surge = 3;
+}
+
+message IncidentSummary {
+  string id = 1;
+  string reference = 2;
+  string channel = 3;
+  string state = 4;
+  int64 version = 5;
+  string severity = 6;
+  string logic_version = 7;
+  string category = 8;
+  string age_band = 9;
+  string ward = 10;
+  string landmark = 11;
+  bool has_zone = 12;
+  int32 zone_col = 13;
+  int32 zone_row = 14;
+  string location_quality = 15;
+  int32 last_screen = 16;
+  bool escalated = 17;
+  repeated string flags = 18;
+  string merged_into = 19;
+  int32 absorbed_count = 20;
+  google.protobuf.Timestamp t1 = 21;
+  google.protobuf.Timestamp t2 = 22;
+  google.protobuf.Timestamp t3 = 23;
+  google.protobuf.Timestamp t4 = 24;
+  google.protobuf.Timestamp t5 = 25;
+  google.protobuf.Timestamp t6 = 26;
+  google.protobuf.Timestamp t7 = 27;
+  google.protobuf.Timestamp updated_at = 28;
+}
+
+message EscalationItem {
+  string incident_id = 1;
+  string reference = 2;
+  string severity = 3;
+  int64 seq = 4;
+  repeated string reasons = 5;
+  repeated string roles = 6;
+  google.protobuf.Timestamp oldest_at = 7;
+  int32 calls = 8;
+  google.protobuf.Timestamp last_call_at = 9;
+}
+
+message TaskCounts {
+  int32 unacked_escalations = 1;
+  int32 location_callbacks = 2;
+  int32 follow_ups_pending = 3;
+  int32 dsrs_open = 4;
+  int32 dsrs_overdue = 5;
+  int32 breaches_open = 6;
+  int32 expiring_certifications = 7;
+}
+
+message BoardSnapshot {
+  int64 sequence = 1;
+  google.protobuf.Timestamp generated_at = 2;
+  DispatchControlState control = 3;
+  SurgeState surge = 4;
+  repeated IncidentSummary incidents = 5;
+  repeated EscalationItem escalations = 6;
+  TaskCounts task_counts = 7;
+  string tool4_status = 8;
+  bool capability_aware_forwarding = 9;
+}
+
+message GetIncidentRequest {
+  string incident_id = 1;
+}
+
+message IncidentEventView {
+  int64 seq = 1;
+  string type = 2;
+  google.protobuf.Timestamp recorded_at = 3;
+  string actor_kind = 4;
+  string staff_id = 5;
+  string logic_version = 6;
+  string payload_json = 7;
+}
+
+message AlertView {
+  string id = 1;
+  string responder_id = 2;
+  string role = 3;
+  int32 ring = 4;
+  int32 wave = 5;
+  google.protobuf.Timestamp sent_at = 6;
+  string outcome = 7;
+  string decline_reason = 8;
+  google.protobuf.Timestamp responded_at = 9;
+}
+
+message AssignmentView {
+  string role = 1;
+  string responder_id = 2;
+  string alert_id = 3;
+  google.protobuf.Timestamp accepted_at = 4;
+  google.protobuf.Timestamp released_at = 5;
+}
+
+message ForwardView {
+  string facility_id = 1;
+  string gazetteer_version = 2;
+  google.protobuf.Timestamp sent_at = 3;
+  google.protobuf.Timestamp acknowledged_at = 4;
+  google.protobuf.Timestamp timed_out_at = 5;
+}
+
+message IncidentDetail {
+  IncidentSummary incident = 1;
+  repeated IncidentEventView events = 2;
+  repeated AlertView alerts = 3;
+  repeated AssignmentView assignments = 4;
+  repeated ForwardView forwards = 5;
+}
+
+message ListTasksRequest {}
+
+message LocationCallbackTask {
+  string incident_id = 1;
+  string reference = 2;
+  string severity = 3;
+  google.protobuf.Timestamp t1 = 4;
+}
+
+message ListTasksResponse {
+  repeated EscalationItem escalations = 1;
+  repeated LocationCallbackTask location_callbacks = 2;
+  repeated FollowUpRecord follow_ups = 3;
+  repeated DSRRecord dsrs = 4;
+  repeated BreachRecord breaches = 5;
+  repeated ResponderSummary expiring_responders = 6;
+}
+
+message ListControlLogRequest {
+  int32 limit = 1;
+}
+
+message ControlLogEntry {
+  string id = 1;
+  google.protobuf.Timestamp recorded_at = 2;
+  string action = 3;
+  string reason = 4;
+  string staff_id = 5;
+  int32 failures = 6;
+  int32 window_size = 7;
+}
+
+message ListControlLogResponse {
+  repeated ControlLogEntry entries = 1;
+}
+
+message ListRevealLogRequest {
+  int32 limit = 1;
+}
+
+message RevealLogEntry {
+  string id = 1;
+  string incident_id = 2;
+  string reference = 3;
+  string staff_id = 4;
+  string reason = 5;
+  google.protobuf.Timestamp revealed_at = 6;
+}
+
+message ListRevealLogResponse {
+  repeated RevealLogEntry entries = 1;
+}
+
+message SuspendDispatchRequest {
+  string reason = 1;
+}
+
+message ResumeDispatchRequest {
+  string reason = 1;
+}
+
+message SplitIncidentRequest {
+  string survivor_id = 1;
+  string member_id = 2;
+}
+
+message SplitIncidentResponse {
+  bool split = 1;
+}
+
+message AcknowledgeEscalationRequest {
+  string incident_id = 1;
+  int64 seq = 2;
+}
+
+message AcknowledgeEscalationResponse {
+  bool acknowledged = 1;
+}
+
+enum RevealReason {
+  REVEAL_REASON_UNSPECIFIED = 0;
+  REVEAL_REASON_CALLBACK = 1;
+  REVEAL_REASON_SAFETY_ESCALATION = 2;
+  REVEAL_REASON_DSR_VERIFICATION = 3;
+  REVEAL_REASON_LEGAL_ORDER = 4;
+}
+
+message RevealCallerPhoneRequest {
+  string incident_id = 1;
+  RevealReason reason = 2;
+}
+
+message RevealCallerPhoneResponse {
+  string incident_id = 1;
+  string phone_e164 = 2;
+  google.protobuf.Timestamp revealed_at = 3;
+  int32 ttl_seconds = 4;
+}
+
+message ListRespondersRequest {}
+
+message ResponderSummary {
+  string id = 1;
+  string role = 2;
+  string ward = 3;
+  string stage = 4;
+  google.protobuf.Timestamp certified_at = 5;
+  google.protobuf.Timestamp certified_until = 6;
+  google.protobuf.Timestamp insured_until = 7;
+  bool kit_ok = 8;
+  bool research_consent = 9;
+  string status = 10;
+  repeated string skills = 11;
+  string scope_of_practice = 12;
+  string cadre_affiliation = 13;
+  google.protobuf.Timestamp available_from = 14;
+  google.protobuf.Timestamp available_until = 15;
+  bool eligible_now = 16;
+  string gate_failure_reason = 17;
+  bool on_shift_now = 18;
+}
+
+message ListRespondersResponse {
+  repeated ResponderSummary responders = 1;
+}
+
+message GetResponderHistoryRequest {
+  string responder_id = 1;
+  int32 limit = 2;
+}
+
+message ResponderAlertHistoryItem {
+  string alert_id = 1;
+  string incident_id = 2;
+  string role = 3;
+  google.protobuf.Timestamp sent_at = 4;
+  string outcome = 5;
+  string decline_reason = 6;
+  google.protobuf.Timestamp responded_at = 7;
+}
+
+message GetResponderHistoryResponse {
+  repeated ResponderAlertHistoryItem items = 1;
+}
+
+message SetResponderGatesRequest {
+  string responder_id = 1;
+  google.protobuf.Timestamp certified_at = 2;
+  google.protobuf.Timestamp insured_until = 3;
+  bool kit_ok = 4;
+  string status = 5;
+}
+
+message SetResponderQualificationsRequest {
+  string responder_id = 1;
+  google.protobuf.Timestamp certified_until = 2;
+  repeated string skills = 3;
+  string scope_of_practice = 4;
+  string cadre_affiliation = 5;
+}
+
+message SetResponderAvailabilityRequest {
+  string responder_id = 1;
+  bool available = 2;
+}
+
+message ListFollowUpsRequest {
+  int32 limit = 1;
+}
+
+message FollowUpRecord {
+  string incident_id = 1;
+  string reference = 2;
+  string severity = 3;
+  string category = 4;
+  google.protobuf.Timestamp t1 = 5;
+  string consent_status = 6;
+  string waiver_reason = 7;
+  string status = 8;
+  int32 attempt_count = 9;
+  bool late_contact = 10;
+  string outcome_code = 11;
+  google.protobuf.Timestamp last_attempt_at = 12;
+  google.protobuf.Timestamp next_attempt_at = 13;
+  string updated_by = 14;
+  google.protobuf.Timestamp updated_at = 15;
+}
+
+message ListFollowUpsResponse {
+  repeated FollowUpRecord records = 1;
+  string tool4_status = 2;
+}
+
+message SetFollowUpConsentRequest {
+  string incident_id = 1;
+  string consent_status = 2;
+  string waiver_reason = 3;
+}
+
+message RecordFollowUpAttemptRequest {
+  string incident_id = 1;
+  string outcome = 2;
+  string outcome_code = 3;
+}
+
+message ListDSRsRequest {
+  int32 limit = 1;
+}
+
+message DSRRecord {
+  string id = 1;
+  string request_type = 2;
+  string status = 3;
+  string incident_id = 4;
+  string subject_ref = 5;
+  string resolution_code = 6;
+  google.protobuf.Timestamp received_at = 7;
+  google.protobuf.Timestamp due_at = 8;
+  google.protobuf.Timestamp resolved_at = 9;
+  string staff_id = 10;
+  google.protobuf.Timestamp updated_at = 11;
+  bool overdue = 12;
+}
+
+message ListDSRsResponse {
+  repeated DSRRecord records = 1;
+}
+
+message CreateDSRRequest {
+  string request_type = 1;
+  string incident_id = 2;
+  string subject_ref = 3;
+}
+
+message AdvanceDSRRequest {
+  string id = 1;
+  string status = 2;
+  string resolution_code = 3;
+}
+
+message ListBreachesRequest {
+  int32 limit = 1;
+}
+
+message BreachRecord {
+  string id = 1;
+  string summary_code = 2;
+  string severity = 3;
+  string status = 4;
+  google.protobuf.Timestamp detected_at = 5;
+  google.protobuf.Timestamp due_24h = 6;
+  google.protobuf.Timestamp due_48h = 7;
+  google.protobuf.Timestamp due_72h = 8;
+  google.protobuf.Timestamp due_7d = 9;
+  google.protobuf.Timestamp contained_at = 10;
+  google.protobuf.Timestamp notified_authority_at = 11;
+  google.protobuf.Timestamp notified_subjects_at = 12;
+  google.protobuf.Timestamp closed_at = 13;
+  string owner_staff_id = 14;
+  google.protobuf.Timestamp updated_at = 15;
+}
+
+message ListBreachesResponse {
+  repeated BreachRecord records = 1;
+}
+
+message RecordBreachRequest {
+  string summary_code = 1;
+  string severity = 2;
+}
+
+message UpdateBreachStageRequest {
+  string id = 1;
+  string status = 2;
+}
+
+message GetGazetteerRequest {}
+
+message DispatchHubView {
+  string id = 1;
+  string hub_code = 2;
+  string name_en = 3;
+  string name_lg = 4;
+  string phone = 5;
+  bool active = 6;
+}
+
+message WardView {
+  string id = 1;
+  string name_en = 2;
+  string name_lg = 3;
+  int32 centre_col = 4;
+  int32 centre_row = 5;
+  string dhis2_orgunit_id = 6;
+  string dispatch_hub_id = 7;
+}
+
+message LandmarkView {
+  string id = 1;
+  string ward_id = 2;
+  string name_en = 3;
+  string name_lg = 4;
+  double lat = 5;
+  double lon = 6;
+  int32 zone_col = 7;
+  int32 zone_row = 8;
+  int32 menu = 9;
+}
+
+message FacilityView {
+  string id = 1;
+  string name_en = 2;
+  string name_lg = 3;
+  double lat = 4;
+  double lon = 5;
+  int32 zone_col = 6;
+  int32 zone_row = 7;
+  string phone = 8;
+  bool forwarding_enabled = 9;
+  string mfl_code = 10;
+  string dhis2_orgunit_id = 11;
+  string facility_level = 12;
+  repeated string capabilities = 13;
+  string operating_hours = 14;
+}
+
+message GetGazetteerResponse {
+  string version = 1;
+  string status = 2;
+  repeated DispatchHubView dispatch_hubs = 3;
+  repeated WardView wards = 4;
+  repeated LandmarkView landmarks = 5;
+  repeated FacilityView facilities = 6;
+}
+
+message GetMoHReportRequest {
+  string fiscal_year = 1;
+  string quarter = 2;
+  int32 min_cell_size = 3;
+}
+
+message CellValueView {
+  optional int32 count = 1;
+  string display = 2;
+  bool suppressed = 3;
+}
+
+message IntervalStatsView {
+  int32 count = 1;
+  double median_seconds = 2;
+  double p90_seconds = 3;
+}
+
+message GetMoHReportResponse {
+  string fiscal_year = 1;
+  int32 quarter = 2;
+  string dhis2_period = 3;
+  google.protobuf.Timestamp window_start_utc = 4;
+  google.protobuf.Timestamp window_end_utc = 5;
+  string annual_report_deadline = 6;
+  int32 min_cell_size = 7;
+  bool observed_only = 8;
+  string disclaimer = 9;
+  int32 caseload_total = 10;
+  map<string, int32> caseload_by_severity = 11;
+  map<string, int32> caseload_by_category = 12;
+  map<string, int32> caseload_by_age_band = 13;
+  IntervalStatsView call_to_dispatch = 14;
+  IntervalStatsView dispatch_to_alert = 15;
+  IntervalStatsView dispatch_to_accept = 16;
+  IntervalStatsView dispatch_to_scene = 17;
+  IntervalStatsView scene_care = 18;
+  IntervalStatsView scene_to_facility = 19;
+  IntervalStatsView call_to_facility = 20;
+  double ambulance_arrival_pct = 21;
+  double moh_sp2_baseline_pct = 22;
+  double moh_sp2_target_2030_pct = 23;
+  int32 known_transport_total = 24;
+  int32 arrived_on_scene_count = 25;
+  int32 reached_facility_count = 26;
+  int32 escalated_incident_count = 27;
+  bool outcomes_available = 28;
+  int32 obstetric_incidents = 29;
+  int32 newborn_incidents = 30;
+  int32 under_5_incidents = 31;
+  CellValueView maternal_deaths = 32;
+  CellValueView stillbirths = 33;
+  CellValueView neonatal_deaths = 34;
+  int32 merged_duplicate_calls = 35;
+  int32 multi_caller_incidents = 36;
+  int32 outbreak_flagged = 37;
+  int32 dispatch_suspensions = 38;
+  int32 stopping_rule_breaches = 39;
+  string dhis2_csv = 40;
+}
+
+message GetFinancingSummaryRequest {
+  string fiscal_year = 1;
+  string quarter = 2;
+  int32 months_active = 3;
+  int32 trained_responders = 4;
+}
+
+message FundingSliceView {
+  string funding_source = 1;
+  int32 incidents = 2;
+  int64 variable_cost_ugx = 3;
+}
+
+message RBFClaimLineView {
+  string facility_id = 1;
+  string facility_mfl_code = 2;
+  string facility_org_unit = 3;
+  string indicator = 4;
+  int32 verified_count = 5;
+}
+
+message GetFinancingSummaryResponse {
+  string currency = 1;
+  bool observed_only = 2;
+  int64 caller_fee_ugx = 3;
+  string disclaimer = 4;
+  int32 incident_count = 5;
+  int32 corroborated_arrivals = 6;
+  int32 rmncah_incidents = 7;
+  int32 ambulance_dispatches_saved = 8;
+  int64 variable_cost_ugx = 9;
+  int64 fixed_hosting_and_code_ugx = 10;
+  int64 training_cost_ugx = 11;
+  int64 total_cost_ugx = 12;
+  double total_cost_usd = 13;
+  int64 cost_per_incident_ugx = 14;
+  int64 cost_per_corroborated_arrival_ugx = 15;
+  int64 variable_cost_per_rmncah_incident_ugx = 16;
+  repeated FundingSliceView by_funding_source = 17;
+  int32 rbf_verified_total = 18;
+  int32 rbf_excluded_unverified = 19;
+  int32 rbf_excluded_missing_audit = 20;
+  int32 rbf_excluded_incomplete_arrival = 21;
+  repeated RBFClaimLineView rbf_claims = 22;
+}

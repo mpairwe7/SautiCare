@@ -1,0 +1,250 @@
+// Command console-api serves the Sauti Coordinator Console API (Connect RPC v2),
+// OIDC/PKCE BFF session endpoints, audited caller phone reveal, DHIS2 CSV
+// export, and optionally the built coordinator web application.
+//
+// Environment:
+//
+//	SAUTI_ENV                   dev | test | production
+//	SAUTI_OP_DSN                operational store DSN, role op_console
+//	SAUTI_OP_READONLY_DSN       optional operational store DSN, role op_readonly (for MoH SP II & financing reports)
+//	SAUTI_HTTP_ADDR             API/web listener (default 127.0.0.1:8081)
+//	SAUTI_ADMIN_ADDR            health and metrics listener (default 127.0.0.1:9104)
+//	SAUTI_CONFIG_DIR            configuration directory (default config)
+//	SAUTI_DEVKEYS_DIR           development key directory (refused in production)
+//	SAUTI_CONSOLE_WEB_DIR       optional static SPA directory (e.g. web/console/dist)
+//	SAUTI_CONSOLE_DEV_AUTH      true to enable /auth/dev-login (refused in production)
+//	SAUTI_CONSOLE_ALLOWED_ORIGINS comma-separated CORS/CSRF allowed origins
+//	SAUTI_CONSOLE_TILE_ORIGIN   optional self-hosted tile/PMTiles origin for CSP connect-src
+//	SAUTI_OIDC_ISSUER           OIDC issuer URL (https required in production)
+//	SAUTI_OIDC_CLIENT_ID        OIDC client ID
+//	SAUTI_OIDC_CLIENT_SECRET    optional OIDC confidential client secret
+//	SAUTI_OIDC_REDIRECT_URI     OIDC redirect URI ending in /auth/callback
+//	SAUTI_DPOP_ENABLED          true to verify optional RFC 9449 DPoP proofs
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"sautihealth.com/sauti/internal/config"
+	"sautihealth.com/sauti/internal/crypto"
+	"sautihealth.com/sauti/internal/financing"
+	"sautihealth.com/sauti/internal/location"
+	"sautihealth.com/sauti/internal/platform/consoleapi"
+	"sautihealth.com/sauti/internal/platform/devkeys"
+	"sautihealth.com/sauti/internal/platform/env"
+	"sautihealth.com/sauti/internal/platform/health"
+	"sautihealth.com/sauti/internal/platform/logging"
+	"sautihealth.com/sauti/internal/platform/metrics"
+	"sautihealth.com/sauti/internal/platform/oidc"
+	"sautihealth.com/sauti/internal/platform/pg"
+	"sautihealth.com/sauti/internal/platform/pg/opstore"
+)
+
+func main() {
+	log := slog.New(logging.NewHandler(os.Stderr, slog.LevelInfo))
+	if err := run(log); err != nil && !errors.Is(err, context.Canceled) {
+		log.Error("console-api stopped", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run(log *slog.Logger) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	senv, err := env.Environment()
+	if err != nil {
+		return err
+	}
+	cfgDir := env.Default("SAUTI_CONFIG_DIR", "config")
+	cfg, err := config.Load(os.DirFS(cfgDir))
+	if err != nil {
+		return err
+	}
+	devAuthFlag := strings.EqualFold(env.Default("SAUTI_CONSOLE_DEV_AUTH", "false"), "true")
+	if senv == "production" {
+		if devAuthFlag {
+			return errors.New("console-api: SAUTI_CONSOLE_DEV_AUTH is forbidden in production")
+		}
+		if err := cfg.ProductionReady(); err != nil {
+			return err
+		}
+		return errors.New("console-api: production key provider (OpenBao) arrives in P0; refusing to start")
+	}
+
+	dsn, err := env.Required("SAUTI_OP_DSN")
+	if err != nil {
+		return err
+	}
+	opPool, err := pg.Connect(ctx, dsn, "console-api", 10)
+	if err != nil {
+		return err
+	}
+	defer opPool.Close()
+	store := opstore.New(opPool)
+
+	var repStore consoleapi.ReportingStore
+	var roPing func(context.Context) error
+	if roDSN := env.Default("SAUTI_OP_READONLY_DSN", ""); roDSN != "" {
+		roPool, err := pg.Connect(ctx, roDSN, "console-api-ro", 4)
+		if err != nil {
+			return err
+		}
+		defer roPool.Close()
+		repStore = opstore.New(roPool)
+		roPing = func(c context.Context) error { return roPool.Ping(c) }
+	}
+
+	keys, err := devkeys.Open(env.Default("SAUTI_DEVKEYS_DIR", ".devkeys"), senv)
+	if err != nil {
+		return err
+	}
+	envCrypto := crypto.NewEnvelope(keys, rand.Reader)
+
+	var gaz location.File
+	gazPath := filepath.Join(cfgDir, "gated", "gazetteer.yaml")
+	if b, err := os.ReadFile(gazPath); err == nil {
+		parsed, perr := location.ParseFile(b)
+		if perr != nil {
+			return fmt.Errorf("console-api: parse %s: %w", gazPath, perr)
+		}
+		gaz = parsed
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Warn("gazetteer file unreadable", "path", gazPath, "err", err)
+	}
+	var rates financing.CostRates
+	hasRates := false
+	ratesPath := filepath.Join(cfgDir, "cost_rates.yaml")
+	if b, err := os.ReadFile(ratesPath); err == nil {
+		parsed, perr := financing.ParseCostRates(b)
+		if perr != nil {
+			return fmt.Errorf("console-api: parse %s: %w", ratesPath, perr)
+		}
+		rates = parsed
+		hasRates = true
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Warn("cost rates file unreadable", "path", ratesPath, "err", err)
+	}
+
+	var verifier *oidc.Verifier
+	if iss := env.Default("SAUTI_OIDC_ISSUER", ""); iss != "" {
+		clientID, err := env.Required("SAUTI_OIDC_CLIENT_ID")
+		if err != nil {
+			return err
+		}
+		redirectURI, err := env.Required("SAUTI_OIDC_REDIRECT_URI")
+		if err != nil {
+			return err
+		}
+		verifier, err = oidc.NewVerifier(oidc.Config{
+			Issuer:            iss,
+			ClientID:          clientID,
+			ClientSecret:      env.Default("SAUTI_OIDC_CLIENT_SECRET", ""),
+			RedirectURI:       redirectURI,
+			AllowInsecureHTTP: senv != "production",
+		})
+		if err != nil {
+			return err
+		}
+	}
+
+	var devAuth *oidc.DevAuthenticator
+	if devAuthFlag {
+		devAuth, err = oidc.NewDevAuthenticator(senv)
+		if err != nil {
+			return err
+		}
+	}
+	if verifier == nil && devAuth == nil {
+		return errors.New("console-api: configure SAUTI_OIDC_ISSUER or SAUTI_CONSOLE_DEV_AUTH=true (dev/test only)")
+	}
+
+	var dpop *oidc.DPoPVerifier
+	if strings.EqualFold(env.Default("SAUTI_DPOP_ENABLED", "false"), "true") {
+		dpop = oidc.NewDPoPVerifier(60 * time.Second)
+	}
+
+	handler, err := consoleapi.NewHandler(consoleapi.ServerConfig{
+		Store:          store,
+		ReportingStore: repStore,
+		PhoneOpener:    envCrypto,
+		OIDC:           verifier,
+		DPoP:           dpop,
+		DevAuth:        devAuth,
+		Logger:         log,
+		SecureCookies:  senv == "production",
+		AllowedOrigins: env.List("SAUTI_CONSOLE_ALLOWED_ORIGINS"),
+		TileOrigin:     env.Default("SAUTI_CONSOLE_TILE_ORIGIN", ""),
+		WebDir:         env.Default("SAUTI_CONSOLE_WEB_DIR", ""),
+		Gazetteer:      gaz,
+		CostRates:      rates,
+		HasCostRates:   hasRates,
+	})
+	if err != nil {
+		return err
+	}
+
+	reg := metrics.NewRegistry()
+	ready := map[string]health.Check{
+		"op_db": func(c context.Context) error { return opPool.Ping(c) },
+	}
+	if roPing != nil {
+		ready["op_ro_db"] = roPing
+	}
+	adminMux := http.NewServeMux()
+	adminMux.Handle("/", health.Handler(map[string]health.Check{"self": func(context.Context) error { return nil }}, ready))
+	adminMux.Handle("GET /metrics", reg.Handler())
+
+	httpAddr := env.Default("SAUTI_HTTP_ADDR", "127.0.0.1:8081")
+	adminAddr := env.Default("SAUTI_ADMIN_ADDR", "127.0.0.1:9104")
+	apiSrv := &http.Server{
+		Addr:              httpAddr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	adminSrv := &http.Server{
+		Addr:              adminAddr,
+		Handler:           adminMux,
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	errCh := make(chan error, 2)
+	go func() {
+		log.Info("console-api listening", "addr", httpAddr, "env", senv, "dev_auth", devAuth != nil)
+		if err := apiSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- fmt.Errorf("console-api http: %w", err)
+		}
+	}()
+	go func() {
+		log.Info("console-api admin listening", "addr", adminAddr)
+		if err := adminSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- fmt.Errorf("console-api admin: %w", err)
+		}
+	}()
+
+	select {
+	case <-ctx.Done():
+	case err := <-errCh:
+		return err
+	}
+
+	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = apiSrv.Shutdown(shutCtx)
+	_ = adminSrv.Shutdown(shutCtx)
+	return nil
+}

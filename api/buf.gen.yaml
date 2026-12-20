@@ -1,0 +1,16 @@
+version: v2
+plugins:
+  - local: protoc-gen-go
+    out: internal/platform/consoleapi/gen
+    opt:
+      - paths=source_relative
+  - local: protoc-gen-connect-go
+    out: internal/platform/consoleapi/gen
+    opt:
+      - paths=source_relative
+  - local: web/console/node_modules/.bin/protoc-gen-es
+    out: web/console/src/gen
+    opt:
+      - target=ts
+      - import_extension=none
+      - erasable_syntax=true
