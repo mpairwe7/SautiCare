@@ -54,7 +54,7 @@ The test fails when a present or planned path is not a directory, or when a top-
 | Not in the reference | `tools/`, `scripts/`, `build/` | deviation | The CI pipeline's tools: archcheck, amendgate and freshness; the CI steps; the pinned tool module |
 | Not in the reference | `.github/` | deviation | GitHub hosts the repository and CI instead of Forgejo, by the owner's decision ([ADR-0008](../adr/ADR-0008-interim-hosting-and-confidentiality.md)) |
 | Not in the reference | `db/media/` | deviation | The fifth store: consented interview audio ([ADR-0006](../adr/ADR-0006-five-stores-and-roles.md)) |
-| Not in the reference | `internal/config/`, `internal/intake/`, `internal/location/`, `internal/pii/`, `internal/respond/` | deviation | Additional domain modules (spec §4.3) |
+| Not in the reference | `internal/config/`, `internal/intake/`, `internal/location/`, `internal/pii/`, `internal/respond/`, `internal/reporting/`, `internal/financing/` | deviation | Additional domain modules (spec §4.3; [ADR-0046](../adr/ADR-0046-moh-sp2-kpi-mpdsr-hnap-reporting.md), [ADR-0048](../adr/ADR-0048-unit-cost-hta-and-rbf-verification-engine.md)) |
 | Not in the reference | `cmd/outbox-relay/`, `cmd/sautictl/` | deviation | Additional processes (spec §4.2, [ADR-0004](../adr/ADR-0004-outbox-and-relay.md)). The `demo` process arrives with the unmerged demo branch |
 
 ## Rules
