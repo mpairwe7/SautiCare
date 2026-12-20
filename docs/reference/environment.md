@@ -40,3 +40,13 @@ Processes read deployment settings from the environment (12-factor), so a later 
 | `SAUTI_DEV_DB_PASSWORD` | sautictl dev-bootstrap, sautictl demo | the dev server's password for all Sauti roles. Roles are server-global, so the demo reuses it and never changes it. | — (required) |
 | `SAUTI_TEST_PG_DSN` | tests, `sautictl demo m0` | superuser URL of a shared PostgreSQL 18 test server; unset → each test process starts a private embedded PostgreSQL with random credentials | — |
 | `SAUTI_TEST_ROLE_PASSWORD` | tests | role password on a shared test server; **required with `SAUTI_TEST_PG_DSN`**, because every test process shares the roles (CI derives it from the run ID) | — |
+| `SAUTI_OP_READONLY_DSN` | console-api | optional `op_readonly` DSN enabling MoH SP II and UGX financing reports | — |
+| `SAUTI_CONSOLE_WEB_DIR` | console-api | optional built SPA directory (`web/console/dist`) served alongside the API | — |
+| `SAUTI_CONSOLE_DEV_AUTH` | console-api | `true` enables `/auth/dev-login` in `dev`/`test` only (refused in `production`) | `false` |
+| `SAUTI_CONSOLE_ALLOWED_ORIGINS` | console-api | comma-separated CSRF/Origin allowlist beyond same-origin `Host` | — |
+| `SAUTI_CONSOLE_TILE_ORIGIN` | console-api | optional self-hosted PMTiles/tile origin added to CSP `connect-src` | — |
+| `SAUTI_OIDC_ISSUER` | console-api | OIDC issuer URL (`https://` required in production) | — |
+| `SAUTI_OIDC_CLIENT_ID` | console-api | OIDC client identifier | — |
+| `SAUTI_OIDC_CLIENT_SECRET` | console-api | optional OIDC confidential client secret (OpenBao in production) | — |
+| `SAUTI_OIDC_REDIRECT_URI` | console-api | OIDC callback URL ending in `/auth/callback` | — |
+| `SAUTI_DPOP_ENABLED` | console-api | `true` enables RFC 9449 DPoP proof verification and session JKT binding | `false` |
