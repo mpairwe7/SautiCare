@@ -667,7 +667,9 @@ threats:
       - RBF referral claim packs include only corroborated arrivals with non-empty audit references, server T7 and a destination facility; all excluded rows are counted explicitly for audit reconciliation
     verified_by:
       - internal/reporting/report_test.go::TestBuildReportKPIsDisclosureControlAndDHIS2
+      - internal/reporting/report_test.go::TestUnavailableOutcomesOmittedFromMPDSRAndDHIS2
       - internal/reporting/report_test.go::TestComplementarySuppressionAndDHIS2EdgeCases
+      - internal/reporting/report_test.go::TestMPDSRRowMembershipIndependentOfOutcomesAndCrossPeriodProtected
       - internal/platform/pg/opstore/reporting_integration_test.go::TestReportingFactsQuery
       - internal/financing/financing_test.go::TestBuildRBFClaimPackEnforcesVerificationGates
       - internal/financing/financing_test.go::TestEvaluateUnitCostsAndFundingSourceAttribution

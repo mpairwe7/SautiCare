@@ -17,10 +17,12 @@ type IncidentCostInput struct {
 	AgeBand             string
 	Severity            incident.Severity
 	DestinationFacility string
+	FacilityOrgUnit     string
+	FacilityMFLCode     string
 	TransportMode       string
 	ArrivalGrade        string
 	AuditRef            string
-	RespondersAttended  int
+	RespondersByRole    map[string]int
 	ResolvedOnScene     bool
 	FundingSource       FundingSource
 	T1                  time.Time
@@ -55,7 +57,8 @@ type HTAEvaluation struct {
 	ByFundingSource                  map[FundingSource]FundingSlice `json:"by_funding_source"`
 }
 
-// EvaluateUnitCosts computes observed operational unit costs across inputs.
+// EvaluateUnitCosts computes observed operational unit costs across inputs
+// using checked 64-bit integer arithmetic and role-specific responder rates.
 func EvaluateUnitCosts(inputs []IncidentCostInput, rates CostRates, monthsActive int, trainedResponders int) (HTAEvaluation, error) {
 	if err := rates.Validate(); err != nil {
 		return HTAEvaluation{}, err
@@ -64,20 +67,49 @@ func EvaluateUnitCosts(inputs []IncidentCostInput, rates CostRates, monthsActive
 		return HTAEvaluation{}, errors.New("financing: monthsActive and trainedResponders must be non-negative")
 	}
 
+	monthlyFixed, err := checkedAdd(rates.MonthlyHostingUGX, rates.MonthlyUSSDCodeUGX)
+	if err != nil {
+		return HTAEvaluation{}, fmt.Errorf("financing: monthly fixed cost: %w", err)
+	}
+	fixedTotal, err := checkedMul(int64(monthsActive), monthlyFixed)
+	if err != nil {
+		return HTAEvaluation{}, fmt.Errorf("financing: fixed hosting cost: %w", err)
+	}
+	trainingTotal, err := checkedMul(int64(trainedResponders), rates.TrainingCostPerResponderUG)
+	if err != nil {
+		return HTAEvaluation{}, fmt.Errorf("financing: training cost: %w", err)
+	}
+
+	ussdCost, err := checkedMul(rates.AvgUSSDSessionsPerIncident, rates.USSDSessionUGX)
+	if err != nil {
+		return HTAEvaluation{}, fmt.Errorf("financing: ussd cost: %w", err)
+	}
+	smsCost, err := checkedMul(rates.AvgSMSPerIncident, rates.SMSUGX)
+	if err != nil {
+		return HTAEvaluation{}, fmt.Errorf("financing: sms cost: %w", err)
+	}
+	voiceCost, err := checkedMul(rates.AvgVoiceMinutesPerIncident, rates.VoiceMinuteUGX)
+	if err != nil {
+		return HTAEvaluation{}, fmt.Errorf("financing: voice cost: %w", err)
+	}
+	telecomPerIncident, err := checkedAdd(ussdCost, smsCost)
+	if err != nil {
+		return HTAEvaluation{}, fmt.Errorf("financing: telecom cost: %w", err)
+	}
+	telecomPerIncident, err = checkedAdd(telecomPerIncident, voiceCost)
+	if err != nil {
+		return HTAEvaluation{}, fmt.Errorf("financing: telecom cost: %w", err)
+	}
+
 	ev := HTAEvaluation{
 		Currency:               rates.Currency,
 		ObservedOnly:           true,
 		CallerFeeUGX:           0,
 		Disclaimer:             "Observed operational unit costs only; zero caller fees; no modelled DALY or mortality estimates (Model Card §6).",
-		FixedHostingAndCodeUGX: int64(monthsActive) * (rates.MonthlyHostingUGX + rates.MonthlyUSSDCodeUGX),
-		TrainingCostUGX:        int64(trainedResponders) * rates.TrainingCostPerResponderUG,
+		FixedHostingAndCodeUGX: fixedTotal,
+		TrainingCostUGX:        trainingTotal,
 		ByFundingSource:        map[FundingSource]FundingSlice{},
 	}
-
-	telecomPerIncident := rates.AvgUSSDSessionsPerIncident*rates.USSDSessionUGX +
-		rates.AvgSMSPerIncident*rates.SMSUGX +
-		rates.AvgVoiceMinutesPerIncident*rates.VoiceMinuteUGX
-	payoutEach := rates.meanPayoutPerResponder()
 
 	var rmncahVarCost int64
 	for _, in := range inputs {
@@ -88,20 +120,47 @@ func EvaluateUnitCosts(inputs []IncidentCostInput, rates CostRates, monthsActive
 		if !src.Valid() {
 			return HTAEvaluation{}, fmt.Errorf("financing: unknown funding source %q", src)
 		}
-		if in.RespondersAttended < 0 {
-			return HTAEvaluation{}, fmt.Errorf("financing: negative responders_attended %d", in.RespondersAttended)
+		varCost := telecomPerIncident
+		for role, count := range in.RespondersByRole {
+			if count < 0 {
+				return HTAEvaluation{}, fmt.Errorf("financing: negative responder count %d for role %q", count, role)
+			}
+			if count == 0 {
+				continue
+			}
+			payout, ok := rates.ResponderPayoutUGX[role]
+			if !ok {
+				return HTAEvaluation{}, fmt.Errorf("financing: no payout rate configured for role %q", role)
+			}
+			perResp, err := checkedAdd(payout, rates.MoMoTransferFeeUGX)
+			if err != nil {
+				return HTAEvaluation{}, fmt.Errorf("financing: payout+fee for %q: %w", role, err)
+			}
+			roleCost, err := checkedMul(int64(count), perResp)
+			if err != nil {
+				return HTAEvaluation{}, fmt.Errorf("financing: role cost for %q: %w", role, err)
+			}
+			varCost, err = checkedAdd(varCost, roleCost)
+			if err != nil {
+				return HTAEvaluation{}, fmt.Errorf("financing: incident variable cost: %w", err)
+			}
 		}
-		varCost := telecomPerIncident + int64(in.RespondersAttended)*(payoutEach+rates.MoMoTransferFeeUGX)
 
 		ev.IncidentCount++
-		ev.VariableCostUGX += varCost
+		ev.VariableCostUGX, err = checkedAdd(ev.VariableCostUGX, varCost)
+		if err != nil {
+			return HTAEvaluation{}, fmt.Errorf("financing: total variable cost: %w", err)
+		}
 		if in.ArrivalGrade == ArrivalGradeCorroborated {
 			ev.CorroboratedArrivals++
 		}
 		isRMNCAH := in.Category == "obstetric" || in.AgeBand == "newborn" || in.AgeBand == "under_5"
 		if isRMNCAH {
 			ev.RMNCAHIncidents++
-			rmncahVarCost += varCost
+			rmncahVarCost, err = checkedAdd(rmncahVarCost, varCost)
+			if err != nil {
+				return HTAEvaluation{}, fmt.Errorf("financing: rmncah variable cost: %w", err)
+			}
 		}
 		if in.ResolvedOnScene && in.T5 != nil && in.TransportMode != reporting.TransportAmbulance &&
 			(in.Severity == incident.SevRed || in.Severity == incident.SevYellow) {
@@ -109,11 +168,21 @@ func EvaluateUnitCosts(inputs []IncidentCostInput, rates CostRates, monthsActive
 		}
 		sl := ev.ByFundingSource[src]
 		sl.Incidents++
-		sl.VariableCostUGX += varCost
+		sl.VariableCostUGX, err = checkedAdd(sl.VariableCostUGX, varCost)
+		if err != nil {
+			return HTAEvaluation{}, fmt.Errorf("financing: funding slice cost: %w", err)
+		}
 		ev.ByFundingSource[src] = sl
 	}
 
-	ev.TotalCostUGX = ev.VariableCostUGX + ev.FixedHostingAndCodeUGX + ev.TrainingCostUGX
+	subTotal, err := checkedAdd(ev.VariableCostUGX, ev.FixedHostingAndCodeUGX)
+	if err != nil {
+		return HTAEvaluation{}, fmt.Errorf("financing: total cost: %w", err)
+	}
+	ev.TotalCostUGX, err = checkedAdd(subTotal, ev.TrainingCostUGX)
+	if err != nil {
+		return HTAEvaluation{}, fmt.Errorf("financing: total cost: %w", err)
+	}
 	ev.TotalCostUSD = math.Round((float64(ev.TotalCostUGX)/float64(rates.UGXPerUSD))*100) / 100
 	if ev.IncidentCount > 0 {
 		ev.CostPerIncidentUGX = ev.TotalCostUGX / int64(ev.IncidentCount)

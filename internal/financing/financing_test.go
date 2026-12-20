@@ -1,6 +1,7 @@
 package financing
 
 import (
+	"math"
 	"os"
 	"testing"
 	"time"
@@ -45,13 +46,13 @@ func TestEvaluateUnitCostsAndFundingSourceAttribution(t *testing.T) {
 	inputs := []IncidentCostInput{
 		{Category: "obstetric", AgeBand: "age_18_59", Severity: incident.SevRed, DestinationFacility: "hc_1",
 			TransportMode: reporting.TransportCommunity, ArrivalGrade: ArrivalGradeCorroborated, AuditRef: "seq:101",
-			RespondersAttended: 2, T1: t1, T5: &t5, T7: &t7},
+			RespondersByRole: map[string]int{"vht": 1, "transporter": 1}, T1: t1, T5: &t5, T7: &t7},
 		{Category: "trauma", AgeBand: "age_18_59", Severity: incident.SevRed,
 			TransportMode: reporting.TransportCommunity, ArrivalGrade: ArrivalGradeCorroborated, AuditRef: "seq:102",
-			RespondersAttended: 1, ResolvedOnScene: true, T1: t1, T5: &t5},
+			RespondersByRole: map[string]int{"vht": 1}, ResolvedOnScene: true, T1: t1, T5: &t5},
 		{Category: "acute_medical", AgeBand: "newborn", Severity: incident.SevYellow, DestinationFacility: "hc_2",
 			TransportMode: reporting.TransportCommunity, ArrivalGrade: ArrivalGradeAttested, AuditRef: "seq:103",
-			RespondersAttended: 2, FundingSource: FundingHDPRMNCAH, T1: t1, T5: &t5, T7: &t7},
+			RespondersByRole: map[string]int{"transporter": 1}, FundingSource: FundingHDPRMNCAH, T1: t1, T5: &t5, T7: &t7},
 	}
 
 	ev, err := EvaluateUnitCosts(inputs, rates, 2, 10)
@@ -59,32 +60,46 @@ func TestEvaluateUnitCostsAndFundingSourceAttribution(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !ev.ObservedOnly || ev.CallerFeeUGX != 0 {
-		t.Fatalf("ObservedOnly=%v CallerFeeUGX=%d (must be observed-only and zero caller fee)", ev.ObservedOnly, ev.CallerFeeUGX)
+		t.Fatalf("ObservedOnly=%v CallerFeeUGX=%d", ev.ObservedOnly, ev.CallerFeeUGX)
 	}
 	if ev.IncidentCount != 3 || ev.CorroboratedArrivals != 2 || ev.RMNCAHIncidents != 2 || ev.AmbulanceDispatchesSaved != 1 {
 		t.Fatalf("counts = %+v", ev)
 	}
-	if ev.TotalCostUGX <= 0 || ev.CostPerIncidentUGX <= 0 || ev.TotalCostUSD <= 0 || ev.VariableCostPerRMNCAHIncidentUGX <= 0 {
-		t.Fatalf("costs = %+v", ev)
+	wantTelecom := int64(2*100 + 10*35 + 5*300)
+	wantObs := wantTelecom + (5000 + 1000) + (10000 + 1000)
+	wantTrauma := wantTelecom + (5000 + 1000)
+	wantNewborn := wantTelecom + (10000 + 1000)
+	if ev.ByFundingSource[FundingGoUPHCRBF].VariableCostUGX != wantObs {
+		t.Fatalf("VHT+transporter variable cost = %d, want %d", ev.ByFundingSource[FundingGoUPHCRBF].VariableCostUGX, wantObs)
 	}
-	if ev.ByFundingSource[FundingGoUPHCRBF].Incidents != 1 ||
-		ev.ByFundingSource[FundingThirdPartyMotor].Incidents != 1 ||
-		ev.ByFundingSource[FundingHDPRMNCAH].Incidents != 1 {
-		t.Fatalf("funding source split = %+v", ev.ByFundingSource)
+	if ev.ByFundingSource[FundingThirdPartyMotor].VariableCostUGX != wantTrauma {
+		t.Fatalf("VHT-only variable cost = %d, want %d", ev.ByFundingSource[FundingThirdPartyMotor].VariableCostUGX, wantTrauma)
+	}
+	if ev.ByFundingSource[FundingHDPRMNCAH].VariableCostUGX != wantNewborn {
+		t.Fatalf("transporter-only variable cost = %d, want %d", ev.ByFundingSource[FundingHDPRMNCAH].VariableCostUGX, wantNewborn)
+	}
+	if ev.VariableCostPerRMNCAHIncidentUGX != (wantObs+wantNewborn)/2 {
+		t.Fatalf("VariableCostPerRMNCAHIncidentUGX = %d, want %d", ev.VariableCostPerRMNCAHIncidentUGX, (wantObs+wantNewborn)/2)
 	}
 
-	zeroResp, err := EvaluateUnitCosts([]IncidentCostInput{{Category: "other", RespondersAttended: 0, T1: t1}}, rates, 0, 0)
+	zeroResp, err := EvaluateUnitCosts([]IncidentCostInput{{Category: "other", T1: t1}}, rates, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantTelecom := rates.AvgUSSDSessionsPerIncident*rates.USSDSessionUGX +
-		rates.AvgSMSPerIncident*rates.SMSUGX +
-		rates.AvgVoiceMinutesPerIncident*rates.VoiceMinuteUGX
 	if zeroResp.VariableCostUGX != wantTelecom {
 		t.Fatalf("zero-responder variable cost = %d, want telecom-only %d", zeroResp.VariableCostUGX, wantTelecom)
 	}
-	if _, err := EvaluateUnitCosts([]IncidentCostInput{{Category: "other", RespondersAttended: -1, T1: t1}}, rates, 0, 0); err == nil {
-		t.Fatal("negative RespondersAttended accepted")
+	if _, err := EvaluateUnitCosts([]IncidentCostInput{{Category: "other", RespondersByRole: map[string]int{"vht": -1}, T1: t1}}, rates, 0, 0); err == nil {
+		t.Fatal("negative role count accepted")
+	}
+	if _, err := EvaluateUnitCosts([]IncidentCostInput{{Category: "other", RespondersByRole: map[string]int{"unknown_role": 1}, T1: t1}}, rates, 0, 0); err == nil {
+		t.Fatal("unknown role accepted")
+	}
+	if _, err := EvaluateUnitCosts(nil, rates, 0, 61489146912366); err == nil {
+		t.Fatal("int64 overflow on trainedResponders accepted")
+	}
+	if _, err := EvaluateUnitCosts(nil, rates, math.MaxInt, 0); err == nil {
+		t.Fatal("int64 overflow on monthsActive accepted")
 	}
 }
 
@@ -104,7 +119,8 @@ func TestBuildRBFClaimPackEnforcesVerificationGates(t *testing.T) {
 	inputs := []IncidentCostInput{
 		{Category: "obstetric", AgeBand: "age_18_59", Severity: incident.SevRed, DestinationFacility: "hc_1",
 			ArrivalGrade: ArrivalGradeCorroborated, AuditRef: "seq:201", T1: t1, T5: &t5, T7: &t7},
-		{Category: "acute_medical", AgeBand: "newborn", Severity: incident.SevRed, DestinationFacility: "hc_1",
+		{Category: "acute_medical", AgeBand: "newborn", Severity: incident.SevRed, DestinationFacility: "hc_retired",
+			FacilityOrgUnit: "OU_HIST_RET", FacilityMFLCode: "MFL-HIST",
 			ArrivalGrade: ArrivalGradeCorroborated, AuditRef: "seq:202", T1: t1, T5: &t5, T7: &t7},
 		{Category: "obstetric", AgeBand: "age_18_59", Severity: incident.SevRed, DestinationFacility: "hc_1",
 			ArrivalGrade: ArrivalGradeAttested, AuditRef: "seq:203", T1: t1, T5: &t5, T7: &t7},
@@ -122,9 +138,12 @@ func TestBuildRBFClaimPackEnforcesVerificationGates(t *testing.T) {
 		t.Fatalf("claim pack = %+v", pack)
 	}
 	if len(pack.Claims) != 2 {
-		t.Fatalf("claims = %+v, want 2 (obstetric + newborn at OU_HC1)", pack.Claims)
+		t.Fatalf("claims = %+v, want 2", pack.Claims)
 	}
 	if pack.Claims[0].FacilityOrgUnit != "OU_HC1" || pack.Claims[0].FacilityMFLCode != "MFL-001" {
 		t.Fatalf("claim[0] = %+v", pack.Claims[0])
+	}
+	if pack.Claims[1].FacilityOrgUnit != "OU_HIST_RET" || pack.Claims[1].FacilityMFLCode != "MFL-HIST" {
+		t.Fatalf("historical facility claim[1] = %+v", pack.Claims[1])
 	}
 }

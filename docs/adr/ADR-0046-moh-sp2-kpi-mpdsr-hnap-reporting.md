@@ -32,8 +32,8 @@ Sauti already records authoritative server-side timestamps T1–T7, triage categ
 Chosen: pure `internal/reporting` domain package + `op_readonly` reporting queries + `sautictl report moh-sp2`.
 
 * `FY` implements Uganda's July–June financial year in EAT (UTC+3), DHIS2 period codes (`2026July`, `2026Q3`–`2027Q2`), and the August Annual Performance Report deadline.
-* `Build` excludes merged duplicate rows from primary caseload while summing `AbsorbedCount` into H-NAP multi-caller metrics, computes median/p90 intervals across T1–T7, tracks transport mode shares against MoH's 7.4%→27% benchmark, and wraps MPDSR death counts in `CellValue` so counts in `1..(MinCellSize-1)` serialize as `"<5"` with `Count == nil`.
-* `WriteDHIS2CSV` emits `dataElement,period,orgUnit,value` keyed by the gazetteer's `dhis2_orgunit_id` (ADR-0045), aggregating wards sharing an org-unit, exporting facility MPDSR breakdowns, and omitting unobserved rate/median rows when `N = 0`.
+* `Build` excludes merged duplicate rows from primary caseload while summing `AbsorbedCount` into H-NAP multi-caller metrics, computes median/p90 intervals across T1–T7, tracks transport mode shares against MoH's 7.4%→27% benchmark, resolves historical ward/facility org-unit identifiers against the gazetteer version effective at each incident's `T1`, marks unavailable MPDSR outcomes explicitly (`outcomes_available: false`, omitted from DHIS2 CSV rather than published as zeros), keeps breakdown row membership independent of `OutcomeKind`, and applies uniform single-period and cross-period (Q1–Q4 vs Annual) small-cell + complementary suppression so combining breakdowns or periods cannot reconstruct rare counts.
+* `WriteDHIS2CSV` emits DHIS2's 6-column CSV format (`dataElement,period,orgUnit,categoryOptionCombo,attributeOptionCombo,value`, with empty columns 4–5 for default option combos and value in column 6), aggregating wards sharing an org-unit, exporting facility MPDSR breakdowns when outcomes are recorded, and omitting unobserved rate/median/outcome rows.
 
 ### Consequences
 
@@ -45,6 +45,8 @@ Chosen: pure `internal/reporting` domain package + `op_readonly` reporting queri
 
 * `internal/reporting/report_test.go::TestUgandaFiscalYearWindowsAndPeriods`
 * `internal/reporting/report_test.go::TestBuildReportKPIsDisclosureControlAndDHIS2`
+* `internal/reporting/report_test.go::TestUnavailableOutcomesOmittedFromMPDSRAndDHIS2`
 * `internal/reporting/report_test.go::TestComplementarySuppressionAndDHIS2EdgeCases`
+* `internal/reporting/report_test.go::TestMPDSRRowMembershipIndependentOfOutcomesAndCrossPeriodProtected`
 * `internal/platform/pg/opstore/reporting_integration_test.go::TestReportingFactsQuery`
 * `cmd/sautictl/report_test.go::TestReportMoHSP2Command`

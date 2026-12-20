@@ -9,14 +9,18 @@ import (
 )
 
 // WriteDHIS2CSV writes aggregate, disclosure-controlled rows in DHIS2's
-// standard CSV data-value import shape: dataElement,period,orgUnit,value.
+// 6-column CSV data-value import format:
+// dataElement,period,orgUnit,categoryOptionCombo,attributeOptionCombo,value.
+// Columns 4 and 5 are left empty so DHIS2 applies the default option combos.
 func (r Report) WriteDHIS2CSV(w io.Writer) error {
 	cw := csv.NewWriter(w)
-	if err := cw.Write([]string{"dataElement", "period", "orgUnit", "value"}); err != nil {
+	if err := cw.Write([]string{
+		"dataElement", "period", "orgUnit", "categoryOptionCombo", "attributeOptionCombo", "value",
+	}); err != nil {
 		return err
 	}
 	row := func(elem, orgUnit, val string) error {
-		return cw.Write([]string{elem, r.DHIS2Period, orgUnit, val})
+		return cw.Write([]string{elem, r.DHIS2Period, orgUnit, "", "", val})
 	}
 	if err := row("SAUTI_EMS_INCIDENTS_TOTAL", "NATIONAL", strconv.Itoa(r.Caseload.Total)); err != nil {
 		return err
@@ -42,14 +46,16 @@ func (r Report) WriteDHIS2CSV(w io.Writer) error {
 	if err := row("SAUTI_RMNCAH_NEWBORN_TOTAL", "NATIONAL", strconv.Itoa(r.MPDSR.NewbornIncidents)); err != nil {
 		return err
 	}
-	if err := row("SAUTI_MPDSR_MATERNAL_DEATHS", "NATIONAL", r.MPDSR.MaternalDeaths.Display); err != nil {
-		return err
-	}
-	if err := row("SAUTI_MPDSR_STILLBIRTHS", "NATIONAL", r.MPDSR.Stillbirths.Display); err != nil {
-		return err
-	}
-	if err := row("SAUTI_MPDSR_NEONATAL_DEATHS", "NATIONAL", r.MPDSR.NeonatalDeaths.Display); err != nil {
-		return err
+	if r.MPDSR.OutcomesAvailable {
+		if err := row("SAUTI_MPDSR_MATERNAL_DEATHS", "NATIONAL", r.MPDSR.MaternalDeaths.Display); err != nil {
+			return err
+		}
+		if err := row("SAUTI_MPDSR_STILLBIRTHS", "NATIONAL", r.MPDSR.Stillbirths.Display); err != nil {
+			return err
+		}
+		if err := row("SAUTI_MPDSR_NEONATAL_DEATHS", "NATIONAL", r.MPDSR.NeonatalDeaths.Display); err != nil {
+			return err
+		}
 	}
 	if err := row("SAUTI_HNAP_MERGED_CALLS", "NATIONAL", strconv.Itoa(r.HNAP.MergedDuplicateCalls)); err != nil {
 		return err
@@ -58,43 +64,37 @@ func (r Report) WriteDHIS2CSV(w io.Writer) error {
 		return err
 	}
 
-	byOrgUnit := map[string]int{}
-	for wID, n := range r.Caseload.ByWard {
-		ou := r.wardOrgUnit[wID]
-		if ou == "" {
-			ou = wID
-		}
-		byOrgUnit[ou] += n
-	}
-	orgUnits := make([]string, 0, len(byOrgUnit))
-	for ou := range byOrgUnit {
+	orgUnits := make([]string, 0, len(r.caseloadByOrgUnit))
+	for ou := range r.caseloadByOrgUnit {
 		orgUnits = append(orgUnits, ou)
 	}
 	slices.Sort(orgUnits)
 	for _, ou := range orgUnits {
-		if err := row("SAUTI_EMS_INCIDENTS_TOTAL", ou, strconv.Itoa(byOrgUnit[ou])); err != nil {
+		if err := row("SAUTI_EMS_INCIDENTS_TOTAL", ou, strconv.Itoa(r.caseloadByOrgUnit[ou])); err != nil {
 			return err
 		}
 	}
-	writeMPDSR := func(list []MPDSRBreakdown) error {
-		for _, b := range list {
-			if err := row("SAUTI_MPDSR_MATERNAL_DEATHS", b.OrgUnit, b.MaternalDeaths.Display); err != nil {
-				return err
+	if r.MPDSR.OutcomesAvailable {
+		writeMPDSR := func(list []MPDSRBreakdown) error {
+			for _, b := range list {
+				if err := row("SAUTI_MPDSR_MATERNAL_DEATHS", b.OrgUnit, b.MaternalDeaths.Display); err != nil {
+					return err
+				}
+				if err := row("SAUTI_MPDSR_STILLBIRTHS", b.OrgUnit, b.Stillbirths.Display); err != nil {
+					return err
+				}
+				if err := row("SAUTI_MPDSR_NEONATAL_DEATHS", b.OrgUnit, b.NeonatalDeaths.Display); err != nil {
+					return err
+				}
 			}
-			if err := row("SAUTI_MPDSR_STILLBIRTHS", b.OrgUnit, b.Stillbirths.Display); err != nil {
-				return err
-			}
-			if err := row("SAUTI_MPDSR_NEONATAL_DEATHS", b.OrgUnit, b.NeonatalDeaths.Display); err != nil {
-				return err
-			}
+			return nil
 		}
-		return nil
-	}
-	if err := writeMPDSR(r.MPDSR.ByWard); err != nil {
-		return err
-	}
-	if err := writeMPDSR(r.MPDSR.ByFacility); err != nil {
-		return err
+		if err := writeMPDSR(r.MPDSR.ByWard); err != nil {
+			return err
+		}
+		if err := writeMPDSR(r.MPDSR.ByFacility); err != nil {
+			return err
+		}
 	}
 	cw.Flush()
 	return cw.Error()

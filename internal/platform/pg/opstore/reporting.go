@@ -14,6 +14,9 @@ import (
 
 // ReportingFacts reads non-PII incident and dispatch-control aggregates in
 // [from, to) for MoH Strategic Plan II reporting (role op_readonly, ADR-0046).
+// Institutional ward/facility org-unit codes are resolved against the
+// gazetteer version effective at each incident's T1, and responder counts
+// reflect observed responder.arrived events by role.
 func (s *Store) ReportingFacts(ctx context.Context, from, to time.Time) ([]reporting.IncidentRecord, []reporting.ControlEvent, error) {
 	fromTS := pgtype.Timestamptz{Time: from.UTC(), Valid: true}
 	toTS := pgtype.Timestamptz{Time: to.UTC(), Valid: true}
@@ -23,13 +26,26 @@ func (s *Store) ReportingFacts(ctx context.Context, from, to time.Time) ([]repor
 	}
 	recs := make([]reporting.IncidentRecord, 0, len(incRows))
 	for _, r := range incRows {
+		var byRole map[string]int
+		if r.VhtAttended > 0 || r.TransporterAttended > 0 {
+			byRole = map[string]int{}
+			if r.VhtAttended > 0 {
+				byRole["vht"] = int(r.VhtAttended)
+			}
+			if r.TransporterAttended > 0 {
+				byRole["transporter"] = int(r.TransporterAttended)
+			}
+		}
 		recs = append(recs, reporting.IncidentRecord{
 			State:               incident.State(r.State),
 			Severity:            incident.Severity(r.Severity),
 			Category:            r.Category,
 			AgeBand:             r.AgeBand,
 			Ward:                r.Ward,
+			WardOrgUnit:         r.WardOrgUnit,
 			DestinationFacility: r.DestinationFacility,
+			FacilityOrgUnit:     r.FacilityOrgUnit,
+			FacilityMFLCode:     r.FacilityMflCode,
 			TransportMode:       reporting.TransportUnknown,
 			T1:                  r.T1.Time.UTC(),
 			T2:                  tsOpt(r.T2),
@@ -41,7 +57,7 @@ func (s *Store) ReportingFacts(ctx context.Context, from, to time.Time) ([]repor
 			Escalated:           r.Escalated,
 			Flags:               r.Flags,
 			AbsorbedCount:       int(r.AbsorbedCount),
-			RespondersAttended:  int(r.RespondersAttended),
+			RespondersByRole:    byRole,
 		})
 	}
 	ctlRows, err := s.q.ListReportingControlEvents(ctx, opdb.ListReportingControlEventsParams{FromAt: fromTS, ToAt: toTS})

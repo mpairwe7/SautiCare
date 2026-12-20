@@ -3,6 +3,7 @@ package reporting
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -134,19 +135,22 @@ func TestBuildReportKPIsDisclosureControlAndDHIS2(t *testing.T) {
 		{Action: "suspended", At: base.Add(time.Hour)},
 	}
 
-	if _, err := Build(recs, controls, gaz, Options{FY: fy, Quarter: 2, MinCellSize: 1}); err == nil {
+	if _, err := Build(recs, controls, gaz, Options{FY: fy, Quarter: 2, MinCellSize: 1, OutcomesRecorded: true}); err == nil {
 		t.Fatal("MinCellSize below 5 accepted")
 	}
+	if _, err := Build(recs, controls, gaz, Options{FY: fy, Quarter: 2, OutcomesRecorded: false}); err == nil {
+		t.Fatal("non-empty outcomes accepted when OutcomesRecorded is false")
+	}
 
-	rep, err := Build(recs, controls, gaz, Options{FY: fy, Quarter: 2, MinCellSize: 5})
+	rep, err := Build(recs, controls, gaz, Options{FY: fy, Quarter: 2, MinCellSize: 5, OutcomesRecorded: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !rep.ObservedOnly {
-		t.Fatal("ObservedOnly must always be true (Model Card §6)")
+	if !rep.ObservedOnly || !rep.MPDSR.OutcomesAvailable {
+		t.Fatalf("ObservedOnly=%v OutcomesAvailable=%v", rep.ObservedOnly, rep.MPDSR.OutcomesAvailable)
 	}
 	if rep.Caseload.Total != 11 {
-		t.Fatalf("Total = %d, want 11 (merged and out-of-window excluded)", rep.Caseload.Total)
+		t.Fatalf("Total = %d, want 11", rep.Caseload.Total)
 	}
 	if rep.Caseload.ByAgeBand["newborn"] != 6 || rep.Caseload.ByCategory["obstetric"] != 5 {
 		t.Fatalf("caseload breakdown = %+v", rep.Caseload)
@@ -160,8 +164,8 @@ func TestBuildReportKPIsDisclosureControlAndDHIS2(t *testing.T) {
 	if rep.Intervals.CallToDispatch.Count != 11 || rep.Intervals.CallToDispatch.MedianSeconds != 45 {
 		t.Fatalf("CallToDispatch = %+v", rep.Intervals.CallToDispatch)
 	}
-	if !rep.MPDSR.MaternalDeaths.Suppressed || rep.MPDSR.MaternalDeaths.Display != "<5" {
-		t.Fatalf("MaternalDeaths = %+v, want suppressed <5", rep.MPDSR.MaternalDeaths)
+	if !rep.MPDSR.MaternalDeaths.Suppressed || rep.MPDSR.MaternalDeaths.Count != nil {
+		t.Fatalf("MaternalDeaths = %+v, want suppressed with nil count", rep.MPDSR.MaternalDeaths)
 	}
 	if rep.MPDSR.NeonatalDeaths.Suppressed || rep.MPDSR.NeonatalDeaths.Display != "5" {
 		t.Fatalf("NeonatalDeaths = %+v, want visible 5", rep.MPDSR.NeonatalDeaths)
@@ -185,8 +189,10 @@ func TestBuildReportKPIsDisclosureControlAndDHIS2(t *testing.T) {
 	if _, leaked := decoded.MPDSR.MaternalDeaths["count"]; leaked {
 		t.Fatalf("suppressed maternal death raw count leaked into JSON: %+v", decoded.MPDSR.MaternalDeaths)
 	}
-	if _, leaked := decoded.MPDSR.ByWard[0].MaternalDeaths["count"]; leaked {
-		t.Fatalf("suppressed ward maternal death raw count leaked into JSON: %+v", decoded.MPDSR.ByWard[0].MaternalDeaths)
+	for _, bw := range decoded.MPDSR.ByWard {
+		if _, leaked := bw.MaternalDeaths["count"]; leaked {
+			t.Fatalf("suppressed ward maternal death raw count leaked into JSON: %+v", bw)
+		}
 	}
 	if rep.HNAP.MergedDuplicateCalls != 2 || rep.HNAP.MultiCallerIncidents != 1 || rep.HNAP.OutbreakFlagged != 1 || rep.HNAP.StoppingRuleBreaches != 1 {
 		t.Fatalf("HNAP = %+v", rep.HNAP)
@@ -197,18 +203,50 @@ func TestBuildReportKPIsDisclosureControlAndDHIS2(t *testing.T) {
 	}
 	csv := csvBuf.String()
 	for _, want := range []string{
-		"dataElement,period,orgUnit,value",
-		",2026Q4,OU_W01,",
-		",2026Q4,OU_W02,",
-		"SAUTI_MPDSR_MATERNAL_DEATHS,2026Q4,NATIONAL,<5",
-		"SAUTI_MPDSR_NEONATAL_DEATHS,2026Q4,NATIONAL,5",
-		"SAUTI_MPDSR_STILLBIRTHS,2026Q4,OU_W01,0",
-		"SAUTI_MPDSR_MATERNAL_DEATHS,2026Q4,OU_HC1,<5",
-		"SAUTI_MPDSR_NEONATAL_DEATHS,2026Q4,OU_HC1,5",
+		"dataElement,period,orgUnit,categoryOptionCombo,attributeOptionCombo,value",
+		"SAUTI_EMS_INCIDENTS_TOTAL,2026Q4,OU_W01,,,5",
+		"SAUTI_EMS_INCIDENTS_TOTAL,2026Q4,OU_W02,,,6",
+		"SAUTI_MPDSR_MATERNAL_DEATHS,2026Q4,NATIONAL,,,suppressed",
+		"SAUTI_MPDSR_NEONATAL_DEATHS,2026Q4,NATIONAL,,,5",
+		"SAUTI_MPDSR_STILLBIRTHS,2026Q4,OU_W01,,,0",
+		"SAUTI_MPDSR_MATERNAL_DEATHS,2026Q4,OU_HC1,,,suppressed",
+		"SAUTI_MPDSR_NEONATAL_DEATHS,2026Q4,OU_HC1,,,5",
 	} {
 		if !strings.Contains(csv, want) {
 			t.Errorf("DHIS2 CSV missing %q:\n%s", want, csv)
 		}
+	}
+}
+
+func TestUnavailableOutcomesOmittedFromMPDSRAndDHIS2(t *testing.T) {
+	fy, _ := ParseFY("FY2026/27")
+	base := time.Date(2026, 10, 15, 10, 0, 0, 0, time.UTC)
+	recs := []IncidentRecord{{
+		State: incident.StateClosed, Severity: incident.SevRed, Category: "obstetric",
+		Ward: "w01", WardOrgUnit: "OU_HIST_W01", T1: base,
+	}}
+	rep, err := Build(recs, nil, location.File{}, Options{FY: fy, Quarter: 2, OutcomesRecorded: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.MPDSR.OutcomesAvailable || rep.MPDSR.MaternalDeaths.Display != "unavailable" || rep.MPDSR.MaternalDeaths.Count != nil {
+		t.Fatalf("unavailable MPDSR = %+v", rep.MPDSR)
+	}
+	if len(rep.MPDSR.ByWard) != 0 || len(rep.MPDSR.ByFacility) != 0 {
+		t.Fatalf("unavailable MPDSR breakdowns not empty: %+v", rep.MPDSR)
+	}
+	var csvBuf bytes.Buffer
+	if err := rep.WriteDHIS2CSV(&csvBuf); err != nil {
+		t.Fatal(err)
+	}
+	csv := csvBuf.String()
+	for _, absent := range []string{"SAUTI_MPDSR_MATERNAL_DEATHS", "SAUTI_MPDSR_STILLBIRTHS", "SAUTI_MPDSR_NEONATAL_DEATHS"} {
+		if strings.Contains(csv, absent) {
+			t.Errorf("unavailable outcomes emitted %q:\n%s", absent, csv)
+		}
+	}
+	if !strings.Contains(csv, "SAUTI_EMS_INCIDENTS_TOTAL,2026Q4,OU_HIST_W01,,,1") {
+		t.Errorf("historical WardOrgUnit not preserved in DHIS2 CSV:\n%s", csv)
 	}
 }
 
@@ -225,42 +263,76 @@ func TestComplementarySuppressionAndDHIS2EdgeCases(t *testing.T) {
 		},
 	}
 
-	var recs []IncidentRecord
+	var recs51 []IncidentRecord
 	for range 5 {
-		recs = append(recs, IncidentRecord{
+		recs51 = append(recs51, IncidentRecord{
 			State: incident.StateClosed, Severity: incident.SevRed, Category: "obstetric",
 			Ward: "w01", T1: base, OutcomeKind: OutcomeMaternalDeath,
 		})
 	}
-	recs = append(recs,
-		IncidentRecord{
-			State: incident.StateClosed, Severity: incident.SevRed, Category: "obstetric",
-			Ward: "w02", T1: base,
-		},
-		IncidentRecord{
-			State: incident.StateClosed, Severity: incident.SevRed, Category: "obstetric",
-			Ward: "w03", T1: base, OutcomeKind: OutcomeMaternalDeath,
-		},
+	recs51 = append(recs51,
+		IncidentRecord{State: incident.StateClosed, Severity: incident.SevRed, Category: "obstetric", Ward: "w02", T1: base},
+		IncidentRecord{State: incident.StateClosed, Severity: incident.SevRed, Category: "obstetric", Ward: "w03", T1: base, OutcomeKind: OutcomeMaternalDeath},
 	)
 
-	rep, err := Build(recs, nil, gaz, Options{FY: fy, Quarter: 2})
+	rep51, err := Build(recs51, nil, gaz, Options{FY: fy, Quarter: 2, OutcomesRecorded: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.MPDSR.MaternalDeaths.Suppressed || rep.MPDSR.MaternalDeaths.Display != "6" {
-		t.Fatalf("national maternal deaths = %+v, want visible 6", rep.MPDSR.MaternalDeaths)
+	if rep51.MPDSR.MaternalDeaths.Suppressed || rep51.MPDSR.MaternalDeaths.Display != "6" {
+		t.Fatalf("[5,1] national = %+v, want visible 6", rep51.MPDSR.MaternalDeaths)
 	}
-	if len(rep.MPDSR.ByWard) != 2 {
-		t.Fatalf("ByWard = %+v, want 2 org units", rep.MPDSR.ByWard)
-	}
-	for _, b := range rep.MPDSR.ByWard {
-		if !b.MaternalDeaths.Suppressed || b.MaternalDeaths.Count != nil {
-			t.Fatalf("complementary suppression failed for %s: %+v", b.OrgUnit, b.MaternalDeaths)
+	for _, b := range rep51.MPDSR.ByWard {
+		if !b.MaternalDeaths.Suppressed || b.MaternalDeaths.Count != nil || b.MaternalDeaths.Display != "suppressed" {
+			t.Fatalf("[5,1] uniform suppression failed for %s: %+v", b.OrgUnit, b.MaternalDeaths)
 		}
 	}
 
+	var recs44 []IncidentRecord
+	for range 4 {
+		recs44 = append(recs44,
+			IncidentRecord{State: incident.StateClosed, Severity: incident.SevRed, Category: "obstetric", Ward: "w01", T1: base, OutcomeKind: OutcomeMaternalDeath},
+			IncidentRecord{State: incident.StateClosed, Severity: incident.SevRed, Category: "obstetric", Ward: "w03", T1: base, OutcomeKind: OutcomeMaternalDeath},
+		)
+	}
+	rep44, err := Build(recs44, nil, gaz, Options{FY: fy, Quarter: 2, OutcomesRecorded: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range rep44.MPDSR.ByWard {
+		if !b.MaternalDeaths.Suppressed || b.MaternalDeaths.Display != "suppressed" {
+			t.Fatalf("[4,4] uniform suppression failed for %s: %+v", b.OrgUnit, b.MaternalDeaths)
+		}
+	}
+
+	fiveWardGaz := location.File{
+		Version: "test-5w",
+		Status:  location.StatusPlaceholder,
+		Wards: []location.Ward{
+			{ID: "w1", DHIS2OrgUnitID: "OU_1"},
+			{ID: "w2", DHIS2OrgUnitID: "OU_2"},
+			{ID: "w3", DHIS2OrgUnitID: "OU_3"},
+			{ID: "w4", DHIS2OrgUnitID: "OU_4"},
+			{ID: "w5", DHIS2OrgUnitID: "OU_5"},
+		},
+	}
+	var recs11111 []IncidentRecord
+	for _, w := range fiveWardGaz.Wards {
+		recs11111 = append(recs11111, IncidentRecord{
+			State: incident.StateClosed, Severity: incident.SevRed, Category: "obstetric",
+			Ward: w.ID, T1: base, OutcomeKind: OutcomeMaternalDeath,
+		})
+	}
+	rep11111, err := Build(recs11111, nil, fiveWardGaz, Options{FY: fy, Quarter: 2, OutcomesRecorded: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep11111.MPDSR.MaternalDeaths.Suppressed || rep11111.MPDSR.MaternalDeaths.Count != nil {
+		t.Fatalf("[1,1,1,1,1] must suppress national total too, got %+v", rep11111.MPDSR.MaternalDeaths)
+	}
+
 	var csvBuf bytes.Buffer
-	if err := rep.WriteDHIS2CSV(&csvBuf); err != nil {
+	if err := rep51.WriteDHIS2CSV(&csvBuf); err != nil {
 		t.Fatal(err)
 	}
 	csv := csvBuf.String()
@@ -269,12 +341,92 @@ func TestComplementarySuppressionAndDHIS2EdgeCases(t *testing.T) {
 			t.Errorf("DHIS2 CSV emitted %q with N=0:\n%s", absent, csv)
 		}
 	}
-	if strings.Count(csv, "SAUTI_EMS_INCIDENTS_TOTAL,2026Q4,OU_SHARED,") != 1 ||
-		!strings.Contains(csv, "SAUTI_EMS_INCIDENTS_TOTAL,2026Q4,OU_SHARED,6") {
+	if strings.Count(csv, "SAUTI_EMS_INCIDENTS_TOTAL,2026Q4,OU_SHARED,,,") != 1 ||
+		!strings.Contains(csv, "SAUTI_EMS_INCIDENTS_TOTAL,2026Q4,OU_SHARED,,,6") {
 		t.Errorf("shared ward orgUnit not aggregated cleanly:\n%s", csv)
 	}
-	if !strings.Contains(csv, "SAUTI_MPDSR_MATERNAL_DEATHS,2026Q4,OU_SHARED,suppressed") ||
-		!strings.Contains(csv, "SAUTI_MPDSR_MATERNAL_DEATHS,2026Q4,OU_W03,<5") {
-		t.Errorf("DHIS2 CSV missing complementary suppression rows:\n%s", csv)
+	if !strings.Contains(csv, "SAUTI_MPDSR_MATERNAL_DEATHS,2026Q4,OU_SHARED,,,suppressed") ||
+		!strings.Contains(csv, "SAUTI_MPDSR_MATERNAL_DEATHS,2026Q4,OU_W03,,,suppressed") {
+		t.Errorf("DHIS2 CSV missing uniform suppression rows:\n%s", csv)
+	}
+}
+
+func TestMPDSRRowMembershipIndependentOfOutcomesAndCrossPeriodProtected(t *testing.T) {
+	fy, _ := ParseFY("FY2026/27")
+	gaz := location.File{
+		Version: "test-row",
+		Status:  location.StatusPlaceholder,
+		Wards: []location.Ward{
+			{ID: "w01", DHIS2OrgUnitID: "OU_W01"},
+			{ID: "w02", DHIS2OrgUnitID: "OU_W02"},
+		},
+		Facilities: []location.Facility{
+			{ID: "hc_1", DHIS2OrgUnitID: "OU_HC1"},
+			{ID: "hc_2", DHIS2OrgUnitID: "OU_HC2"},
+		},
+	}
+	q1 := time.Date(2026, 8, 10, 10, 0, 0, 0, time.UTC)
+	q2 := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
+	q3 := time.Date(2027, 2, 10, 10, 0, 0, 0, time.UTC)
+	q4 := time.Date(2027, 5, 10, 10, 0, 0, 0, time.UTC)
+
+	noDeath, err := Build([]IncidentRecord{
+		{State: incident.StateClosed, Severity: incident.SevRed, Category: "obstetric", Ward: "w01", DestinationFacility: "hc_1", T1: q2},
+	}, nil, gaz, Options{FY: fy, Quarter: 2, OutcomesRecorded: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oneDeath, err := Build([]IncidentRecord{
+		{State: incident.StateClosed, Severity: incident.SevRed, Category: "obstetric", Ward: "w01", DestinationFacility: "hc_1", T1: q2, OutcomeKind: OutcomeMaternalDeath},
+	}, nil, gaz, Options{FY: fy, Quarter: 2, OutcomesRecorded: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rowKeys := func(rows []MPDSRBreakdown) []string {
+		out := make([]string, len(rows))
+		for i, r := range rows {
+			out[i] = r.OrgUnit
+		}
+		return out
+	}
+	if !slices.Equal(rowKeys(noDeath.MPDSR.ByWard), rowKeys(oneDeath.MPDSR.ByWard)) {
+		t.Fatalf("ward row membership changed with outcome: %v vs %v", rowKeys(noDeath.MPDSR.ByWard), rowKeys(oneDeath.MPDSR.ByWard))
+	}
+	if !slices.Equal(rowKeys(noDeath.MPDSR.ByFacility), rowKeys(oneDeath.MPDSR.ByFacility)) {
+		t.Fatalf("facility row membership changed with outcome: %v vs %v", rowKeys(noDeath.MPDSR.ByFacility), rowKeys(oneDeath.MPDSR.ByFacility))
+	}
+
+	var fyRecs []IncidentRecord
+	addN := func(n int, at time.Time) {
+		for range n {
+			fyRecs = append(fyRecs, IncidentRecord{
+				State: incident.StateClosed, Severity: incident.SevRed, Category: "obstetric",
+				Ward: "w01", DestinationFacility: "hc_1", T1: at, OutcomeKind: OutcomeMaternalDeath,
+			})
+		}
+	}
+	addN(5, q1)
+	addN(1, q2)
+	addN(6, q3)
+	addN(7, q4)
+
+	repQ1, err := Build(fyRecs, nil, gaz, Options{FY: fy, Quarter: 1, OutcomesRecorded: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repQ2, err := Build(fyRecs, nil, gaz, Options{FY: fy, Quarter: 2, OutcomesRecorded: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repAnn, err := Build(fyRecs, nil, gaz, Options{FY: fy, Quarter: 0, OutcomesRecorded: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !repQ1.MPDSR.MaternalDeaths.Suppressed || !repQ2.MPDSR.MaternalDeaths.Suppressed {
+		t.Fatalf("cross-period suppression failed: Q1=%+v Q2=%+v Annual=%+v",
+			repQ1.MPDSR.MaternalDeaths, repQ2.MPDSR.MaternalDeaths, repAnn.MPDSR.MaternalDeaths)
+	}
+	if repAnn.MPDSR.MaternalDeaths.Display != "19" {
+		t.Fatalf("Annual = %+v, want 19", repAnn.MPDSR.MaternalDeaths)
 	}
 }

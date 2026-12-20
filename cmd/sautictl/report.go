@@ -38,7 +38,7 @@ type reportingWindow struct {
 	gaz      location.File
 }
 
-func loadReportingWindow(ctx context.Context, dsn, fyStr, quarterStr string) (reportingWindow, error) {
+func loadReportingWindow(ctx context.Context, dsn, fyStr, quarterStr string, fullFY bool) (reportingWindow, error) {
 	if dsn == "" {
 		return reportingWindow{}, errors.New("--dsn (op_readonly) is required")
 	}
@@ -50,7 +50,11 @@ func loadReportingWindow(ctx context.Context, dsn, fyStr, quarterStr string) (re
 	if err != nil {
 		return reportingWindow{}, err
 	}
-	from, to, err := fy.Window(quarter)
+	queryQuarter := quarter
+	if fullFY {
+		queryQuarter = 0
+	}
+	from, to, err := fy.Window(queryQuarter)
 	if err != nil {
 		return reportingWindow{}, err
 	}
@@ -90,12 +94,12 @@ func cmdReportMoHSP2(ctx context.Context, args []string, out io.Writer) error {
 	if *minCell < reporting.DefaultMinCellSize {
 		return fmt.Errorf("--min-cell must be at least %d, got %d", reporting.DefaultMinCellSize, *minCell)
 	}
-	win, err := loadReportingWindow(ctx, *dsn, *fyStr, *quarterStr)
+	win, err := loadReportingWindow(ctx, *dsn, *fyStr, *quarterStr, true)
 	if err != nil {
 		return err
 	}
 	rep, err := reporting.Build(win.records, win.controls, win.gaz, reporting.Options{
-		FY: win.fy, Quarter: win.quarter, MinCellSize: *minCell,
+		FY: win.fy, Quarter: win.quarter, MinCellSize: *minCell, OutcomesRecorded: false,
 	})
 	if err != nil {
 		return err
@@ -140,7 +144,7 @@ func cmdReportFinancing(ctx context.Context, args []string, out io.Writer) error
 	if err != nil {
 		return err
 	}
-	win, err := loadReportingWindow(ctx, *dsn, *fyStr, *quarterStr)
+	win, err := loadReportingWindow(ctx, *dsn, *fyStr, *quarterStr, false)
 	if err != nil {
 		return err
 	}
@@ -162,9 +166,11 @@ func cmdReportFinancing(ctx context.Context, args []string, out io.Writer) error
 			AgeBand:             r.AgeBand,
 			Severity:            r.Severity,
 			DestinationFacility: r.DestinationFacility,
+			FacilityOrgUnit:     r.FacilityOrgUnit,
+			FacilityMFLCode:     r.FacilityMFLCode,
 			TransportMode:       r.TransportMode,
 			ArrivalGrade:        r.ArrivalGrade,
-			RespondersAttended:  r.RespondersAttended,
+			RespondersByRole:    r.RespondersByRole,
 			T1:                  r.T1,
 			T5:                  r.T5,
 			T7:                  r.T7,

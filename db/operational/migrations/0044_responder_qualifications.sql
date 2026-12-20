@@ -160,3 +160,55 @@ BEGIN
     RETURN QUERY SELECT v_id, v_ev.recorded_at, false;
 END
 $$;
+
+CREATE OR REPLACE FUNCTION op.accept_alert(p_alert uuid, p_responder uuid)
+RETURNS TABLE (result text, incident_id uuid, role text)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = op, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+    v_l  record;
+    v_a  op.alerts%ROWTYPE;
+    v_r  op.responders%ROWTYPE;
+    v_ev record;
+BEGIN
+    SELECT * INTO v_l FROM op.lock_alert(p_alert);
+    v_a := v_l.a;
+    IF v_a.responder_id <> p_responder THEN
+        RAISE EXCEPTION 'alert % belongs to another responder', p_alert USING ERRCODE = 'SA403';
+    END IF;
+    SELECT * INTO v_r FROM op.responders r WHERE r.id = p_responder FOR NO KEY UPDATE;
+    IF v_a.outcome = 'accepted' THEN
+        RETURN QUERY SELECT 'accepted'::text, v_a.incident_id, v_a.role;
+        RETURN;
+    END IF;
+    IF v_l.state NOT IN ('dispatching', 'assigned', 'on_scene') THEN
+        RETURN QUERY SELECT 'closed'::text, v_a.incident_id, v_a.role;
+        RETURN;
+    END IF;
+    IF v_r.certified_until IS NOT NULL AND v_r.certified_until <= clock_timestamp() THEN
+        RETURN QUERY SELECT 'ineligible'::text, v_a.incident_id, v_a.role;
+        RETURN;
+    END IF;
+    IF EXISTS (SELECT 1 FROM op.assignments s WHERE s.incident_id = v_a.incident_id AND s.role = v_a.role AND s.released_at IS NULL) THEN
+        RETURN QUERY SELECT 'already_taken'::text, v_a.incident_id, v_a.role;
+        RETURN;
+    END IF;
+    IF EXISTS (SELECT 1 FROM op.assignments s JOIN op.incidents i ON i.id = s.incident_id
+                WHERE s.responder_id = p_responder AND s.released_at IS NULL AND i.state NOT IN ('closed', 'merged')) THEN
+        RETURN QUERY SELECT 'already_assigned'::text, v_a.incident_id, v_a.role;
+        RETURN;
+    END IF;
+    SELECT * INTO v_ev FROM op.append_event_core(v_a.incident_id, NULL, 'responder.accepted',
+        jsonb_build_object('alert', v_a.id, 'responder', v_a.responder_id, 'role', v_a.role),
+        'responder', NULL, 'accept:' || v_a.id, v_a.logic_version);
+    UPDATE op.alerts x SET outcome = 'accepted', decline_reason = NULL,
+                           responded_at = v_ev.recorded_at, closed_at = v_ev.recorded_at
+     WHERE x.id = v_a.id;
+    INSERT INTO op.assignments (incident_id, role, responder_id, alert_id, accepted_at)
+    VALUES (v_a.incident_id, v_a.role, v_a.responder_id, v_a.id, v_ev.recorded_at);
+    PERFORM op.wake_dispatch(v_a.incident_id);
+    RETURN QUERY SELECT 'accepted'::text, v_a.incident_id, v_a.role;
+END
+$$;

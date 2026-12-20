@@ -1,6 +1,7 @@
 package reporting
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -44,7 +45,10 @@ type IncidentRecord struct {
 	Category            string
 	AgeBand             string
 	Ward                string
+	WardOrgUnit         string
 	DestinationFacility string
+	FacilityOrgUnit     string
+	FacilityMFLCode     string
 	TransportMode       string
 	T1                  time.Time
 	T2, T3, T4          *time.Time
@@ -52,7 +56,7 @@ type IncidentRecord struct {
 	Escalated           bool
 	Flags               []string
 	AbsorbedCount       int
-	RespondersAttended  int
+	RespondersByRole    map[string]int
 	OutcomeKind         string
 	ArrivalGrade        string
 }
@@ -65,13 +69,15 @@ type ControlEvent struct {
 
 // Options configures report generation.
 type Options struct {
-	FY          FY
-	Quarter     int // 0 = full FY, 1..4 = Uganda FY quarter
-	MinCellSize int // default DefaultMinCellSize (5)
+	FY               FY
+	Quarter          int  // 0 = full FY, 1..4 = Uganda FY quarter
+	MinCellSize      int  // default DefaultMinCellSize (5)
+	OutcomesRecorded bool // true only when the input producer collects clinical outcomes
 }
 
-// CellValue holds a disclosure-controlled count. When Suppressed is true
-// (1 <= raw < MinCellSize), Count is nil so JSON marshalling never leaks it.
+// CellValue holds a disclosure-controlled or unavailable count. When
+// Suppressed is true or the count is unavailable, Count is nil so JSON
+// marshalling never leaks a raw value.
 type CellValue struct {
 	Count      *int   `json:"count,omitempty"`
 	Display    string `json:"display"`
@@ -84,6 +90,14 @@ func newCell(raw, minCell int) CellValue {
 	}
 	v := raw
 	return CellValue{Count: &v, Display: fmt.Sprintf("%d", raw), Suppressed: false}
+}
+
+func suppressedCell() CellValue {
+	return CellValue{Display: "suppressed", Suppressed: true}
+}
+
+func unavailableCell() CellValue {
+	return CellValue{Display: "unavailable", Suppressed: false}
 }
 
 // IntervalStats summarizes one T-to-T pre-hospital interval in seconds.
@@ -135,6 +149,7 @@ type MPDSRBreakdown struct {
 
 // MPDSRSummary reports aggregate maternal and perinatal surveillance totals.
 type MPDSRSummary struct {
+	OutcomesAvailable  bool             `json:"outcomes_available"`
 	ObstetricIncidents int              `json:"obstetric_incidents"`
 	NewbornIncidents   int              `json:"newborn_incidents"`
 	Under5Incidents    int              `json:"under_5_incidents"`
@@ -171,13 +186,20 @@ type Report struct {
 	EMS                  EMSSummary      `json:"ems"`
 	MPDSR                MPDSRSummary    `json:"mpdsr"`
 	HNAP                 HNAPSummary     `json:"hnap"`
-	wardOrgUnit          map[string]string
+	caseloadByOrgUnit    map[string]int
 }
 
 // Build aggregates records and control events within the configured Uganda FY
 // window into an observed-only, disclosure-controlled MoH SP II report.
+// When records span the full FY, cross-period disclosure control coordinates
+// quarterly and annual MPDSR releases so combining them cannot reconstruct
+// suppressed counts.
 func Build(records []IncidentRecord, controls []ControlEvent, gaz location.File, opt Options) (Report, error) {
 	from, to, err := opt.FY.Window(opt.Quarter)
+	if err != nil {
+		return Report{}, err
+	}
+	fyFrom, fyTo, err := opt.FY.Window(0)
 	if err != nil {
 		return Report{}, err
 	}
@@ -188,6 +210,7 @@ func Build(records []IncidentRecord, controls []ControlEvent, gaz location.File,
 	if minCell < DefaultMinCellSize {
 		return Report{}, fmt.Errorf("reporting: min_cell_size %d must be at least %d", minCell, DefaultMinCellSize)
 	}
+
 	wardOU := make(map[string]string, len(gaz.Wards))
 	for _, w := range gaz.Wards {
 		if w.DHIS2OrgUnitID != "" {
@@ -206,6 +229,25 @@ func Build(records []IncidentRecord, controls []ControlEvent, gaz location.File,
 		default:
 			facOU[f.ID] = f.ID
 		}
+	}
+
+	resolveWard := func(r IncidentRecord) string {
+		if r.WardOrgUnit != "" {
+			return r.WardOrgUnit
+		}
+		if ou := wardOU[r.Ward]; ou != "" {
+			return ou
+		}
+		return r.Ward
+	}
+	resolveFac := func(r IncidentRecord) string {
+		if r.FacilityOrgUnit != "" {
+			return r.FacilityOrgUnit
+		}
+		if ou := facOU[r.DestinationFacility]; ou != "" {
+			return ou
+		}
+		return r.DestinationFacility
 	}
 
 	rep := Report{
@@ -229,35 +271,72 @@ func Build(records []IncidentRecord, controls []ControlEvent, gaz location.File,
 			MoHBaselinePct:   MoHAmbulanceArrivalBaselinePct,
 			MoHTarget2030Pct: MoHAmbulanceArrivalTargetPct,
 		},
-		wardOrgUnit: wardOU,
+		caseloadByOrgUnit: map[string]int{},
+	}
+
+	var qStarts [5]time.Time
+	for q := 1; q <= 4; q++ {
+		qs, qe, qErr := opt.FY.Window(q)
+		if qErr != nil {
+			return Report{}, qErr
+		}
+		qStarts[q-1] = qs
+		if q == 4 {
+			qStarts[4] = qe
+		}
+	}
+	quarterIndex := func(t time.Time) int {
+		for q := range 4 {
+			if !t.Before(qStarts[q]) && t.Before(qStarts[q+1]) {
+				return q
+			}
+		}
+		return -1
 	}
 
 	var d12, d23, d24, d25, d56, d67, d17 []float64
-	var matTotal, sbTotal, neoTotal int
-	byWard := map[string]*mpCounts{}
-	byFac := map[string]*mpCounts{}
-	bump := func(m map[string]*mpCounts, key string, outcome string) {
-		if key == "" {
+	var natByQ [4]mpCounts
+	wardByQ := map[string]*[4]mpCounts{}
+	facByQ := map[string]*[4]mpCounts{}
+	ensureOU := func(m map[string]*[4]mpCounts, ou string) {
+		if ou == "" {
 			return
 		}
-		c := m[key]
-		if c == nil {
-			c = &mpCounts{}
-			m[key] = c
+		if m[ou] == nil {
+			m[ou] = &[4]mpCounts{}
 		}
-		switch outcome {
-		case OutcomeMaternalDeath:
-			c.mat++
-		case OutcomeStillbirth:
-			c.sb++
-		case OutcomeNeonatalDeath:
-			c.neo++
+	}
+	if opt.OutcomesRecorded {
+		for _, w := range gaz.Wards {
+			ensureOU(wardByQ, wardOU[w.ID])
+		}
+		for _, f := range gaz.Facilities {
+			ensureOU(facByQ, facOU[f.ID])
 		}
 	}
 
 	for _, r := range records {
 		if r.State == incident.StateMerged {
 			continue
+		}
+		if r.OutcomeKind != "" && !opt.OutcomesRecorded {
+			return Report{}, errors.New("reporting: outcome values present but OutcomesRecorded is false")
+		}
+		inFY := !r.T1.Before(fyFrom) && r.T1.Before(fyTo)
+		if inFY && opt.OutcomesRecorded {
+			wOU := resolveWard(r)
+			fOU := resolveFac(r)
+			ensureOU(wardByQ, wOU)
+			ensureOU(facByQ, fOU)
+			if qi := quarterIndex(r.T1); qi >= 0 {
+				addOutcome(&natByQ[qi], r.OutcomeKind)
+				if wOU != "" {
+					addOutcome(&wardByQ[wOU][qi], r.OutcomeKind)
+				}
+				if fOU != "" {
+					addOutcome(&facByQ[fOU][qi], r.OutcomeKind)
+				}
+			}
 		}
 		if r.T1.Before(from) || !r.T1.Before(to) {
 			continue
@@ -276,6 +355,9 @@ func Build(records []IncidentRecord, controls []ControlEvent, gaz location.File,
 		}
 		if r.Ward != "" {
 			rep.Caseload.ByWard[r.Ward]++
+		}
+		if wOU := resolveWard(r); wOU != "" {
+			rep.caseloadByOrgUnit[wOU]++
 		}
 
 		if r.Category == "obstetric" {
@@ -314,27 +396,6 @@ func Build(records []IncidentRecord, controls []ControlEvent, gaz location.File,
 		appendDiff(&d56, r.T5, r.T6)
 		appendDiff(&d67, r.T6, r.T7)
 		appendDiff(&d17, &r.T1, r.T7)
-
-		switch r.OutcomeKind {
-		case OutcomeMaternalDeath:
-			matTotal++
-		case OutcomeStillbirth:
-			sbTotal++
-		case OutcomeNeonatalDeath:
-			neoTotal++
-		}
-		if r.OutcomeKind == OutcomeMaternalDeath || r.OutcomeKind == OutcomeStillbirth || r.OutcomeKind == OutcomeNeonatalDeath {
-			wKey := wardOU[r.Ward]
-			if wKey == "" {
-				wKey = r.Ward
-			}
-			bump(byWard, wKey, r.OutcomeKind)
-			fKey := facOU[r.DestinationFacility]
-			if fKey == "" {
-				fKey = r.DestinationFacility
-			}
-			bump(byFac, fKey, r.OutcomeKind)
-		}
 
 		if r.AbsorbedCount > 0 {
 			rep.HNAP.MergedDuplicateCalls += r.AbsorbedCount
@@ -375,13 +436,256 @@ func Build(records []IncidentRecord, controls []ControlEvent, gaz location.File,
 		CallToFacility:  summarize(d17),
 	}
 
-	rep.MPDSR.MaternalDeaths = newCell(matTotal, minCell)
-	rep.MPDSR.Stillbirths = newCell(sbTotal, minCell)
-	rep.MPDSR.NeonatalDeaths = newCell(neoTotal, minCell)
-	rep.MPDSR.ByWard = sortedMPDSR(byWard, minCell, rep.MPDSR.MaternalDeaths, rep.MPDSR.Stillbirths, rep.MPDSR.NeonatalDeaths)
-	rep.MPDSR.ByFacility = sortedMPDSR(byFac, minCell, rep.MPDSR.MaternalDeaths, rep.MPDSR.Stillbirths, rep.MPDSR.NeonatalDeaths)
+	if !opt.OutcomesRecorded {
+		rep.MPDSR.OutcomesAvailable = false
+		rep.MPDSR.MaternalDeaths = unavailableCell()
+		rep.MPDSR.Stillbirths = unavailableCell()
+		rep.MPDSR.NeonatalDeaths = unavailableCell()
+		return rep, nil
+	}
 
+	rep.MPDSR.OutcomesAvailable = true
+	buildMPDSR(&rep.MPDSR, natByQ, wardByQ, facByQ, opt.Quarter, minCell)
 	return rep, nil
+}
+
+type mpCounts struct{ mat, sb, neo int }
+
+func addOutcome(c *mpCounts, outcome string) {
+	switch outcome {
+	case OutcomeMaternalDeath:
+		c.mat++
+	case OutcomeStillbirth:
+		c.sb++
+	case OutcomeNeonatalDeath:
+		c.neo++
+	}
+}
+
+func buildMPDSR(dst *MPDSRSummary, natByQ [4]mpCounts, wardByQ, facByQ map[string]*[4]mpCounts, quarter, minCell int) {
+	wardKeys := sortedKeys(wardByQ)
+	facKeys := sortedKeys(facByQ)
+	dst.ByWard = make([]MPDSRBreakdown, len(wardKeys))
+	for i, k := range wardKeys {
+		dst.ByWard[i].OrgUnit = k
+	}
+	dst.ByFacility = make([]MPDSRBreakdown, len(facKeys))
+	for i, k := range facKeys {
+		dst.ByFacility[i].OrgUnit = k
+	}
+
+	applyMetric := func(
+		pick func(mpCounts) int,
+		setNat func(CellValue),
+		setRow func(*MPDSRBreakdown, CellValue),
+	) {
+		var natQ [4]int
+		natAnn := 0
+		for q := range 4 {
+			natQ[q] = pick(natByQ[q])
+			natAnn += natQ[q]
+		}
+		qCells, annCell := suppressVector(natQ[:], natAnn, minCell)
+		var natCell CellValue
+		var natRaw int
+		if quarter == 0 {
+			natCell = annCell
+			natRaw = natAnn
+		} else {
+			natCell = qCells[quarter-1]
+			natRaw = natQ[quarter-1]
+		}
+
+		wardCells, natCell := suppressBreakdown(wardKeys, wardByQ, pick, quarter, minCell, natRaw, natCell)
+		facCells, natCell := suppressBreakdown(facKeys, facByQ, pick, quarter, minCell, natRaw, natCell)
+		if natCell.Suppressed {
+			guardSuppressedTotal(wardKeys, wardByQ, pick, quarter, wardCells)
+			guardSuppressedTotal(facKeys, facByQ, pick, quarter, facCells)
+		}
+
+		setNat(natCell)
+		for i := range wardKeys {
+			setRow(&dst.ByWard[i], wardCells[i])
+		}
+		for i := range facKeys {
+			setRow(&dst.ByFacility[i], facCells[i])
+		}
+	}
+
+	applyMetric(
+		func(c mpCounts) int { return c.mat },
+		func(v CellValue) { dst.MaternalDeaths = v },
+		func(b *MPDSRBreakdown, v CellValue) { b.MaternalDeaths = v },
+	)
+	applyMetric(
+		func(c mpCounts) int { return c.sb },
+		func(v CellValue) { dst.Stillbirths = v },
+		func(b *MPDSRBreakdown, v CellValue) { b.Stillbirths = v },
+	)
+	applyMetric(
+		func(c mpCounts) int { return c.neo },
+		func(v CellValue) { dst.NeonatalDeaths = v },
+		func(b *MPDSRBreakdown, v CellValue) { b.NeonatalDeaths = v },
+	)
+}
+
+func suppressBreakdown(
+	keys []string,
+	byQ map[string]*[4]mpCounts,
+	pick func(mpCounts) int,
+	quarter, minCell, natRaw int,
+	natCell CellValue,
+) ([]CellValue, CellValue) {
+	if len(keys) == 0 {
+		return nil, natCell
+	}
+	raw := make([]int, len(keys))
+	preSuppressed := make([]bool, len(keys))
+	for i, k := range keys {
+		qs := byQ[k]
+		var qVals [4]int
+		ann := 0
+		for q := range 4 {
+			qVals[q] = pick(qs[q])
+			ann += qVals[q]
+		}
+		qCells, annCell := suppressVector(qVals[:], ann, minCell)
+		if quarter == 0 {
+			raw[i] = ann
+			preSuppressed[i] = annCell.Suppressed
+		} else {
+			raw[i] = qVals[quarter-1]
+			preSuppressed[i] = qCells[quarter-1].Suppressed
+		}
+	}
+	cells, nextNat := suppressVectorWithSeeds(raw, preSuppressed, natRaw, natCell, minCell)
+	return cells, nextNat
+}
+
+func guardSuppressedTotal(keys []string, byQ map[string]*[4]mpCounts, pick func(mpCounts) int, quarter int, cells []CellValue) {
+	if len(keys) == 0 {
+		return
+	}
+	nonZeroVisible := -1
+	nonZeroMin := 0
+	for i, k := range keys {
+		if cells[i].Suppressed {
+			return
+		}
+		qs := byQ[k]
+		v := 0
+		if quarter == 0 {
+			for q := range 4 {
+				v += pick(qs[q])
+			}
+		} else {
+			v = pick(qs[quarter-1])
+		}
+		if v > 0 && (nonZeroVisible == -1 || v < nonZeroMin) {
+			nonZeroVisible = i
+			nonZeroMin = v
+		}
+	}
+	if nonZeroVisible != -1 {
+		cells[nonZeroVisible] = suppressedCell()
+	}
+}
+
+func suppressVector(raw []int, total, minCell int) ([]CellValue, CellValue) {
+	return suppressVectorWithSeeds(raw, nil, total, newCell(total, minCell), minCell)
+}
+
+func suppressVectorWithSeeds(raw []int, seeds []bool, total int, totalCell CellValue, minCell int) ([]CellValue, CellValue) {
+	n := len(raw)
+	sup := make([]bool, n)
+	nSup := 0
+	for i, v := range raw {
+		if (v > 0 && v < minCell) || (i < len(seeds) && seeds[i]) {
+			sup[i] = true
+			nSup++
+		}
+	}
+	if nSup == 0 {
+		out := make([]CellValue, n)
+		for i, v := range raw {
+			out[i] = newCell(v, minCell)
+		}
+		return out, totalCell
+	}
+	if nSup == 1 && n >= 2 {
+		if peer := pickSuppressionPeer(raw, sup); peer != -1 {
+			sup[peer] = true
+			nSup++
+		}
+	}
+	if !totalCell.Suppressed {
+		for {
+			visSum := 0
+			vMin := 0
+			for i, v := range raw {
+				if sup[i] {
+					continue
+				}
+				visSum += v
+				if v > 0 && (vMin == 0 || v < vMin) {
+					vMin = v
+				}
+			}
+			rem := total - visSum
+			tight := nSup < 2 || rem <= nSup || (vMin > 0 && nSup == 2 && rem >= vMin+minCell-1)
+			if !tight {
+				break
+			}
+			peer := pickSuppressionPeer(raw, sup)
+			if peer == -1 {
+				totalCell = suppressedCell()
+				break
+			}
+			sup[peer] = true
+			nSup++
+		}
+	}
+	out := make([]CellValue, n)
+	for i, v := range raw {
+		if sup[i] {
+			out[i] = suppressedCell()
+		} else {
+			out[i] = newCell(v, minCell)
+		}
+	}
+	return out, totalCell
+}
+
+func pickSuppressionPeer(raw []int, sup []bool) int {
+	bestNZ := -1
+	bestNZVal := 0
+	firstZero := -1
+	for i, v := range raw {
+		if sup[i] {
+			continue
+		}
+		if v > 0 {
+			if bestNZ == -1 || v < bestNZVal {
+				bestNZ = i
+				bestNZVal = v
+			}
+		} else if firstZero == -1 {
+			firstZero = i
+		}
+	}
+	if bestNZ != -1 {
+		return bestNZ
+	}
+	return firstZero
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 func appendDiff(dst *[]float64, a, b *time.Time) {
@@ -421,55 +725,4 @@ func percentile(sorted []float64, p float64) float64 {
 		idx = n - 1
 	}
 	return math.Round(sorted[idx]*100) / 100
-}
-
-type mpCounts struct{ mat, sb, neo int }
-
-func sortedMPDSR(m map[string]*mpCounts, minCell int, natMat, natSB, natNeo CellValue) []MPDSRBreakdown {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	out := make([]MPDSRBreakdown, 0, len(keys))
-	rawMat := make([]int, len(keys))
-	rawSB := make([]int, len(keys))
-	rawNeo := make([]int, len(keys))
-	for i, k := range keys {
-		c := m[k]
-		rawMat[i], rawSB[i], rawNeo[i] = c.mat, c.sb, c.neo
-		out = append(out, MPDSRBreakdown{
-			OrgUnit:        k,
-			MaternalDeaths: newCell(c.mat, minCell),
-			Stillbirths:    newCell(c.sb, minCell),
-			NeonatalDeaths: newCell(c.neo, minCell),
-		})
-	}
-	applyComplementarySuppression(out, natMat, rawMat, func(b *MPDSRBreakdown) *CellValue { return &b.MaternalDeaths })
-	applyComplementarySuppression(out, natSB, rawSB, func(b *MPDSRBreakdown) *CellValue { return &b.Stillbirths })
-	applyComplementarySuppression(out, natNeo, rawNeo, func(b *MPDSRBreakdown) *CellValue { return &b.NeonatalDeaths })
-	return out
-}
-
-func applyComplementarySuppression(rows []MPDSRBreakdown, total CellValue, raw []int, field func(*MPDSRBreakdown) *CellValue) {
-	if total.Suppressed || total.Count == nil || *total.Count == 0 {
-		return
-	}
-	suppressed := 0
-	victim := -1
-	victimVal := 0
-	for i := range rows {
-		cell := field(&rows[i])
-		if cell.Suppressed {
-			suppressed++
-			continue
-		}
-		if raw[i] > 0 && (victim == -1 || raw[i] < victimVal) {
-			victim = i
-			victimVal = raw[i]
-		}
-	}
-	if suppressed == 1 && victim != -1 {
-		*field(&rows[victim]) = CellValue{Display: "suppressed", Suppressed: true}
-	}
 }

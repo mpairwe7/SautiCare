@@ -268,4 +268,51 @@ func TestResponderQualificationsAndExpiryEnforcedInSQL(t *testing.T) {
 	if !eligible {
 		t.Fatal("re-certified responder not eligible after SetGates cleared stale certified_until")
 	}
+
+	issued, err := disp.IssueAlert(ctx, dispatch.IssueParams{
+		IncidentID: inc, ResponderID: reg.ID, Role: responder.RoleVHT,
+		Ring: 1, Wave: 1, LogicVersion: dispatchLogic,
+	})
+	if err != nil {
+		t.Fatalf("IssueAlert for eligible responder failed: %v", err)
+	}
+	expiredAfterIssue := time.Now().Add(-time.Second)
+	pastCert := expiredAfterIssue.Add(-time.Hour)
+	if err := console.SetGates(ctx, reg.ID, responder.Gates{
+		CertifiedAt: &pastCert, InsuredUntil: &insUntil, KitOK: true, Status: responder.StatusActive,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := console.SetQualifications(ctx, reg.ID, responder.Qualifications{
+		CertifiedUntil: &expiredAfterIssue, Skills: []string{"basic_first_aid"},
+		ScopeOfPractice: "community_first_responder_bls", CadreAffiliation: responder.CadreVHT,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	accExpired, err := intake.AcceptAlert(ctx, issued.AlertID, reg.ID)
+	if err != nil || accExpired.Result != dispatch.Ineligible {
+		t.Fatalf("AcceptAlert after certification expiry = %+v, err=%v; want Ineligible", accExpired, err)
+	}
+
+	futureCert := time.Now().Add(24 * time.Hour)
+	if err := console.SetQualifications(ctx, reg.ID, responder.Qualifications{
+		CertifiedUntil: &futureCert, Skills: []string{"basic_first_aid"},
+		ScopeOfPractice: "community_first_responder_bls", CadreAffiliation: responder.CadreVHT,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	accOK, err := intake.AcceptAlert(ctx, issued.AlertID, reg.ID)
+	if err != nil || accOK.Result != dispatch.Accepted {
+		t.Fatalf("AcceptAlert while eligible = %+v, err=%v; want Accepted", accOK, err)
+	}
+	if err := console.SetQualifications(ctx, reg.ID, responder.Qualifications{
+		CertifiedUntil: &expiredAfterIssue, Skills: []string{"basic_first_aid"},
+		ScopeOfPractice: "community_first_responder_bls", CadreAffiliation: responder.CadreVHT,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	accRetry, err := intake.AcceptAlert(ctx, issued.AlertID, reg.ID)
+	if err != nil || accRetry.Result != dispatch.Accepted {
+		t.Fatalf("idempotent AcceptAlert retry after expiry = %+v, err=%v; want Accepted", accRetry, err)
+	}
 }

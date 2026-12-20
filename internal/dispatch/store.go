@@ -33,6 +33,7 @@ const (
 	AlreadyTaken    AcceptResult = "already_taken"    // "already taken, thank you"
 	AlreadyAssigned AcceptResult = "already_assigned" // the responder is on another incident
 	NoLongerNeeded  AcceptResult = "closed"           // the incident is closed, merged or past dispatch
+	Ineligible      AcceptResult = "ineligible"       // responder certification expired before acceptance
 )
 
 // AcceptOutcome is the result of op.accept_alert.

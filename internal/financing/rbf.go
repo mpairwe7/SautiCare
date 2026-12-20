@@ -77,7 +77,7 @@ func BuildRBFClaimPack(inputs []IncidentCostInput, gaz location.File, fy reporti
 		Quarter:     quarter,
 		DHIS2Period: fy.DHIS2Period(quarter),
 	}
-	type key struct{ facID, ind string }
+	type key struct{ facID, facOU, facMFL, ind string }
 	counts := map[key]int{}
 	for _, in := range inputs {
 		if in.T1.Before(from) || !in.T1.Before(to) {
@@ -96,7 +96,22 @@ func BuildRBFClaimPack(inputs []IncidentCostInput, gaz location.File, fy reporti
 			pack.Excluded.IncompleteFacilityArrival++
 			continue
 		}
-		k := key{facID: in.DestinationFacility, ind: rbfIndicator(in.Category, in.AgeBand)}
+		f := facMap[in.DestinationFacility]
+		ou := in.FacilityOrgUnit
+		if ou == "" {
+			ou = f.DHIS2OrgUnitID
+		}
+		if ou == "" {
+			ou = f.MFLCode
+		}
+		if ou == "" {
+			ou = in.DestinationFacility
+		}
+		mfl := in.FacilityMFLCode
+		if mfl == "" {
+			mfl = f.MFLCode
+		}
+		k := key{facID: in.DestinationFacility, facOU: ou, facMFL: mfl, ind: rbfIndicator(in.Category, in.AgeBand)}
 		counts[k]++
 		pack.VerifiedTotal++
 	}
@@ -106,20 +121,20 @@ func BuildRBFClaimPack(inputs []IncidentCostInput, gaz location.File, fy reporti
 		keys = append(keys, k)
 	}
 	slices.SortFunc(keys, func(a, b key) int {
-		return cmp.Or(cmp.Compare(a.facID, b.facID), cmp.Compare(a.ind, b.ind))
+		return cmp.Or(
+			cmp.Compare(a.facID, b.facID),
+			cmp.Compare(a.facOU, b.facOU),
+			cmp.Compare(a.facMFL, b.facMFL),
+			cmp.Compare(a.ind, b.ind),
+		)
 	})
 
 	pack.Claims = make([]RBFClaimLine, 0, len(keys))
 	for _, k := range keys {
-		f := facMap[k.facID]
-		ou := f.DHIS2OrgUnitID
-		if ou == "" {
-			ou = k.facID
-		}
 		pack.Claims = append(pack.Claims, RBFClaimLine{
 			FacilityID:      k.facID,
-			FacilityMFLCode: f.MFLCode,
-			FacilityOrgUnit: ou,
+			FacilityMFLCode: k.facMFL,
+			FacilityOrgUnit: k.facOU,
 			Indicator:       k.ind,
 			VerifiedCount:   counts[k],
 		})

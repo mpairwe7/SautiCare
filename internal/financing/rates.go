@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"math/bits"
 	"slices"
 
 	"go.yaml.in/yaml/v4"
@@ -127,13 +129,23 @@ func (r CostRates) Validate() error {
 	return nil
 }
 
-func (r CostRates) meanPayoutPerResponder() int64 {
-	if len(r.ResponderPayoutUGX) == 0 {
-		return 0
+func checkedAdd(a, b int64) (int64, error) {
+	if (b > 0 && a > math.MaxInt64-b) || (b < 0 && a < math.MinInt64-b) {
+		return 0, errors.New("integer overflow")
 	}
-	var sum int64
-	for _, v := range r.ResponderPayoutUGX {
-		sum += v
+	return a + b, nil
+}
+
+func checkedMul(a, b int64) (int64, error) {
+	if a == 0 || b == 0 {
+		return 0, nil
 	}
-	return sum / int64(len(r.ResponderPayoutUGX))
+	if a < 0 || b < 0 {
+		return 0, errors.New("negative operand in monetary multiplication")
+	}
+	hi, lo := bits.Mul64(uint64(a), uint64(b))
+	if hi != 0 || lo > math.MaxInt64 {
+		return 0, errors.New("integer overflow")
+	}
+	return int64(lo), nil
 }
