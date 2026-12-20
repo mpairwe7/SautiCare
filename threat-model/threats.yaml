@@ -694,7 +694,7 @@ threats:
     hard_constraints: [5, 7, 8]
     mitigations:
       - Dedicated op_session role owns all console session and HA pending-auth RPCs (migration 0046); op_console has no direct SELECT on op.sessions and no session-issuance privilege
-      - op.reveal_caller_phone writes append-only op.reveal_log, op.console_audit_events (persisting salted hashes), and op.outbox (id = entry_id) atomically before returning ciphertext; decrypted phone bytes are zeroed via defer clear(plain)
+      - op.reveal_caller_phone writes append-only op.reveal_log and op.outbox (id = entry_id) atomically before returning ciphertext; decrypted phone bytes are zeroed via defer clear(plain)
       - Connect RPC v2 auth interceptor enforces fail-closed RBAC (RevealCallerPhone restricted to coordinator and dpo, rate-limited 10/min), RFC 9470 step-up auth_time freshness on RevealCallerPhone and SuspendDispatch, sliding idle expiry (passive on WatchBoard streams), Cache-Control no-store, strict CSP + Trusted Types report-only, CSRF Origin checks with trusted-proxy CIDR parsing, HttpOnly SameSite=Strict SHA-256 session cookies, OIDC Back-Channel Logout 1.0, multi-aud azp, fail-closed multi-role rejection, optional MFA/ACR, and optional RFC 9449 DPoP binding
       - DevAuthenticator and /auth/dev-login refuse to start when SAUTI_ENV=production
       - RevealDialog bypasses TanStack Query cache and clears phoneE164 from React memory after 60s, close, or unmount; promtool-tested SautiConsolePhoneRevealBurst alerts DPO on reveal spikes

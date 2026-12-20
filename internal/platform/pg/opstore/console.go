@@ -1131,9 +1131,10 @@ func (s *Store) ConsoleUpdateBreachStage(ctx context.Context, id uuid.UUID, stat
 
 // ConsoleUpsertSession stores a hashed BFF session token server-side (role op_session).
 func (s *Store) ConsoleUpsertSession(ctx context.Context, idHash []byte, sess ConsoleSession) error {
-	authTime := sess.AuthTime
-	if authTime.IsZero() {
-		authTime = time.Now().UTC()
+	var authTimeArg *time.Time
+	if !sess.AuthTime.IsZero() {
+		at := sess.AuthTime.UTC()
+		authTimeArg = &at
 	}
 	idleExp := sess.IdleExpiresAt
 	if idleExp.IsZero() || idleExp.After(sess.ExpiresAt) {
@@ -1151,7 +1152,7 @@ func (s *Store) ConsoleUpsertSession(ctx context.Context, idHash []byte, sess Co
 		Subject:       sess.Subject,
 		Sid:           sess.SID,
 		DpopJkt:       sess.DPoPJKT,
-		AuthTime:      tsArg(&authTime),
+		AuthTime:      tsArg(authTimeArg),
 		Acr:           sess.ACR,
 		Amr:           amr,
 		ExpiresAt:     tsArg(&sess.ExpiresAt),
@@ -1180,6 +1181,10 @@ func (s *Store) ConsoleLookupSession(ctx context.Context, idHash []byte, touch b
 		return ConsoleSession{}, false, nil
 	}
 	r := rows[0]
+	var authTime time.Time
+	if r.AuthTime.Valid {
+		authTime = r.AuthTime.Time.UTC()
+	}
 	return ConsoleSession{
 		StaffID:       uuid.UUID(r.StaffID.Bytes),
 		Role:          r.Role,
@@ -1187,7 +1192,7 @@ func (s *Store) ConsoleLookupSession(ctx context.Context, idHash []byte, touch b
 		Subject:       r.Subject,
 		SID:           r.Sid,
 		DPoPJKT:       r.DpopJkt,
-		AuthTime:      r.AuthTime.Time.UTC(),
+		AuthTime:      authTime,
 		ACR:           r.Acr,
 		AMR:           r.Amr,
 		ExpiresAt:     r.ExpiresAt.Time.UTC(),
@@ -1260,18 +1265,21 @@ func (s *Store) ConsoleConsumePendingAuth(ctx context.Context, stateHash []byte)
 	}, true, nil
 }
 
-// ConsoleRecordLogoutJTI records an OIDC Back-Channel Logout token ID atomically
-// and returns false when (issuer, jti) was already seen within its validity window.
-func (s *Store) ConsoleRecordLogoutJTI(ctx context.Context, issuer, jti string, expiresAt time.Time) (bool, error) {
-	recorded, err := s.q.ConsoleRecordLogoutJTI(ctx, opdb.ConsoleRecordLogoutJTIParams{
+// ConsoleApplyBackchannelLogout atomically records the logout token JTI and
+// revokes matching console sessions by sid (or subject when sid is empty).
+// Returns recorded=false when (issuer, jti) was already applied.
+func (s *Store) ConsoleApplyBackchannelLogout(ctx context.Context, issuer, jti, sid, subject string, expiresAt time.Time) (bool, int, error) {
+	row, err := s.q.ConsoleApplyBackchannelLogout(ctx, opdb.ConsoleApplyBackchannelLogoutParams{
 		Issuer:    issuer,
 		Jti:       jti,
+		Sid:       sid,
+		Subject:   subject,
 		ExpiresAt: tsArg(&expiresAt),
 	})
 	if err != nil {
-		return false, mapErr(err)
+		return false, 0, mapErr(err)
 	}
-	return recorded, nil
+	return row.Recorded, int(row.RevokedCount), nil
 }
 
 // ConsoleGazetteerSnapshot returns the latest gazetteer version and reference layers.

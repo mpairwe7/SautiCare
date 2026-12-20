@@ -572,19 +572,30 @@ func satisfiesMFA(acr string, amr []string, allowedACRs []string) bool {
 	if len(allowedACRs) > 0 && slices.Contains(allowedACRs, strings.TrimSpace(acr)) {
 		return true
 	}
-	hasPWD := false
-	hasSecond := false
+	var knowledge, possession, inherence bool
 	for _, m := range amr {
 		switch strings.ToLower(strings.TrimSpace(m)) {
-		case "mfa", "hwk", "otp", "totp", "webauthn", "fido":
+		case "mfa":
 			return true
-		case "pwd":
-			hasPWD = true
-		case "sms", "tel", "fpt", "face", "iris", "swk", "geo":
-			hasSecond = true
+		case "pwd", "pin", "kba":
+			knowledge = true
+		case "hwk", "otp", "totp", "sms", "tel", "swk", "fido", "webauthn":
+			possession = true
+		case "fpt", "face", "iris", "retina", "vbm", "user":
+			inherence = true
 		}
 	}
-	return hasPWD && hasSecond
+	factors := 0
+	if knowledge {
+		factors++
+	}
+	if possession {
+		factors++
+	}
+	if inherence {
+		factors++
+	}
+	return factors >= 2
 }
 
 func (v *Verifier) lookupKey(ctx context.Context, kid string) (crypto.PublicKey, error) {

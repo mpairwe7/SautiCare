@@ -225,11 +225,14 @@ BEGIN
     IF v_to >= 2 AND v_eff_form7 = '' THEN
         PERFORM op.reject('pdpo_form7_ref is required before notifying authority or closing');
     END IF;
-    IF p_status = 'closed' AND v_from < 2 THEN
-        PERFORM op.reject('cannot close breach before notifying PDPO');
+    IF v_to >= 3 AND (v_from < 2 OR v_prev.notified_authority_at IS NULL) THEN
+        PERFORM op.reject('authority must be notified before notifying subjects or closing');
     END IF;
     IF p_status = 'closed' AND v_from = 2 AND v_eff_directive <> 'directed_no_notify' THEN
         PERFORM op.reject('direct closure without subject notice requires directed_no_notify directive');
+    END IF;
+    IF v_from >= 3 AND v_directive = 'directed_no_notify' THEN
+        PERFORM op.reject('cannot set directed_no_notify after subjects were already notified');
     END IF;
     UPDATE op.breach_register
        SET status                   = p_status,
@@ -256,10 +259,12 @@ BEGIN
 END
 $$;
 
+DELETE FROM op.console_sessions;
+
 ALTER TABLE op.console_sessions
     ADD COLUMN subject         text        NOT NULL DEFAULT '' CHECK (char_length(subject) <= 255),
     ADD COLUMN sid             text        NOT NULL DEFAULT '' CHECK (char_length(sid) <= 255),
-    ADD COLUMN auth_time       timestamptz NOT NULL DEFAULT clock_timestamp(),
+    ADD COLUMN auth_time       timestamptz,
     ADD COLUMN acr             text        NOT NULL DEFAULT '' CHECK (char_length(acr) <= 128),
     ADD COLUMN amr             text[]      NOT NULL DEFAULT '{}',
     ADD COLUMN idle_expires_at timestamptz NOT NULL DEFAULT (clock_timestamp() + interval '30 minutes');
@@ -277,23 +282,41 @@ CREATE TABLE op.console_logout_jtis (
 
 CREATE INDEX console_logout_jtis_expires ON op.console_logout_jtis (expires_at);
 
-CREATE FUNCTION op.record_console_logout_jti(
-    p_issuer text, p_jti text, p_expires_at timestamptz
-) RETURNS boolean
+CREATE FUNCTION op.apply_console_backchannel_logout(
+    p_issuer text, p_jti text, p_sid text, p_subject text, p_expires_at timestamptz
+) RETURNS TABLE (recorded boolean, revoked_count int)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = op, pg_temp
 AS $$
 DECLARE
-    v_now timestamptz := clock_timestamp();
+    v_now     timestamptz := clock_timestamp();
+    v_issuer  text := coalesce(trim(p_issuer), '');
+    v_jti     text := coalesce(trim(p_jti), '');
+    v_sid     text := coalesce(trim(p_sid), '');
+    v_subject text := coalesce(trim(p_subject), '');
+    v_count   int := 0;
 BEGIN
-    IF coalesce(trim(p_issuer), '') = '' OR coalesce(trim(p_jti), '') = '' OR p_expires_at IS NULL THEN
-        PERFORM op.reject('logout jti requires issuer, jti, and expires_at');
+    IF v_issuer = '' OR v_jti = '' OR p_expires_at IS NULL THEN
+        PERFORM op.reject('backchannel logout requires issuer, jti, and expires_at');
+    END IF;
+    IF v_sid = '' AND v_subject = '' THEN
+        PERFORM op.reject('backchannel logout requires sid or subject');
     END IF;
     DELETE FROM op.console_logout_jtis WHERE expires_at <= v_now;
     INSERT INTO op.console_logout_jtis (issuer, jti, expires_at)
-    VALUES (trim(p_issuer), trim(p_jti), p_expires_at)
+    VALUES (v_issuer, v_jti, p_expires_at)
     ON CONFLICT (issuer, jti) DO NOTHING;
-    RETURN FOUND;
+    IF NOT FOUND THEN
+        RETURN QUERY SELECT false, 0;
+        RETURN;
+    END IF;
+    IF v_sid <> '' THEN
+        DELETE FROM op.console_sessions WHERE sid = v_sid;
+    ELSE
+        DELETE FROM op.console_sessions WHERE subject = v_subject;
+    END IF;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    RETURN QUERY SELECT true, v_count;
 END
 $$;
 
@@ -345,7 +368,7 @@ BEGIN
     )
     VALUES (
         p_id_hash, p_staff_id, p_role, p_display_name, coalesce(p_subject, ''), coalesce(p_sid, ''),
-        coalesce(p_dpop_jkt, ''), coalesce(p_auth_time, v_now), coalesce(p_acr, ''), coalesce(p_amr, '{}'),
+        coalesce(p_dpop_jkt, ''), p_auth_time, coalesce(p_acr, ''), coalesce(p_amr, '{}'),
         v_now, v_now, p_expires_at, v_idle
     );
 END
@@ -475,13 +498,14 @@ REVOKE ALL ON FUNCTION
     op.revoke_console_sessions_by_subject(text),
     op.put_console_pending_auth(bytea, text, text, bytea, timestamptz, int),
     op.consume_console_pending_auth(bytea),
-    op.record_console_logout_jti(text, text, timestamptz)
+    op.apply_console_backchannel_logout(text, text, text, text, timestamptz)
 FROM PUBLIC;
 
 REVOKE EXECUTE ON FUNCTION
     op.upsert_console_session(bytea, uuid, text, text, text, timestamptz),
     op.lookup_console_session(bytea),
-    op.delete_console_session(bytea)
+    op.delete_console_session(bytea),
+    op.update_breach_stage(uuid, text, uuid)
 FROM op_console;
 
 GRANT SELECT ON op.console_audit_events TO op_console;
@@ -502,5 +526,5 @@ GRANT EXECUTE ON FUNCTION
     op.revoke_console_sessions_by_subject(text),
     op.put_console_pending_auth(bytea, text, text, bytea, timestamptz, int),
     op.consume_console_pending_auth(bytea),
-    op.record_console_logout_jti(text, text, timestamptz)
+    op.apply_console_backchannel_logout(text, text, text, text, timestamptz)
 TO op_session;

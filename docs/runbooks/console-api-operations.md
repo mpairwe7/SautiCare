@@ -12,7 +12,7 @@
 Operational procedure for diagnosing and restoring `cmd/console-api`, `op_session` / OIDC BFF session issues, `BoardHub` live `WatchBoard` streams, audited phone reveal spikes, and DHIS2 CSV reporting.
 
 ## Triggers and detection
-- `SautiConsoleAPIDown`: no healthy `console-api` instance scraped for 2 minutes (`GET http://<admin-addr>/readyz` returns `503` on `op_db` or `op_session_db`).
+- `SautiConsoleAPIDown`: no healthy `console-api` metrics scrape target is up for 2 minutes (`up{job="console-api"} < 1` or absent). For database readiness failures, probe `GET http://<admin-addr>/readyz` (returns `503` on `op_db` or `op_session_db`).
 - `SautiConsoleAPIErrorBudgetFastBurn`: Connect RPC server error rate exceeded 5% over 5 minutes (`sauti_console_rpc_errors_total` / `sauti_console_rpc_requests_total`).
 - `SautiConsolePhoneRevealBurst`: audited caller phone reveal attempts (`sauti_console_phone_reveals_total`) exceeded 20 in 15 minutes; requires immediate DPO review of `op.reveal_log`.
 - Coordinators report stalled `WatchBoard` streams or inability to sign in via `/auth/login` or RFC 9470 step-up re-authentication prompts.
@@ -37,7 +37,7 @@ Coordinators lose browser visibility, audited phone reveal, and M5 task/report U
 Escalate persistent `op.reveal_log` failures, `SautiConsolePhoneRevealBurst`, suspected unauthorized reveal attempts, or breached R12/R13 timers immediately to the Data Protection Officer and Principal Investigator (voice for urgent safety/clinical escalations — ISP §5.6).
 
 ## Verification
-1. `/livez` and `/readyz` return `200` with `{"status":"ok","checks":{"op_db":"ok","op_session_db":"ok"}}`.
+1. `/livez` returns `200` with `{"status":"ok","checks":{"self":"ok"}}`, and `/readyz` returns `200` with `op_db: "ok"` and `op_session_db: "ok"` (plus `op_ro_db: "ok"` when `SAUTI_OP_READONLY_DSN` is set).
 2. Sign in via `/auth/login` (or `/auth/dev-login` in dev/test only) and confirm `WatchBoard` transitions to `Live stream` and `sauti_console_active_streams >= 1`.
 3. Confirm `GET /api/v1/reports/moh-sp2.csv?fy=FY2026/27` returns `200 text/csv` when `SAUTI_OP_READONLY_DSN` is configured.
 

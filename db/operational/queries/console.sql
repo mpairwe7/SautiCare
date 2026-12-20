@@ -326,10 +326,13 @@ SELECT p.nonce::text AS nonce, p.verifier::text AS verifier,
 FROM op.consume_console_pending_auth(sqlc.arg(state_hash)::bytea)
     AS p(nonce, verifier, binding_hash, expires_at);
 
--- name: ConsoleRecordLogoutJTI :one
-SELECT op.record_console_logout_jti(
-    sqlc.arg(issuer)::text, sqlc.arg(jti)::text, sqlc.arg(expires_at)::timestamptz
-)::boolean AS recorded;
+-- name: ConsoleApplyBackchannelLogout :one
+SELECT r.recorded::boolean AS recorded, r.revoked_count::int AS revoked_count
+FROM op.apply_console_backchannel_logout(
+    sqlc.arg(issuer)::text, sqlc.arg(jti)::text,
+    sqlc.arg(sid)::text, sqlc.arg(subject)::text,
+    sqlc.arg(expires_at)::timestamptz
+) AS r(recorded, revoked_count);
 
 -- name: ConsoleListHubs :many
 SELECT id, hub_code, name_en, name_lg, phone, active

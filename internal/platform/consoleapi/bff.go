@@ -70,7 +70,7 @@ type SessionStore interface {
 	ConsoleRevokeSessionsBySubject(ctx context.Context, subject string) (int, error)
 	ConsolePutPendingAuth(ctx context.Context, stateHash []byte, pa opstore.ConsolePendingAuth, maxRows int32) error
 	ConsoleConsumePendingAuth(ctx context.Context, stateHash []byte) (opstore.ConsolePendingAuth, bool, error)
-	ConsoleRecordLogoutJTI(ctx context.Context, issuer, jti string, expiresAt time.Time) (bool, error)
+	ConsoleApplyBackchannelLogout(ctx context.Context, issuer, jti, sid, subject string, expiresAt time.Time) (bool, int, error)
 }
 
 // ServerConfig wires the Console API HTTP server and BFF auth handlers.
@@ -406,9 +406,9 @@ func (b *bff) handleBackchannelLogout(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid logout_token", http.StatusBadRequest)
 		return
 	}
-	recorded, err := b.cfg.SessionStore.ConsoleRecordLogoutJTI(r.Context(), lt.Issuer, lt.JTI, lt.ExpiresAt)
+	recorded, _, err := b.cfg.SessionStore.ConsoleApplyBackchannelLogout(r.Context(), lt.Issuer, lt.JTI, lt.SID, lt.Subject, lt.ExpiresAt)
 	if err != nil {
-		b.cfg.Logger.Error("backchannel logout jti check failed", "err", err)
+		b.cfg.Logger.Error("backchannel logout failed", "err", err)
 		http.Error(w, "revocation error", http.StatusInternalServerError)
 		return
 	}
@@ -418,19 +418,6 @@ func (b *bff) handleBackchannelLogout(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Error(w, "replayed logout_token", http.StatusBadRequest)
 		return
-	}
-	if lt.SID != "" {
-		if _, err := b.cfg.SessionStore.ConsoleRevokeSessionsBySID(r.Context(), lt.SID); err != nil {
-			b.cfg.Logger.Error("backchannel logout sid revocation failed", "err", err)
-			http.Error(w, "revocation error", http.StatusInternalServerError)
-			return
-		}
-	} else if lt.Subject != "" {
-		if _, err := b.cfg.SessionStore.ConsoleRevokeSessionsBySubject(r.Context(), lt.Subject); err != nil {
-			b.cfg.Logger.Error("backchannel logout subject revocation failed", "err", err)
-			http.Error(w, "revocation error", http.StatusInternalServerError)
-			return
-		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
@@ -483,10 +470,6 @@ func (b *bff) issueSession(ctx context.Context, w http.ResponseWriter, r *http.R
 	if idleExp.After(exp) {
 		idleExp = exp
 	}
-	authTime := p.AuthTime
-	if authTime.IsZero() {
-		authTime = now
-	}
 	if err := b.cfg.SessionStore.ConsoleUpsertSession(ctx, oidc.SessionHash(rawToken), opstore.ConsoleSession{
 		StaffID:       p.StaffID,
 		Role:          string(p.Role),
@@ -494,7 +477,7 @@ func (b *bff) issueSession(ctx context.Context, w http.ResponseWriter, r *http.R
 		Subject:       p.Subject,
 		SID:           p.SID,
 		DPoPJKT:       dpopJKT,
-		AuthTime:      authTime,
+		AuthTime:      p.AuthTime,
 		ACR:           p.ACR,
 		AMR:           p.AMR,
 		ExpiresAt:     exp,
@@ -594,6 +577,33 @@ func (b *bff) requireAuth(touch bool, next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func sanitizeCSPDirective(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return ""
+	case "default-src", "script-src", "script-src-elem", "script-src-attr",
+		"style-src", "style-src-elem", "style-src-attr",
+		"img-src", "font-src", "connect-src", "media-src",
+		"object-src", "child-src", "frame-src", "worker-src",
+		"manifest-src", "base-uri", "form-action", "frame-ancestors",
+		"require-trusted-types-for", "trusted-types", "upgrade-insecure-requests":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return "other"
+	}
+}
+
+func sanitizeCSPDisposition(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return ""
+	case "enforce", "report":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return "other"
+	}
+}
+
 func (b *bff) handleCSPReport(w http.ResponseWriter, r *http.Request) {
 	if !b.cspLimit.allow("csp:" + clientIP(r, b.trustedNets)) {
 		w.WriteHeader(http.StatusTooManyRequests)
@@ -611,9 +621,9 @@ func (b *bff) handleCSPReport(w http.ResponseWriter, r *http.Request) {
 			b.metrics.cspReports.Add(1)
 		}
 		b.cfg.Logger.Warn("csp report received",
-			"effective_directive", payload.CSPReport.EffectiveDirective,
-			"violated_directive", payload.CSPReport.ViolatedDirective,
-			"disposition", payload.CSPReport.Disposition,
+			"effective_directive", sanitizeCSPDirective(payload.CSPReport.EffectiveDirective),
+			"violated_directive", sanitizeCSPDirective(payload.CSPReport.ViolatedDirective),
+			"disposition", sanitizeCSPDisposition(payload.CSPReport.Disposition),
 		)
 	}
 	w.WriteHeader(http.StatusNoContent)

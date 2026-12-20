@@ -151,7 +151,7 @@ export function App() {
       snapshot={stream.snapshot}
       streamStatus={stream.status}
       lastReceivedMs={stream.lastReceivedMs}
-      onRefresh={() => void stream.refreshNow()}
+      onRefresh={stream.reconnectNow}
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       onLogout={() => void handleLogout()}

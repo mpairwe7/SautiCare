@@ -157,7 +157,7 @@ export function Shell({
   const suspended = Boolean(snapshot?.control?.suspended);
   const surge = Boolean(snapshot?.surge?.surge);
   const staleSec = lastReceivedMs ? Math.max(0, Math.floor((nowMs - lastReceivedMs) / 1000)) : 0;
-  const isStale = streamStatus !== "live" && lastReceivedMs !== null && staleSec >= 30;
+  const isStale = lastReceivedMs !== null && staleSec >= 30;
 
   return (
     <div className="min-h-screen bg-canvas text-ink">

@@ -68,6 +68,41 @@ func (q *Queries) ConsoleAdvanceDSR(ctx context.Context, arg ConsoleAdvanceDSRPa
 	return i, err
 }
 
+const consoleApplyBackchannelLogout = `-- name: ConsoleApplyBackchannelLogout :one
+SELECT r.recorded::boolean AS recorded, r.revoked_count::int AS revoked_count
+FROM op.apply_console_backchannel_logout(
+    $1::text, $2::text,
+    $3::text, $4::text,
+    $5::timestamptz
+) AS r(recorded, revoked_count)
+`
+
+type ConsoleApplyBackchannelLogoutParams struct {
+	Issuer    string
+	Jti       string
+	Sid       string
+	Subject   string
+	ExpiresAt pgtype.Timestamptz
+}
+
+type ConsoleApplyBackchannelLogoutRow struct {
+	Recorded     bool
+	RevokedCount int32
+}
+
+func (q *Queries) ConsoleApplyBackchannelLogout(ctx context.Context, arg ConsoleApplyBackchannelLogoutParams) (ConsoleApplyBackchannelLogoutRow, error) {
+	row := q.db.QueryRow(ctx, consoleApplyBackchannelLogout,
+		arg.Issuer,
+		arg.Jti,
+		arg.Sid,
+		arg.Subject,
+		arg.ExpiresAt,
+	)
+	var i ConsoleApplyBackchannelLogoutRow
+	err := row.Scan(&i.Recorded, &i.RevokedCount)
+	return i, err
+}
+
 const consoleBoardCursor = `-- name: ConsoleBoardCursor :one
 SELECT coalesce((SELECT max(i.updated_at) FROM op.incidents i), to_timestamp(0))::timestamptz AS incidents_at,
        coalesce((SELECT max(c.changed_at) FROM op.dispatch_control c), to_timestamp(0))::timestamptz AS control_at,
@@ -1370,25 +1405,6 @@ func (q *Queries) ConsoleRecordFollowUpAttempt(ctx context.Context, arg ConsoleR
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const consoleRecordLogoutJTI = `-- name: ConsoleRecordLogoutJTI :one
-SELECT op.record_console_logout_jti(
-    $1::text, $2::text, $3::timestamptz
-)::boolean AS recorded
-`
-
-type ConsoleRecordLogoutJTIParams struct {
-	Issuer    string
-	Jti       string
-	ExpiresAt pgtype.Timestamptz
-}
-
-func (q *Queries) ConsoleRecordLogoutJTI(ctx context.Context, arg ConsoleRecordLogoutJTIParams) (bool, error) {
-	row := q.db.QueryRow(ctx, consoleRecordLogoutJTI, arg.Issuer, arg.Jti, arg.ExpiresAt)
-	var recorded bool
-	err := row.Scan(&recorded)
-	return recorded, err
 }
 
 const consoleRevealCallerPhone = `-- name: ConsoleRevealCallerPhone :one

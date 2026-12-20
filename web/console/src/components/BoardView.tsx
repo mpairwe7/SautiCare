@@ -211,8 +211,8 @@ export function BoardView({
           className="rounded-xl border border-t-yellow/30 bg-amber-tint px-4 py-2.5 text-xs font-semibold text-t-yellow"
         >
           Queue truncated to first {incidents.length} records ({snapshot.totalActiveCount} active
-          incidents total). Narrow filters or disable &ldquo;Show closed&rdquo; to inspect active
-          emergencies.
+          incidents total). Additional active incidents are omitted from this view; local search and
+          filters only narrow the loaded subset.
         </div>
       ) : null}
 

@@ -78,8 +78,8 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
     mutationFn: async () => {
       if (!incidentId) return;
       const rawSeq = expectedMergeSeq.trim();
-      if (rawSeq && !/^\d+$/.test(rawSeq)) {
-        throw new Error("Expected merge sequence must be a positive integer.");
+      if (rawSeq && !/^[1-9]\d*$/.test(rawSeq)) {
+        throw new Error("Expected merge sequence must be a positive integer (>= 1).");
       }
       const parsedSeq = rawSeq ? BigInt(rawSeq) : 0n;
       await consoleClient.splitIncident({

@@ -122,11 +122,14 @@ func ValidateBreachTransition(from, to BreachStatus, effectiveForm7 string, effe
 	if order[to] >= order[BreachNotifiedAuthority] && effectiveForm7 == "" {
 		return fmt.Errorf("dsr: pdpo_form7_ref is required before notifying authority or closing")
 	}
-	if to == BreachClosed && order[from] < order[BreachNotifiedAuthority] {
-		return fmt.Errorf("dsr: cannot close breach before notifying PDPO")
+	if order[to] >= order[BreachNotifiedSubjects] && order[from] < order[BreachNotifiedAuthority] {
+		return fmt.Errorf("dsr: authority must be notified before notifying subjects or closing")
 	}
 	if to == BreachClosed && from == BreachNotifiedAuthority && effectiveDirective != DirectiveNoNotify {
 		return fmt.Errorf("dsr: direct closure without subject notice requires directed_no_notify directive")
+	}
+	if order[from] >= order[BreachNotifiedSubjects] && effectiveDirective == DirectiveNoNotify {
+		return fmt.Errorf("dsr: cannot set directed_no_notify after subjects were already notified")
 	}
 	return nil
 }

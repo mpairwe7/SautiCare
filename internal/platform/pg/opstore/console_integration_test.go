@@ -238,6 +238,12 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 	if _, err := console.ConsoleUpdateBreachStage(ctx, b.ID, dsr.BreachNotifiedAuthority, "", "", staff); !errors.Is(err, incident.ErrIllegalTransition) {
 		t.Fatalf("expected missing pdpo_form7_ref rejection, got %v", err)
 	}
+	if _, err := console.ConsoleUpdateBreachStage(ctx, b.ID, dsr.BreachNotifiedSubjects, "PDPO-F7-2026-009", dsr.DirectiveNotify, staff); !errors.Is(err, incident.ErrIllegalTransition) {
+		t.Fatalf("expected notified_subjects before notified_authority rejection, got %v", err)
+	}
+	if _, err := pgtest.Connect(t, c.DSN(pg.StoreOperational, "op_console")).Exec(ctx, "SELECT op.update_breach_stage($1, 'closed', $2)", b.ID, staff); err == nil {
+		t.Fatal("op_console must not execute legacy op.update_breach_stage")
+	}
 	b, err = console.ConsoleUpdateBreachStage(ctx, b.ID, dsr.BreachNotifiedAuthority, "PDPO-F7-2026-009", dsr.DirectivePendingPDPO, staff)
 	if err != nil || b.NotifiedAuthorityAt == nil || b.PDPOForm7Ref != "PDPO-F7-2026-009" || b.SubjectNoticeDirective != dsr.DirectivePendingPDPO {
 		t.Fatalf("breach notify authority failed: %+v err=%v", b, err)
@@ -308,14 +314,25 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 	if _, ok, err := sessStore.ConsoleConsumePendingAuth(ctx, stHash[:]); err != nil || ok {
 		t.Fatalf("pending auth must be single-use, got ok=%v err=%v", ok, err)
 	}
-	if _, err := console.ConsoleRecordLogoutJTI(ctx, "https://idp.example.ug", "jti-1", time.Now().UTC().Add(10*time.Minute)); err == nil {
-		t.Fatal("op_console must not execute op.record_console_logout_jti")
+	if _, _, err := console.ConsoleApplyBackchannelLogout(ctx, "https://idp.example.ug", "jti-1", "sid-bcl", "", time.Now().UTC().Add(10*time.Minute)); err == nil {
+		t.Fatal("op_console must not execute op.apply_console_backchannel_logout")
 	}
-	if recorded, err := sessStore.ConsoleRecordLogoutJTI(ctx, "https://idp.example.ug", "jti-1", time.Now().UTC().Add(10*time.Minute)); err != nil || !recorded {
-		t.Fatalf("first logout jti record failed: recorded=%v err=%v", recorded, err)
+	bclSum := sha256.Sum256([]byte("bcl-atomic-token"))
+	if err := sessStore.ConsoleUpsertSession(ctx, bclSum[:], opstore.ConsoleSession{
+		StaffID: staff, Role: "coordinator", DisplayName: "Ada", Subject: "sub-bcl", SID: "sid-bcl",
+		ExpiresAt: exp, IdleExpiresAt: idleExp,
+	}); err != nil {
+		t.Fatal(err)
 	}
-	if recorded, err := sessStore.ConsoleRecordLogoutJTI(ctx, "https://idp.example.ug", "jti-1", time.Now().UTC().Add(10*time.Minute)); err != nil || recorded {
-		t.Fatalf("replayed logout jti must return false: recorded=%v err=%v", recorded, err)
+	gotNoAuthTime, ok, err := sessStore.ConsoleLookupSession(ctx, bclSum[:], false, 0)
+	if err != nil || !ok || !gotNoAuthTime.AuthTime.IsZero() {
+		t.Fatalf("missing auth_time must remain zero, got auth_time=%v ok=%v err=%v", gotNoAuthTime.AuthTime, ok, err)
+	}
+	if recorded, revokedCount, err := sessStore.ConsoleApplyBackchannelLogout(ctx, "https://idp.example.ug", "jti-1", "sid-bcl", "", time.Now().UTC().Add(10*time.Minute)); err != nil || !recorded || revokedCount != 1 {
+		t.Fatalf("atomic backchannel logout failed: recorded=%v revoked=%d err=%v", recorded, revokedCount, err)
+	}
+	if recorded, revokedCount, err := sessStore.ConsoleApplyBackchannelLogout(ctx, "https://idp.example.ug", "jti-1", "sid-bcl", "", time.Now().UTC().Add(10*time.Minute)); err != nil || recorded || revokedCount != 0 {
+		t.Fatalf("replayed backchannel logout must return false: recorded=%v revoked=%d err=%v", recorded, revokedCount, err)
 	}
 	if err := console.ConsoleSplitIncidentChecked(ctx, opened.IncidentID, opened.IncidentID, -1, staff); !errors.Is(err, incident.ErrIllegalTransition) {
 		t.Fatalf("expected negative expected_merge_seq rejection, got %v", err)

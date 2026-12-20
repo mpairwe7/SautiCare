@@ -259,16 +259,23 @@ func (f *fakeStore) ConsoleConsumePendingAuth(_ context.Context, stateHash []byt
 	delete(f.pending, string(stateHash))
 	return pa, ok, nil
 }
-func (f *fakeStore) ConsoleRecordLogoutJTI(_ context.Context, issuer, jti string, expiresAt time.Time) (bool, error) {
+func (f *fakeStore) ConsoleApplyBackchannelLogout(_ context.Context, issuer, jti, sid, subject string, expiresAt time.Time) (bool, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := issuer + "\x00" + jti
 	now := time.Now().UTC()
 	if exp, ok := f.logoutJTIs[key]; ok && exp.After(now) {
-		return false, nil
+		return false, 0, nil
 	}
 	f.logoutJTIs[key] = expiresAt
-	return true, nil
+	n := 0
+	for k, s := range f.sessions {
+		if (sid != "" && s.SID == sid) || (sid == "" && subject != "" && s.Subject == subject) {
+			delete(f.sessions, k)
+			n++
+		}
+	}
+	return true, n, nil
 }
 func (f *fakeStore) ConsoleGazetteerSnapshot(_ context.Context) (opstore.ConsoleGazetteer, error) {
 	return opstore.ConsoleGazetteer{Version: "test-v1", Status: "placeholder"}, nil

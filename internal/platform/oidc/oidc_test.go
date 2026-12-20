@@ -290,8 +290,14 @@ func TestOIDCHardeningAZPMFAMultiRoleAndLogout(t *testing.T) {
 	if satisfiesMFA("", []string{"swk"}, nil) {
 		t.Fatal("swk alone must not satisfy MFA")
 	}
-	if !satisfiesMFA("", []string{"pwd", "swk"}, nil) {
-		t.Fatal("pwd + swk must satisfy MFA")
+	if satisfiesMFA("", []string{"otp"}, nil) || satisfiesMFA("", []string{"hwk"}, nil) {
+		t.Fatal("single possession factor alone must not satisfy MFA")
+	}
+	if !satisfiesMFA("", []string{"mfa"}, nil) {
+		t.Fatal("explicit mfa claim must satisfy MFA")
+	}
+	if !satisfiesMFA("", []string{"pwd", "swk"}, nil) || !satisfiesMFA("", []string{"hwk", "user"}, nil) {
+		t.Fatal("two independent factors must satisfy MFA")
 	}
 	if _, err := v.VerifyLogoutToken(context.Background(), bclWithNonce); err == nil {
 		t.Fatal("expected logout_token with nonce rejection")

@@ -83,11 +83,9 @@ func (h *boardHub) subscribe(includeTerminal bool) (<-chan hubFrame, func()) {
 			b.running = false
 			b.latest = nil
 			b.lastToken = ""
-			b.mu.Unlock()
 			if cancel != nil {
 				cancel()
 			}
-			return
 		}
 		b.mu.Unlock()
 	}

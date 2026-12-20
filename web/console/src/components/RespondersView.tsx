@@ -11,7 +11,7 @@ interface RespondersViewProps {
   role: ConsoleRole | undefined;
 }
 
-const RESPONDER_STATUSES = ["active", "suspended", "inactive"] as const;
+const RESPONDER_STATUSES = ["active", "suspended", "retired"] as const;
 const CADRE_OPTIONS = ["", "vht", "transporter", "urcs", "chew", "emt"] as const;
 
 function toDateInput(d: Date | null): string {
@@ -95,10 +95,24 @@ export function RespondersView({ role }: RespondersViewProps) {
   const gatesMut = useMutation({
     mutationFn: async () => {
       if (!editing) return;
+      const origCertAt = toDateInput(tsToDate(editing.certifiedAt));
+      const origInsUntil = toDateInput(tsToDate(editing.insuredUntil));
+      const nextCertAt =
+        certAt === origCertAt
+          ? editing.certifiedAt
+          : certAt
+            ? timestampFromDate(new Date(`${certAt}T00:00:00Z`))
+            : undefined;
+      const nextInsUntil =
+        insUntil === origInsUntil
+          ? editing.insuredUntil
+          : insUntil
+            ? timestampFromDate(new Date(`${insUntil}T23:59:59Z`))
+            : undefined;
       await consoleClient.setResponderGates({
         responderId: editing.id,
-        ...(certAt ? { certifiedAt: timestampFromDate(new Date(`${certAt}T00:00:00Z`)) } : {}),
-        ...(insUntil ? { insuredUntil: timestampFromDate(new Date(`${insUntil}T23:59:59Z`)) } : {}),
+        ...(nextCertAt ? { certifiedAt: nextCertAt } : {}),
+        ...(nextInsUntil ? { insuredUntil: nextInsUntil } : {}),
         kitOk,
         status: resStatus,
       });
@@ -117,11 +131,16 @@ export function RespondersView({ role }: RespondersViewProps) {
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
+      const origCertUntil = toDateInput(tsToDate(editing.certifiedUntil));
+      const nextCertUntil =
+        certUntil === origCertUntil
+          ? editing.certifiedUntil
+          : certUntil
+            ? timestampFromDate(new Date(`${certUntil}T23:59:59Z`))
+            : undefined;
       await consoleClient.setResponderQualifications({
         responderId: editing.id,
-        ...(certUntil
-          ? { certifiedUntil: timestampFromDate(new Date(`${certUntil}T23:59:59Z`)) }
-          : {}),
+        ...(nextCertUntil ? { certifiedUntil: nextCertUntil } : {}),
         skills,
         scopeOfPractice: scope.trim(),
         cadreAffiliation: cadre.trim(),

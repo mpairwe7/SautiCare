@@ -55,6 +55,12 @@ func TestBreachTimersAndProgression(t *testing.T) {
 	if err := ValidateBreachTransition(BreachContained, BreachClosed, "PDPO-F7-1", DirectiveNoNotify); err == nil {
 		t.Fatal("expected rejection when closing before notifying authority")
 	}
+	if err := ValidateBreachTransition(BreachOpen, BreachNotifiedSubjects, "PDPO-F7-1", DirectiveNotify); err == nil {
+		t.Fatal("expected rejection when notifying subjects before notifying authority")
+	}
+	if err := ValidateBreachTransition(BreachNotifiedSubjects, BreachClosed, "PDPO-F7-1", DirectiveNoNotify); err == nil {
+		t.Fatal("expected rejection when setting directed_no_notify after notifying subjects")
+	}
 	if err := ValidateBreachTransition(BreachNotifiedAuthority, BreachClosed, "PDPO-F7-1", DirectiveNotify); err == nil {
 		t.Fatal("expected rejection when closing directly from notified_authority without directed_no_notify")
 	}
