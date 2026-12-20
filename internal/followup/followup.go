@@ -72,8 +72,11 @@ func NextState(current Status, cs consent.Status, attempts int, outcome AttemptO
 	if outcomeCode != "" && !codePattern.MatchString(outcomeCode) {
 		return "", 0, false, fmt.Errorf("followup: invalid outcome_code %q", outcomeCode)
 	}
-	if current == StatusWithdrawn || cs == consent.StatusWithdrawn {
-		return "", 0, false, errors.New("followup: withdrawn record cannot be contacted")
+	if current == StatusWithdrawn || current == StatusCompleted || current == StatusDeclined || current == StatusUntraceable || cs == consent.StatusWithdrawn {
+		return "", 0, false, errors.New("followup: closed, untraceable, or withdrawn record cannot be contacted")
+	}
+	if attempts >= MaxAttempts {
+		return "", 0, false, fmt.Errorf("followup: maximum of %d attempts already reached", MaxAttempts)
 	}
 	if outcome == OutcomeCompleted && !cs.InterviewAllowed() {
 		return "", 0, false, ErrConsentRequired

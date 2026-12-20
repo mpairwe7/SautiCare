@@ -99,6 +99,16 @@ func TestOIDCVerifyAndPKCE(t *testing.T) {
 	if _, err := v.VerifyIDToken(context.Background(), badAlg, ""); err == nil {
 		t.Fatal("expected alg=none rejection")
 	}
+	// Empty kid must continue matching a single-key fresh JWKS cache.
+	noKid := signES256(t, priv,
+		map[string]string{"alg": "ES256", "typ": "JWT"},
+		map[string]any{"iss": srv.URL, "sub": "user-42", "aud": "sauti-console", "exp": now.Add(time.Hour).Unix(), "sauti_role": "dpo"})
+	if _, err := v.VerifyIDToken(context.Background(), noKid, ""); err != nil {
+		t.Fatalf("expected single-key fallback for empty kid: %v", err)
+	}
+	if _, err := v.VerifyIDToken(context.Background(), noKid, ""); err != nil {
+		t.Fatalf("expected repeated empty-kid call to avoid throttle: %v", err)
+	}
 }
 
 func TestDPoPProofBindingAndReplay(t *testing.T) {

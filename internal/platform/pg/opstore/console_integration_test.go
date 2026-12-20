@@ -128,28 +128,11 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 	if err != nil || fu.AttemptCount != 3 || fu.Status != followup.StatusUntraceable {
 		t.Fatalf("attempt 3 expected untraceable: %+v err=%v", fu, err)
 	}
-	fu, err = console.ConsoleSetFollowUpConsent(ctx, opened.IncidentID, consent.StatusConsented, "", staff)
-	if err != nil || fu.ConsentStatus != consent.StatusConsented {
-		t.Fatalf("set consent failed: %+v err=%v", fu, err)
-	}
-	fu, err = console.ConsoleRecordFollowUpAttempt(ctx, opened.IncidentID, followup.OutcomeCompleted, "done", staff)
-	if err != nil || fu.Status != followup.StatusCompleted {
-		t.Fatalf("complete after consent failed: %+v err=%v", fu, err)
-	}
 	if _, err := console.ConsoleRecordFollowUpAttempt(ctx, opened.IncidentID, followup.OutcomeNoAnswer, "", staff); !errors.Is(err, incident.ErrIllegalTransition) {
-		t.Fatalf("expected completed follow-up reopen rejection, got %v", err)
-	}
-	if _, err := console.ConsoleSetFollowUpConsent(ctx, opened.IncidentID, consent.StatusWithdrawn, "", staff); err != nil {
-		t.Fatalf("withdraw consent failed: %v", err)
-	}
-	if _, err := console.ConsoleSetFollowUpConsent(ctx, opened.IncidentID, consent.StatusConsented, "", staff); !errors.Is(err, incident.ErrIllegalTransition) {
-		t.Fatalf("expected withdrawn-is-terminal rejection, got %v", err)
+		t.Fatalf("expected 4th attempt rejection after untraceable cap, got %v", err)
 	}
 
-	// Late contact flag past 48h (50h Scenario 17).
-	if _, err := owner.Exec(ctx, "UPDATE op.incidents SET t1 = now() - interval '50 hours' WHERE id = $1", opened.IncidentID.String()); err != nil {
-		t.Fatal(err)
-	}
+	// Late contact flag past 48h (50h Scenario 17), consent-first completion, and terminal withdrawal.
 	ref2, _ := incident.NewReference(rand.Reader)
 	lateOpen, err := intake.OpenIncident(ctx, incident.OpenParams{
 		Reference: ref2, Channel: incident.ChannelUSSDAT, SessionID: uuid.NewV7(),
@@ -164,6 +147,43 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 	lateFU, err := console.ConsoleRecordFollowUpAttempt(ctx, lateOpen.IncidentID, followup.OutcomeReached, "", staff)
 	if err != nil || !lateFU.LateContact || lateFU.Status != followup.StatusAwaiting {
 		t.Fatalf("expected late_contact + awaiting_consent at 50h: %+v err=%v", lateFU, err)
+	}
+	if _, err := console.ConsoleSetFollowUpConsent(ctx, lateOpen.IncidentID, consent.StatusDeclined, "", staff); err != nil {
+		t.Fatalf("decline consent failed: %v", err)
+	}
+	reconsented, err := console.ConsoleSetFollowUpConsent(ctx, lateOpen.IncidentID, consent.StatusConsented, "", staff)
+	if err != nil || reconsented.Status != followup.StatusQueued {
+		t.Fatalf("declined->consented expected queued status: %+v err=%v", reconsented, err)
+	}
+	lateFU, err = console.ConsoleRecordFollowUpAttempt(ctx, lateOpen.IncidentID, followup.OutcomeCompleted, "done", staff)
+	if err != nil || lateFU.Status != followup.StatusCompleted {
+		t.Fatalf("complete after consent failed: %+v err=%v", lateFU, err)
+	}
+	if _, err := console.ConsoleRecordFollowUpAttempt(ctx, lateOpen.IncidentID, followup.OutcomeNoAnswer, "", staff); !errors.Is(err, incident.ErrIllegalTransition) {
+		t.Fatalf("expected completed follow-up reopen rejection, got %v", err)
+	}
+	if _, err := console.ConsoleSetFollowUpConsent(ctx, lateOpen.IncidentID, consent.StatusWithdrawn, "", staff); err != nil {
+		t.Fatalf("withdraw consent failed: %v", err)
+	}
+	if _, err := console.ConsoleSetFollowUpConsent(ctx, lateOpen.IncidentID, consent.StatusConsented, "", staff); !errors.Is(err, incident.ErrIllegalTransition) {
+		t.Fatalf("expected withdrawn-is-terminal rejection, got %v", err)
+	}
+
+	// Waiver record permits non-completing follow-up attempts (T05).
+	ref3, _ := incident.NewReference(rand.Reader)
+	waiverOpen, err := intake.OpenIncident(ctx, incident.OpenParams{
+		Reference: ref3, Channel: incident.ChannelUSSDAT, SessionID: uuid.NewV7(),
+		ProviderSessionID: "m5-sess-waiver", IdemKey: "m5-open-waiver",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := console.ConsoleSetFollowUpConsent(ctx, waiverOpen.IncidentID, consent.StatusWaiver, consent.WaiverDeceased, staff); err != nil {
+		t.Fatalf("set waiver failed: %v", err)
+	}
+	wfu, err := console.ConsoleRecordFollowUpAttempt(ctx, waiverOpen.IncidentID, followup.OutcomeNoAnswer, "", staff)
+	if err != nil || wfu.ConsentStatus != consent.StatusWaiver || wfu.WaiverReason != consent.WaiverDeceased {
+		t.Fatalf("waiver attempt failed: %+v err=%v", wfu, err)
 	}
 
 	// DSR 14-day clock (R13) and transitions.
@@ -248,8 +268,33 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 		t.Fatal("missing privacy.phone_revealed in op.outbox")
 	}
 
-	// Acknowledge escalation writes audit row and updates coordinator_calls.
-	if err := console.ConsoleAcknowledgeEscalation(ctx, opened.IncidentID, 1, staff); err != nil {
-		t.Fatalf("ack escalation: %v", err)
+	// Acknowledge escalation rejects non-escalation sequences and clears last_call_at on real ones.
+	if err := console.ConsoleAcknowledgeEscalation(ctx, opened.IncidentID, 999, staff); !errors.Is(err, incident.ErrIllegalTransition) {
+		t.Fatalf("expected rejection for unrecorded escalation seq, got %v", err)
+	}
+	esc, err := intake.Append(ctx, incident.AppendParams{
+		IncidentID: opened.IncidentID, ExpectedVersion: 1, Type: incident.EvEscalated,
+		Payload: []byte(`{"reason":"manual_test"}`), ActorKind: "system", IdemKey: "esc-m5-test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(ctx, "INSERT INTO op.coordinator_calls (incident_id, acked_seq, calls, last_call_at) VALUES ($1, 0, 2, now())", opened.IncidentID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if err := console.ConsoleAcknowledgeEscalation(ctx, opened.IncidentID, esc.Event.Seq, staff); err != nil {
+		t.Fatalf("ack real escalation: %v", err)
+	}
+	var lastCall *time.Time
+	if err := owner.QueryRow(ctx, "SELECT last_call_at FROM op.coordinator_calls WHERE incident_id = $1", opened.IncidentID.String()).Scan(&lastCall); err != nil {
+		t.Fatal(err)
+	}
+	if lastCall != nil {
+		t.Fatalf("expected last_call_at cleared after console ack, got %v", lastCall)
+	}
+	// Incident detail preserves non-zero UpdatedAt matching board.
+	det, err := console.ConsoleIncidentDetail(ctx, opened.IncidentID)
+	if err != nil || det.Incident.UpdatedAt.IsZero() {
+		t.Fatalf("expected non-zero UpdatedAt in detail, got %+v err=%v", det.Incident.UpdatedAt, err)
 	}
 }

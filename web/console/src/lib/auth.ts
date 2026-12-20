@@ -82,8 +82,11 @@ export async function devLogin(role: ConsoleRole): Promise<AuthSession> {
 }
 
 export async function logout(): Promise<void> {
-  await fetch("/auth/logout", {
+  const res = await fetch("/auth/logout", {
     method: "POST",
     credentials: "same-origin",
   });
+  if (!res.ok) {
+    throw new Error(`Sign-out could not revoke server session (${res.status}). Retry.`);
+  }
 }

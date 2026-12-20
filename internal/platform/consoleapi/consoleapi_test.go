@@ -51,6 +51,7 @@ type fakeStore struct {
 	sessions map[string]opstore.ConsoleSession
 	reveals  int
 	cursor   int64
+	delErr   error
 	incID    uuid.UUID
 	ref      incident.Reference
 	control  opstore.ConsoleDispatchControl
@@ -97,6 +98,11 @@ func (f *fakeStore) ConsoleIncidentDetail(_ context.Context, id uuid.UUID) (opst
 func (f *fakeStore) ConsoleListControlLog(_ context.Context, _ int) ([]opstore.ConsoleControlEntry, error) {
 	return nil, nil
 }
+func (f *fakeStore) ConsoleListLocationCallbacks(_ context.Context, _ int) ([]opstore.ConsoleLocationCallback, error) {
+	return []opstore.ConsoleLocationCallback{{
+		IncidentID: f.incID, Reference: f.ref, Severity: incident.SevRed, T1: time.Now().UTC(),
+	}}, nil
+}
 func (f *fakeStore) ConsoleListRevealLog(_ context.Context, _ int) ([]opstore.ConsoleRevealEntry, error) {
 	return nil, nil
 }
@@ -120,7 +126,7 @@ func (f *fakeStore) ConsoleListResponders(_ context.Context) ([]responder.Respon
 	return nil, nil
 }
 func (f *fakeStore) ConsoleListFollowUps(_ context.Context, _ int) ([]opstore.ConsoleFollowUp, error) {
-	return nil, nil
+	return []opstore.ConsoleFollowUp{{IncidentID: f.incID, Reference: f.ref, Status: followup.StatusQueued}}, nil
 }
 func (f *fakeStore) ConsoleSetFollowUpConsent(_ context.Context, id uuid.UUID, cs consent.Status, _ consent.WaiverReason, staff uuid.UUID) (opstore.ConsoleFollowUp, error) {
 	return opstore.ConsoleFollowUp{IncidentID: id, ConsentStatus: cs, Status: followup.StatusQueued, UpdatedBy: staff, UpdatedAt: time.Now().UTC()}, nil
@@ -129,7 +135,7 @@ func (f *fakeStore) ConsoleRecordFollowUpAttempt(_ context.Context, id uuid.UUID
 	return opstore.ConsoleFollowUp{IncidentID: id, Status: followup.StatusQueued, AttemptCount: 1, UpdatedBy: staff, UpdatedAt: time.Now().UTC()}, nil
 }
 func (f *fakeStore) ConsoleListDSRs(_ context.Context, _ int) ([]opstore.ConsoleDSR, error) {
-	return nil, nil
+	return []opstore.ConsoleDSR{{ID: uuid.NewV7(), RequestType: dsr.TypeAccess, Status: dsr.StatusReceived, SubjectRef: "S1"}}, nil
 }
 func (f *fakeStore) ConsoleCreateDSR(_ context.Context, rt dsr.RequestType, _ *uuid.UUID, ref string, staff uuid.UUID) (opstore.ConsoleDSR, error) {
 	now := time.Now().UTC()
@@ -139,7 +145,7 @@ func (f *fakeStore) ConsoleAdvanceDSR(_ context.Context, id uuid.UUID, st dsr.St
 	return opstore.ConsoleDSR{ID: id, Status: st, StaffID: staff, UpdatedAt: time.Now().UTC()}, nil
 }
 func (f *fakeStore) ConsoleListBreaches(_ context.Context, _ int) ([]opstore.ConsoleBreach, error) {
-	return nil, nil
+	return []opstore.ConsoleBreach{{ID: uuid.NewV7(), SummaryCode: "BR-1", Severity: dsr.SeverityHigh, Status: dsr.BreachOpen}}, nil
 }
 func (f *fakeStore) ConsoleRecordBreach(_ context.Context, code string, sev dsr.BreachSeverity, staff uuid.UUID) (opstore.ConsoleBreach, error) {
 	now := time.Now().UTC()
@@ -163,8 +169,11 @@ func (f *fakeStore) ConsoleLookupSession(_ context.Context, hash []byte) (opstor
 }
 func (f *fakeStore) ConsoleDeleteSession(_ context.Context, hash []byte) error {
 	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.delErr != nil {
+		return f.delErr
+	}
 	delete(f.sessions, string(hash))
-	f.mu.Unlock()
 	return nil
 }
 func (f *fakeStore) ConsoleGazetteerSnapshot(_ context.Context) (opstore.ConsoleGazetteer, error) {
@@ -296,6 +305,21 @@ func TestConsoleAPISecurityRBACRevealAndStream(t *testing.T) {
 			t.Fatalf("expected PermissionDenied for SuspendDispatch, got %v", err)
 		}
 	}
+	obsTasks, err := obsClient.ListTasks(context.Background(), &v1.ListTasksRequest{})
+	if err != nil {
+		t.Fatalf("readonly_observer ListTasks failed: %v", err)
+	}
+	if len(obsTasks.GetFollowUps()) != 0 || len(obsTasks.GetDsrs()) != 0 || len(obsTasks.GetBreaches()) != 0 {
+		t.Fatalf("readonly_observer received unauthorized task queues: %+v", obsTasks)
+	}
+	piCookie := loginCookie(t, srv.URL, "pi")
+	piClient := sautiv1connect.NewConsoleServiceClient(connect.NewClient(
+		connecthttp.NewTransport(&http.Client{Transport: cookieRT{cookie: piCookie}}, srv.URL, connecthttp.WithProtoJSON()),
+	))
+	piTasks, err := piClient.ListTasks(context.Background(), &v1.ListTasksRequest{})
+	if err != nil || len(piTasks.GetBreaches()) != 0 || len(piTasks.GetFollowUps()) != 1 {
+		t.Fatalf("pi ListTasks authorization mismatch: %+v err=%v", piTasks, err)
+	}
 
 	coordCookie := loginCookie(t, srv.URL, "coordinator")
 	coordHTTP := &http.Client{Transport: cookieRT{cookie: coordCookie}}
@@ -344,7 +368,24 @@ func TestConsoleAPISecurityRBACRevealAndStream(t *testing.T) {
 		t.Fatalf("WatchBoard update frame failed: %v", err)
 	}
 
-	// Revoking the session terminates the active stream with CodeUnauthenticated.
+	// Failed session revocation returns 503 and preserves cookie/session.
+	st.mu.Lock()
+	st.delErr = errors.New("db unavailable")
+	st.mu.Unlock()
+	failLogoutReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/auth/logout", nil)
+	failLogoutReq.AddCookie(coordCookie)
+	failLogoutResp, err := http.DefaultClient.Do(failLogoutReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = failLogoutResp.Body.Close()
+	if failLogoutResp.StatusCode != http.StatusServiceUnavailable || len(failLogoutResp.Cookies()) != 0 {
+		t.Fatalf("failed logout must return 503 without clearing cookie, got %d cookies=%d", failLogoutResp.StatusCode, len(failLogoutResp.Cookies()))
+	}
+	st.mu.Lock()
+	st.delErr = nil
+	st.mu.Unlock()
+
 	logoutReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/auth/logout", nil)
 	logoutReq.AddCookie(coordCookie)
 	logoutResp, err := http.DefaultClient.Do(logoutReq)

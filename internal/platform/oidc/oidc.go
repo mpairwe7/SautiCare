@@ -222,6 +222,23 @@ func (v *Verifier) Discover(ctx context.Context) (Discovery, error) {
 	if out.AuthorizationEndpoint == "" || out.TokenEndpoint == "" || out.JWKSURI == "" {
 		return Discovery{}, errors.New("oidc: discovery missing required endpoints")
 	}
+	for name, ep := range map[string]string{
+		"authorization_endpoint": out.AuthorizationEndpoint,
+		"token_endpoint":         out.TokenEndpoint,
+		"jwks_uri":               out.JWKSURI,
+		"end_session_endpoint":   out.EndSessionEndpoint,
+	} {
+		if ep == "" {
+			continue
+		}
+		eu, err := url.Parse(ep)
+		if err != nil || eu.Host == "" || eu.User != nil {
+			return Discovery{}, fmt.Errorf("oidc: invalid discovery %s", name)
+		}
+		if eu.Scheme != "https" && !v.cfg.AllowInsecureHTTP {
+			return Discovery{}, fmt.Errorf("oidc: discovery %s must use https", name)
+		}
+	}
 	v.mu.Lock()
 	v.discovery = &out
 	v.mu.Unlock()
@@ -407,6 +424,11 @@ func (v *Verifier) VerifyIDToken(ctx context.Context, rawJWT, expectedNonce stri
 func (v *Verifier) lookupKey(ctx context.Context, kid string) (crypto.PublicKey, error) {
 	v.mu.RLock()
 	pub, ok := v.keys[kid]
+	if !ok && kid == "" && len(v.keys) == 1 {
+		for _, sole := range v.keys {
+			pub, ok = sole, true
+		}
+	}
 	now := v.now()
 	fresh := now.Before(v.keysExp)
 	cooled := now.Sub(v.lastRefresh) >= jwksMinRefresh || len(v.keys) == 0

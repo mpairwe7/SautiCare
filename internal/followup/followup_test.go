@@ -27,8 +27,11 @@ func TestScenario17ThreeFailedAttemptsAnd50hLateContact(t *testing.T) {
 	if _, _, _, err := NextState(StatusQueued, consent.StatusPending, 0, OutcomeCompleted, "alive_well", t1, t1.Add(50*time.Hour)); !errors.Is(err, ErrConsentRequired) {
 		t.Fatalf("completed without consent = %v, want ErrConsentRequired", err)
 	}
-	st, n, late, err = NextState(StatusAwaiting, consent.StatusConsented, 3, OutcomeCompleted, "alive_well", t1, t1.Add(50*time.Hour))
-	if err != nil || st != StatusCompleted || n != 4 || !late {
+	if _, _, _, err := NextState(StatusUntraceable, consent.StatusConsented, 3, OutcomeCompleted, "alive_well", t1, t1.Add(50*time.Hour)); err == nil {
+		t.Fatal("untraceable record past 3-attempt cap allowed contact")
+	}
+	st, n, late, err = NextState(StatusAwaiting, consent.StatusConsented, 2, OutcomeCompleted, "alive_well", t1, t1.Add(50*time.Hour))
+	if err != nil || st != StatusCompleted || n != 3 || !late {
 		t.Fatalf("50h late consented completion = (%s, %d, %v, %v)", st, n, late, err)
 	}
 	if _, _, _, err := NextState(StatusWithdrawn, consent.StatusWithdrawn, 1, OutcomeReached, "", t1, t1.Add(25*time.Hour)); err == nil {

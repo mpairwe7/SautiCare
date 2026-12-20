@@ -355,7 +355,11 @@ func (b *bff) issueSession(ctx context.Context, w http.ResponseWriter, r *http.R
 
 func (b *bff) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(b.cookieName); err == nil && c.Value != "" {
-		_ = b.cfg.Store.ConsoleDeleteSession(r.Context(), oidc.SessionHash(c.Value))
+		if err := b.cfg.Store.ConsoleDeleteSession(r.Context(), oidc.SessionHash(c.Value)); err != nil {
+			b.cfg.Logger.Error("session revocation failed during logout", "err", err)
+			http.Error(w, "unable to revoke session; retry logout", http.StatusServiceUnavailable)
+			return
+		}
 	}
 	b.setCookie(w, b.cookieName, "", "/", http.SameSiteStrictMode, time.Time{}, -1)
 	w.WriteHeader(http.StatusNoContent)

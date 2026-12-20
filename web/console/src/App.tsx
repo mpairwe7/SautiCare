@@ -64,11 +64,13 @@ export function App() {
   };
 
   const handleLogout = async () => {
+    setAuthError(null);
     try {
       await logout();
-    } finally {
       queryClient.clear();
       setSession((prev) => ({ authenticated: false, dev_auth: Boolean(prev?.dev_auth) }));
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Unable to revoke session. Retry.");
     }
   };
 
@@ -149,6 +151,14 @@ export function App() {
       onSelectTab={setActiveTab}
       onLogout={() => void handleLogout()}
     >
+      {authError ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-xl border border-t-red/30 bg-red-tint px-4 py-2.5 text-sm font-semibold text-t-red"
+        >
+          {authError}
+        </div>
+      ) : null}
       {activeTab === "board" ? (
         <BoardView
           snapshot={stream.snapshot}

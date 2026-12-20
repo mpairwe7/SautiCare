@@ -342,9 +342,42 @@ func (s *Store) ConsoleBoardCursor(ctx context.Context) (ConsoleBoardCursor, err
 	}, nil
 }
 
+// ConsoleLocationCallback identifies an active incident needing location follow-up.
+type ConsoleLocationCallback struct {
+	IncidentID uuid.UUID
+	Reference  incident.Reference
+	Severity   incident.Severity
+	T1         time.Time
+}
+
+// ConsoleListLocationCallbacks returns active incidents flagged for location
+// callback, filtering before applying limit.
+func (s *Store) ConsoleListLocationCallbacks(ctx context.Context, limit int) ([]ConsoleLocationCallback, error) {
+	rows, err := s.q.ConsoleListLocationCallbacks(ctx, clampConsoleLimit(limit))
+	if err != nil {
+		return nil, fmt.Errorf("opstore: console location callbacks: %w", err)
+	}
+	out := make([]ConsoleLocationCallback, 0, len(rows))
+	for _, r := range rows {
+		ref, err := incident.ParseReference(r.Reference)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ConsoleLocationCallback{
+			IncidentID: uuid.UUID(r.IncidentID.Bytes),
+			Reference:  ref,
+			Severity:   incident.Severity(r.Severity),
+			T1:         r.T1.Time.UTC(),
+		})
+	}
+	return out, nil
+}
+
 // ConsoleBoardSnapshot reads incidents, escalations, dispatch control, and
 // cursor in a single repeatable-read snapshot.
 func (s *Store) ConsoleBoardSnapshot(ctx context.Context, includeTerminal bool, limit int) (ConsoleBoardSnapshot, error) {
+	ctx, cancel := context.WithTimeout(ctx, opTimeout)
+	defer cancel()
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return ConsoleBoardSnapshot{}, err
@@ -487,6 +520,8 @@ func mapConsoleIncident(r opdb.ConsoleListIncidentsRow) (ConsoleIncident, error)
 // ConsoleIncidentDetail reads one incident, alerts, assignments, forwards, and
 // event timeline in a repeatable-read snapshot.
 func (s *Store) ConsoleIncidentDetail(ctx context.Context, incidentID uuid.UUID) (ConsoleIncidentDetail, error) {
+	ctx, cancel := context.WithTimeout(ctx, opTimeout)
+	defer cancel()
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return ConsoleIncidentDetail{}, err
@@ -496,6 +531,10 @@ func (s *Store) ConsoleIncidentDetail(ctx context.Context, incidentID uuid.UUID)
 	p, err := ts.Projection(ctx, incidentID)
 	if err != nil {
 		return ConsoleIncidentDetail{}, err
+	}
+	updatedAt, err := ts.q.ConsoleIncidentUpdatedAt(ctx, pgID(incidentID))
+	if err != nil {
+		return ConsoleIncidentDetail{}, fmt.Errorf("opstore: incident updated_at: %w", err)
 	}
 	events, err := ts.Events(ctx, incidentID)
 	if err != nil {
@@ -542,6 +581,7 @@ func (s *Store) ConsoleIncidentDetail(ctx context.Context, incidentID uuid.UUID)
 		LocationQuality: p.LocationQuality,
 		LastScreen:      p.LastScreen,
 		AbsorbedCount:   len(p.Absorbed),
+		UpdatedAt:       updatedAt.Time.UTC(),
 	}
 	if p.T[1] != nil {
 		ci.T1 = *p.T[1]
@@ -961,6 +1001,8 @@ func (s *Store) ConsoleDeleteSession(ctx context.Context, idHash []byte) error {
 
 // ConsoleGazetteerSnapshot returns the latest gazetteer version and reference layers.
 func (s *Store) ConsoleGazetteerSnapshot(ctx context.Context) (ConsoleGazetteer, error) {
+	ctx, cancel := context.WithTimeout(ctx, opTimeout)
+	defer cancel()
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return ConsoleGazetteer{}, err

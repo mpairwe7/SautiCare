@@ -18,7 +18,10 @@
 ## Security invariants
 
 - Zero caller phone numbers are returned by any board, list, detail, or stream RPC.
-- `RevealCallerPhone` requires an explicit `RevealReason` enum (`CALLBACK`, `SAFETY_ESCALATION`, `DSR_VERIFICATION`, `LEGAL_ORDER`), writes `op.reveal_log` + `op.outbox` before decryption, sets `Cache-Control: no-store`, rate-limits to 10/min per staff member, and returns `ttl_seconds: 60`.
+- `RevealCallerPhone` requires an explicit `RevealReason` enum (`CALLBACK`, `SAFETY_ESCALATION`, `DSR_VERIFICATION`, `LEGAL_ORDER`), writes `op.reveal_log` + `op.outbox` before decryption (recording authorization and ciphertext release — not confirmed plaintext display if decryption fails), sets `Cache-Control: no-store`, rate-limits to 10/min per staff member, and returns `ttl_seconds: 60`.
+- `ListTasks` enforces the same per-section RBAC as the standalone `ListFollowUps`, `ListDSRs`, and `ListBreaches` RPCs (e.g., `readonly_observer` receives escalations, location callbacks, and expiring responders only; `pi` does not receive breaches).
+- `POST /auth/logout` returns `503` and retains the cookie when database revocation fails so the client can retry.
+- `SAUTI_DPOP_ENABLED=true` is restricted to proof-capable non-browser clients; `cmd/console-api` refuses combining it with `SAUTI_CONSOLE_WEB_DIR` until browser WebCrypto key enrolment ships.
 - Unknown RPC procedures fail closed (`PermissionDenied`).
 - Mutating HTTP requests enforce CSRF `Origin` / `Sec-Fetch-Site` validation.
 - Strict CSP (`default-src 'self'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on `/sauti.v1.*`, `/auth/*`, and `/api/*`.

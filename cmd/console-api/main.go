@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -42,6 +43,7 @@ import (
 	"sautihealth.com/sauti/internal/location"
 	"sautihealth.com/sauti/internal/platform/consoleapi"
 	"sautihealth.com/sauti/internal/platform/devkeys"
+	"sautihealth.com/sauti/internal/platform/egress"
 	"sautihealth.com/sauti/internal/platform/env"
 	"sautihealth.com/sauti/internal/platform/health"
 	"sautihealth.com/sauti/internal/platform/logging"
@@ -147,11 +149,17 @@ func run(log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		issURL, err := url.Parse(iss)
+		if err != nil || issURL.Hostname() == "" {
+			return fmt.Errorf("console-api: invalid SAUTI_OIDC_ISSUER %q", iss)
+		}
+		allowHosts := append([]string{issURL.Hostname()}, env.List("SAUTI_OIDC_ALLOWED_HOSTS")...)
 		verifier, err = oidc.NewVerifier(oidc.Config{
 			Issuer:            iss,
 			ClientID:          clientID,
 			ClientSecret:      env.Default("SAUTI_OIDC_CLIENT_SECRET", ""),
 			RedirectURI:       redirectURI,
+			HTTPClient:        egress.NewClient(allowHosts, 10*time.Second),
 			AllowInsecureHTTP: senv != "production",
 		})
 		if err != nil {
@@ -170,8 +178,12 @@ func run(log *slog.Logger) error {
 		return errors.New("console-api: configure SAUTI_OIDC_ISSUER or SAUTI_CONSOLE_DEV_AUTH=true (dev/test only)")
 	}
 
+	webDir := env.Default("SAUTI_CONSOLE_WEB_DIR", "")
 	var dpop *oidc.DPoPVerifier
 	if strings.EqualFold(env.Default("SAUTI_DPOP_ENABLED", "false"), "true") {
+		if strings.TrimSpace(webDir) != "" {
+			return errors.New("console-api: SAUTI_DPOP_ENABLED=true is not supported with the bundled browser console yet (use proof-capable non-browser clients only)")
+		}
 		dpop = oidc.NewDPoPVerifier(60 * time.Second)
 	}
 
@@ -186,7 +198,7 @@ func run(log *slog.Logger) error {
 		SecureCookies:  senv == "production",
 		AllowedOrigins: env.List("SAUTI_CONSOLE_ALLOWED_ORIGINS"),
 		TileOrigin:     env.Default("SAUTI_CONSOLE_TILE_ORIGIN", ""),
-		WebDir:         env.Default("SAUTI_CONSOLE_WEB_DIR", ""),
+		WebDir:         webDir,
 		Gazetteer:      gaz,
 		CostRates:      rates,
 		HasCostRates:   hasRates,

@@ -257,7 +257,13 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
                     f.consentStatus === "consented" ||
                     f.consentStatus === "guardian_permission" ||
                     f.consentStatus === "assent";
-                  const blocked = f.status === "withdrawn" || f.consentStatus === "withdrawn";
+                  const blocked =
+                    f.status === "withdrawn" ||
+                    f.consentStatus === "withdrawn" ||
+                    f.status === "completed" ||
+                    f.status === "declined" ||
+                    f.status === "untraceable" ||
+                    f.attemptCount >= 3;
                   return (
                     <tr key={f.incidentId}>
                       <td className="py-2.5 pr-3 font-mono font-bold text-ink">{f.reference}</td>

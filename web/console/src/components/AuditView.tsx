@@ -153,7 +153,11 @@ export function AuditView({ snapshot, role, onMutated }: AuditViewProps) {
         </section>
 
         <section className="rounded-xl border border-line bg-panel p-5">
-          <h2 className="text-base font-bold text-ink">Audited phone reveal log</h2>
+          <h2 className="text-base font-bold text-ink">Audited phone reveal attempts</h2>
+          <p className="mt-1 text-xs text-muted">
+            Entries commit before decryption; each row confirms authorization and ciphertext
+            release, not plaintext display if decryption fails.
+          </p>
           {!canViewRevealLog(role) ? (
             <p className="mt-3 text-xs text-muted">
               Reveal audit entries are restricted to Coordinator, DPO, PI, and Medical Director

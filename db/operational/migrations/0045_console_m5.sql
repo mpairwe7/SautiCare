@@ -183,11 +183,17 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'unknown incident %', p_incident USING ERRCODE = 'SA404';
     END IF;
-    INSERT INTO op.coordinator_calls (incident_id, acked_seq, calls, acknowledged_at)
-    VALUES (p_incident, p_seq, 0, v_at)
+    PERFORM 1 FROM op.incident_events e
+     WHERE e.incident_id = p_incident AND e.seq = p_seq AND e.type = 'incident.escalated';
+    IF NOT FOUND THEN
+        PERFORM op.reject('sequence does not match an escalation on this incident');
+    END IF;
+    INSERT INTO op.coordinator_calls (incident_id, acked_seq, calls, last_call_at, acknowledged_at)
+    VALUES (p_incident, p_seq, 0, NULL, v_at)
     ON CONFLICT (incident_id) DO UPDATE
         SET acked_seq       = EXCLUDED.acked_seq,
             calls           = 0,
+            last_call_at    = NULL,
             acknowledged_at = v_at
         WHERE EXCLUDED.acked_seq > op.coordinator_calls.acked_seq;
     GET DIAGNOSTICS v_changed = ROW_COUNT;
@@ -222,7 +228,7 @@ BEGIN
     IF p_waiver_reason IS NOT NULL AND p_waiver_reason <> '' AND p_waiver_reason NOT IN ('deceased', 'untraceable', 'unable_to_understand') THEN
         PERFORM op.reject('invalid waiver reason');
     END IF;
-    PERFORM 1 FROM op.incidents i WHERE i.id = p_incident;
+    PERFORM 1 FROM op.incidents i WHERE i.id = p_incident FOR UPDATE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'unknown incident %', p_incident USING ERRCODE = 'SA404';
     END IF;
@@ -233,6 +239,7 @@ BEGIN
     v_st := CASE
         WHEN p_consent_status = 'withdrawn' THEN 'withdrawn'
         WHEN p_consent_status = 'declined' THEN 'declined'
+        WHEN FOUND AND v_prev.status = 'declined' AND p_consent_status IN ('consented', 'guardian_permission', 'assent') THEN 'queued'
         WHEN FOUND THEN v_prev.status
         ELSE 'queued'
     END;
@@ -244,7 +251,11 @@ BEGIN
             status         = EXCLUDED.status,
             updated_by     = EXCLUDED.updated_by,
             updated_at     = EXCLUDED.updated_at
+        WHERE op.follow_ups.consent_status <> 'withdrawn' OR EXCLUDED.consent_status = 'withdrawn'
     RETURNING * INTO v_row;
+    IF NOT FOUND THEN
+        PERFORM op.reject('withdrawn consent is terminal');
+    END IF;
     PERFORM op.enqueue_console_audit(uuidv7(), v_at, 'consent.updated', p_incident, p_staff,
                                      jsonb_build_object('consent_status', p_consent_status, 'waiver_reason', nullif(p_waiver_reason, '')));
     RETURN v_row;
@@ -263,6 +274,7 @@ DECLARE
     v_row  op.follow_ups%ROWTYPE;
     v_at   timestamptz := clock_timestamp();
     v_cs   text := 'pending';
+    v_wr   text := NULL;
     v_att  int  := 0;
     v_st   text := 'queued';
     v_late boolean;
@@ -277,18 +289,22 @@ BEGIN
     IF v_code <> '' AND v_code !~ '^[a-z][a-z0-9_.-]{0,63}$' THEN
         PERFORM op.reject('invalid outcome_code');
     END IF;
-    SELECT i.t1 INTO v_t1 FROM op.incidents i WHERE i.id = p_incident;
+    SELECT i.t1 INTO v_t1 FROM op.incidents i WHERE i.id = p_incident FOR UPDATE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'unknown incident %', p_incident USING ERRCODE = 'SA404';
     END IF;
     SELECT * INTO v_prev FROM op.follow_ups f WHERE f.incident_id = p_incident FOR UPDATE;
     IF FOUND THEN
         v_cs  := v_prev.consent_status;
+        v_wr  := v_prev.waiver_reason;
         v_att := v_prev.attempt_count;
         v_st  := v_prev.status;
     END IF;
-    IF v_st IN ('withdrawn', 'completed', 'declined') OR v_cs = 'withdrawn' THEN
-        PERFORM op.reject('closed or withdrawn follow-up cannot be contacted');
+    IF v_st IN ('withdrawn', 'completed', 'declined', 'untraceable') OR v_cs = 'withdrawn' THEN
+        PERFORM op.reject('closed, untraceable, or withdrawn follow-up cannot be contacted');
+    END IF;
+    IF v_att >= 3 THEN
+        PERFORM op.reject('maximum of 3 follow-up attempts already reached');
     END IF;
     IF p_outcome = 'completed' AND v_cs NOT IN ('consented', 'guardian_permission', 'assent') THEN
         PERFORM op.reject('consent must be granted before completing Tool 4 interview');
@@ -302,11 +318,11 @@ BEGIN
         WHEN 'no_answer' THEN CASE WHEN v_att >= 3 THEN 'untraceable' ELSE 'queued' END
     END;
     INSERT INTO op.follow_ups (
-        incident_id, consent_status, status, attempt_count, late_contact, outcome_code,
+        incident_id, consent_status, waiver_reason, status, attempt_count, late_contact, outcome_code,
         last_attempt_at, next_attempt_at, updated_by, updated_at
     )
     VALUES (
-        p_incident, v_cs, v_st, v_att, v_late, v_code,
+        p_incident, v_cs, v_wr, v_st, v_att, v_late, v_code,
         v_at, CASE WHEN v_st IN ('queued', 'awaiting_consent') THEN v_at + interval '4 hours' ELSE NULL END, p_staff, v_at
     )
     ON CONFLICT (incident_id) DO UPDATE

@@ -5,7 +5,7 @@ SELECT coalesce((SELECT max(i.updated_at) FROM op.incidents i), to_timestamp(0))
        coalesce((SELECT max(f.updated_at) FROM op.follow_ups f), to_timestamp(0))::timestamptz AS followups_at,
        coalesce((SELECT max(d.updated_at) FROM op.dsr_requests d), to_timestamp(0))::timestamptz AS dsr_at,
        coalesce((SELECT max(b.updated_at) FROM op.breach_register b), to_timestamp(0))::timestamptz AS breach_at,
-       coalesce((SELECT max(v.lower_at) FROM (SELECT lower(period) AS lower_at FROM op.availability) v), to_timestamp(0))::timestamptz AS availability_at,
+       coalesce((SELECT max(greatest(lower(v.period), upper(v.period))) FROM op.availability v), to_timestamp(0))::timestamptz AS availability_at,
        coalesce((SELECT max(r.updated_at) FROM op.responders r), to_timestamp(0))::timestamptz AS responders_at,
        (SELECT count(*)::bigint FROM op.incidents) AS incident_count;
 
@@ -25,6 +25,18 @@ SELECT (SELECT count(*)::int FROM op.incidents i
            (r.certified_until IS NOT NULL AND r.certified_until <= now() + interval '30 days') OR
            (r.insured_until IS NOT NULL AND r.insured_until <= now() + interval '30 days')
          )) AS expiring_certifications;
+
+-- name: ConsoleIncidentUpdatedAt :one
+SELECT updated_at FROM op.incidents WHERE id = sqlc.arg(id)::uuid;
+
+-- name: ConsoleListLocationCallbacks :many
+SELECT i.id AS incident_id, i.reference, coalesce(i.severity, '')::text AS severity, i.t1
+FROM op.incidents i
+WHERE i.state NOT IN ('closed', 'merged') AND 'needs_location_callback' = ANY (i.flags)
+ORDER BY
+    CASE i.severity WHEN 'red' THEN 0 WHEN 'yellow' THEN 1 WHEN 'green' THEN 2 ELSE 3 END ASC,
+    i.t1 ASC, i.id ASC
+LIMIT sqlc.arg(max_rows)::int;
 
 -- name: ConsoleListIncidents :many
 SELECT i.id, i.reference, i.channel, i.state, i.version,

@@ -23,8 +23,8 @@ import (
 	"sautihealth.com/sauti/internal/financing"
 	"sautihealth.com/sauti/internal/followup"
 	"sautihealth.com/sauti/internal/incident"
-	"sautihealth.com/sauti/internal/intake"
 	v1 "sautihealth.com/sauti/internal/platform/consoleapi/gen/sauti/v1"
+	"sautihealth.com/sauti/internal/platform/consoleapi/gen/sauti/v1/sautiv1connect"
 	"sautihealth.com/sauti/internal/platform/oidc"
 	"sautihealth.com/sauti/internal/platform/pg/opstore"
 	"sautihealth.com/sauti/internal/reporting"
@@ -50,6 +50,7 @@ type Store interface {
 	ConsoleBoardSnapshot(ctx context.Context, includeTerminal bool, limit int) (opstore.ConsoleBoardSnapshot, error)
 	ConsoleIncidentDetail(ctx context.Context, incidentID uuid.UUID) (opstore.ConsoleIncidentDetail, error)
 	ConsoleListControlLog(ctx context.Context, limit int) ([]opstore.ConsoleControlEntry, error)
+	ConsoleListLocationCallbacks(ctx context.Context, limit int) ([]opstore.ConsoleLocationCallback, error)
 	ConsoleListRevealLog(ctx context.Context, limit int) ([]opstore.ConsoleRevealEntry, error)
 	ConsoleRevealCallerPhone(ctx context.Context, incidentID uuid.UUID, reason string, staffID uuid.UUID) (opstore.ConsoleRevealedPhone, error)
 	ConsoleAcknowledgeEscalation(ctx context.Context, incidentID uuid.UUID, seq int64, staffID uuid.UUID) error
@@ -298,21 +299,18 @@ func (s *Service) GetIncident(ctx context.Context, req *v1.GetIncidentRequest) (
 	}, nil
 }
 
-// ListTasks aggregates actionable coordinator/DPO queues.
+// ListTasks aggregates actionable coordinator/DPO queues, enforcing each
+// standalone list RPC's role check before reading or returning that queue.
 func (s *Service) ListTasks(ctx context.Context, _ *v1.ListTasksRequest) (*v1.ListTasksResponse, error) {
-	board, err := s.cfg.Store.ConsoleBoardSnapshot(ctx, false, defaultListLimit)
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	board, err := s.cfg.Store.ConsoleBoardSnapshot(ctx, false, 1)
 	if err != nil {
 		return nil, mapConnectErr(err)
 	}
-	fups, err := s.cfg.Store.ConsoleListFollowUps(ctx, defaultListLimit)
-	if err != nil {
-		return nil, mapConnectErr(err)
-	}
-	dsrs, err := s.cfg.Store.ConsoleListDSRs(ctx, defaultListLimit)
-	if err != nil {
-		return nil, mapConnectErr(err)
-	}
-	breaches, err := s.cfg.Store.ConsoleListBreaches(ctx, defaultListLimit)
+	callbacks, err := s.cfg.Store.ConsoleListLocationCallbacks(ctx, defaultListLimit)
 	if err != nil {
 		return nil, mapConnectErr(err)
 	}
@@ -324,24 +322,40 @@ func (s *Service) ListTasks(ctx context.Context, _ *v1.ListTasksRequest) (*v1.Li
 	for _, e := range board.Escalations {
 		resp.Escalations = append(resp.Escalations, toEscalationPB(e))
 	}
-	for _, inc := range board.Incidents {
-		if slices.Contains(inc.Flags, intake.FlagNeedsLocationCallback) {
-			resp.LocationCallbacks = append(resp.LocationCallbacks, &v1.LocationCallbackTask{
-				IncidentId: inc.ID.String(),
-				Reference:  string(inc.Reference),
-				Severity:   string(inc.Severity),
-				T1:         tsPB(inc.T1),
-			})
+	for _, cb := range callbacks {
+		resp.LocationCallbacks = append(resp.LocationCallbacks, &v1.LocationCallbackTask{
+			IncidentId: cb.IncidentID.String(),
+			Reference:  string(cb.Reference),
+			Severity:   string(cb.Severity),
+			T1:         tsPB(cb.T1),
+		})
+	}
+	if Authorize(p.Role, sautiv1connect.ConsoleServiceListFollowUpsProcedure) {
+		fups, err := s.cfg.Store.ConsoleListFollowUps(ctx, defaultListLimit)
+		if err != nil {
+			return nil, mapConnectErr(err)
+		}
+		for _, f := range fups {
+			resp.FollowUps = append(resp.FollowUps, toFollowUpPB(f))
 		}
 	}
-	for _, f := range fups {
-		resp.FollowUps = append(resp.FollowUps, toFollowUpPB(f))
+	if Authorize(p.Role, sautiv1connect.ConsoleServiceListDSRsProcedure) {
+		dsrs, err := s.cfg.Store.ConsoleListDSRs(ctx, defaultListLimit)
+		if err != nil {
+			return nil, mapConnectErr(err)
+		}
+		for _, d := range dsrs {
+			resp.Dsrs = append(resp.Dsrs, toDSRPB(d, board.ServerTime))
+		}
 	}
-	for _, d := range dsrs {
-		resp.Dsrs = append(resp.Dsrs, toDSRPB(d, board.ServerTime))
-	}
-	for _, b := range breaches {
-		resp.Breaches = append(resp.Breaches, toBreachPB(b))
+	if Authorize(p.Role, sautiv1connect.ConsoleServiceListBreachesProcedure) {
+		breaches, err := s.cfg.Store.ConsoleListBreaches(ctx, defaultListLimit)
+		if err != nil {
+			return nil, mapConnectErr(err)
+		}
+		for _, b := range breaches {
+			resp.Breaches = append(resp.Breaches, toBreachPB(b))
+		}
 	}
 	warnBefore := board.ServerTime.Add(certExpiryWarning)
 	for _, r := range responders {
@@ -529,7 +543,10 @@ func (s *Service) RevealCallerPhone(ctx context.Context, req *v1.RevealCallerPho
 	}
 	plain, err := s.cfg.PhoneOpener.Open(ctx, rev.Sealed, aad)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, "unable to decrypt caller phone")
+		if s.cfg.Logger != nil {
+			s.cfg.Logger.Error("caller phone decryption failed after reveal authorization logged", "incident_id", id.String(), "staff_id", p.StaffID.String(), "err", err)
+		}
+		return nil, connect.NewError(connect.CodeInternal, "unable to decrypt caller phone after logging reveal attempt")
 	}
 	return &v1.RevealCallerPhoneResponse{
 		IncidentId: id.String(),
@@ -987,6 +1004,9 @@ func (s *Service) GetFinancingSummary(ctx context.Context, req *v1.GetFinancingS
 	}
 	inputs := make([]financing.IncidentCostInput, 0, len(recs))
 	for _, r := range recs {
+		if r.State == incident.StateMerged {
+			continue
+		}
 		inputs = append(inputs, financing.IncidentCostInput{
 			Category:            r.Category,
 			AgeBand:             r.AgeBand,
