@@ -5,8 +5,13 @@ WHERE c.kind = 'gazetteer'
 ORDER BY c.effective_from DESC, c.version DESC
 LIMIT 1;
 
+-- name: ListDispatchHubs :many
+SELECT id, hub_code, name_en, name_lg, phone, active FROM op.dispatch_hubs
+WHERE version = sqlc.arg(version)::text ORDER BY list_order;
+
 -- name: ListWards :many
-SELECT id, name_en, name_lg, centre_col, centre_row FROM op.wards
+SELECT id, name_en, name_lg, centre_col, centre_row, dhis2_orgunit_id, coalesce(dispatch_hub_id, '')::text AS dispatch_hub_id
+FROM op.wards
 WHERE version = sqlc.arg(version)::text ORDER BY menu_order;
 
 -- name: ListWardZones :many
@@ -30,5 +35,7 @@ SELECT id, ward_id, name_en, name_lg, lat, lon, zone_col, zone_row FROM op.stage
 WHERE version = sqlc.arg(version)::text ORDER BY list_order;
 
 -- name: ListFacilities :many
-SELECT id, name_en, name_lg, lat, lon, zone_col, zone_row, phone, forwarding_enabled FROM op.facilities
+SELECT id, name_en, name_lg, lat, lon, zone_col, zone_row, phone, forwarding_enabled,
+       mfl_code, dhis2_orgunit_id, facility_level, capabilities, operating_hours
+FROM op.facilities
 WHERE version = sqlc.arg(version)::text ORDER BY list_order;

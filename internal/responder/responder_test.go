@@ -58,3 +58,42 @@ func TestParseRole(t *testing.T) {
 		t.Fatal("unknown role accepted")
 	}
 }
+
+func TestCertificationExpiryAndQualifications(t *testing.T) {
+	r := ready()
+	future := now.Add(90 * 24 * time.Hour)
+	r.CertifiedUntil = &future
+	if err := r.Gates(now); err != nil {
+		t.Fatalf("valid CertifiedUntil refused: %v", err)
+	}
+	past := now.Add(-time.Minute)
+	r.CertifiedUntil = &past
+	if err := r.Gates(now); err == nil {
+		t.Fatal("expired CertifiedUntil passed Gates")
+	}
+	r.CertifiedUntil = &now
+	if err := r.Gates(now); err == nil {
+		t.Fatal("CertifiedUntil == now passed Gates")
+	}
+
+	valid := Qualifications{
+		CertifiedUntil:   &future,
+		Skills:           []string{"basic_first_aid", "bleeding_control", "newborn_warming"},
+		ScopeOfPractice:  "community_first_responder_bls",
+		CadreAffiliation: CadreVHT,
+	}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("valid qualifications refused: %v", err)
+	}
+	for name, q := range map[string]Qualifications{
+		"no_medication forbidden": {ScopeOfPractice: "vht_no_medication"},
+		"bad skill code":          {Skills: []string{"Bad Skill!"}},
+		"duplicate skill":         {Skills: []string{"bleeding_control", "bleeding_control"}},
+		"unknown cadre":           {CadreAffiliation: "surgeon"},
+		"bad scope code":          {ScopeOfPractice: "Free Text Scope"},
+	} {
+		if err := q.Validate(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

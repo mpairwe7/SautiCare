@@ -81,6 +81,7 @@ func BuildDispatch(ctx context.Context, o DispatchOptions) (Dispatch, error) {
 	if err != nil {
 		return Dispatch{}, err
 	}
+	params.CapabilityAwareForwarding = o.Config.Flags.CapabilityAwareForwarding
 	ranker, err := dispatch.NewRanker(o.Config.Dispatch.RankingOrder, o.Config.Dispatch.RankingVersion)
 	if err != nil {
 		return Dispatch{}, err

@@ -37,11 +37,12 @@ category:
 age_band:
   prompt: {en: "PENDING-TOOL1 Age of the person?", lg: "PENDING-TRANSLATION"}
   options:
-    - {value: under_5, label: {en: "Under 5", lg: "PENDING-TRANSLATION"}, child: true}
-    - {value: age_5_17, label: {en: "5 to 17", lg: "PENDING-TRANSLATION"}, child: true}
-    - {value: age_18_59, label: {en: "18 to 59", lg: "PENDING-TRANSLATION"}}
-    - {value: age_60_plus, label: {en: "60 or older", lg: "PENDING-TRANSLATION"}}
-    - {value: unknown, label: {en: "Not sure", lg: "PENDING-TRANSLATION"}}
+    - {value: under_5, label: {en: "Under 5", lg: "XXX <5"}, child: true}
+    - {value: age_5_17, label: {en: "5 to 17", lg: "XXX 5-17"}, child: true}
+    - {value: age_18_59, label: {en: "18 to 59", lg: "XXX 18-59"}}
+    - {value: age_60_plus, label: {en: "60 or older", lg: "XXX 60+"}}
+    - {value: unknown, label: {en: "Not sure", lg: "XXX ?"}}
+    - {value: newborn, label: {en: "Newborn (<1m)", lg: "XXX <1m"}, child: true}
 specific_danger:
   prompts:
     trauma: {en: "PENDING-TOOL1 Trauma danger question", lg: "PENDING-TRANSLATION"}

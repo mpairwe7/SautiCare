@@ -22,3 +22,12 @@
 - name: "Unknown age band does not change the rule"
   inputs: {danger: "no", category: "trauma", age_band: "unknown", specific_danger: "no"}
   severity: green
+- name: "Newborn with specific danger sign is red (ADR-0047)"
+  inputs: {danger: "no", category: "acute_medical", age_band: "newborn", specific_danger: "yes"}
+  severity: red
+- name: "Newborn with unknown danger is yellow under current clinical rules (ADR-0047)"
+  inputs: {danger: "unknown", category: "acute_medical", age_band: "newborn", specific_danger: "no"}
+  severity: yellow
+- name: "Newborn without danger sign stays green until Medical Director signs off any elevation"
+  inputs: {danger: "no", category: "acute_medical", age_band: "newborn", specific_danger: "no"}
+  severity: green

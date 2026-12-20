@@ -181,3 +181,42 @@ func TestRuntimeRolesCannotReachTrigramFunctions(t *testing.T) {
 		t.Fatal("op_intake called a pg_trgm function directly")
 	}
 }
+
+func TestGazetteerMoHReferenceRoundTripAndFreeze(t *testing.T) {
+	c := pgtest.Cluster(t)
+	doc := `
+version: "it-moh-1"
+status: placeholder
+dispatch_hubs:
+  - {id: hub_central, hub_code: "EMS-01", name: {en: "Central Hub", lg: "Central Hub"}, phone: "+12025550199", active: true}
+wards:
+  - {id: w01, name: {en: "Test Ward 1", lg: "Test Ward 1"}, centre: {lat: 0.3800, lon: 32.5600}, dhis2_orgunit_id: "OU_W01", dispatch_hub_id: hub_central}
+landmarks:
+  - {id: w01_l1, ward: w01, name: {en: "Market", lg: "Akatale"}, point: {lat: 0.3812, lon: 32.5588}, menu: 1}
+stages:
+  - {id: w01_stage, ward: w01, name: {en: "Stage 1", lg: "Siteegi 1"}, point: {lat: 0.3805, lon: 32.5595}}
+facilities:
+  - {id: hc_cemonc, name: {en: "CEmONC HC IV", lg: "CEmONC HC IV"}, point: {lat: 0.3790, lon: 32.5610}, forwarding_enabled: true, phone: "+12025550101", mfl_code: "MFL-100", dhis2_orgunit_id: "OU_F100", facility_level: hc4, capabilities: [bemonc, cemonc_9, theatre, blood_transfusion, emergency_unit], operating_hours: "24_7"}
+`
+	want, loaded, err := loadGaz(t, c, doc)
+	if err != nil || !loaded {
+		t.Fatalf("loadGaz: loaded=%v err=%v", loaded, err)
+	}
+	got, err := storeAs(t, c, "op_dispatch").Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("snapshot differs:\n got %+v\nwant %+v", got, want)
+	}
+	owner := c.Owner(t, pg.StoreOperational)
+	for _, q := range []string{
+		"UPDATE op.dispatch_hubs SET active = false",
+		"DELETE FROM op.dispatch_hubs",
+		"INSERT INTO op.dispatch_hubs (version, id, list_order, name_en, name_lg) VALUES ('it-moh-1', 'hub_late', 99, 'Late', 'Late')",
+	} {
+		if _, err := owner.Exec(context.Background(), q); err == nil || !strings.Contains(err.Error(), "frozen") {
+			t.Errorf("%s: err = %v, want frozen", q, err)
+		}
+	}
+}

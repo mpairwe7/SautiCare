@@ -107,6 +107,17 @@ type OpDispatchControlLog struct {
 	PayloadSalt []byte
 }
 
+type OpDispatchHub struct {
+	Version   string
+	ID        string
+	ListOrder int32
+	HubCode   string
+	NameEn    string
+	NameLg    string
+	Phone     string
+	Active    bool
+}
+
 type OpDispatchTimer struct {
 	IncidentID pgtype.UUID
 	DueAt      pgtype.Timestamptz
@@ -134,6 +145,11 @@ type OpFacility struct {
 	ZoneRow           int32
 	Phone             string
 	ForwardingEnabled bool
+	MflCode           string
+	Dhis2OrgunitID    string
+	FacilityLevel     string
+	Capabilities      []string
+	OperatingHours    string
 }
 
 type OpForward struct {
@@ -298,23 +314,27 @@ type OpOutbox struct {
 }
 
 type OpResponder struct {
-	ID              pgtype.UUID
-	Role            string
-	NameCt          []byte
-	NameKeyID       string
-	PhoneCt         []byte
-	PhoneKeyID      string
-	PhoneMac        []byte
-	PhoneMacKeyID   string
-	Ward            string
-	Stage           string
-	CertifiedAt     pgtype.Timestamptz
-	InsuredUntil    pgtype.Timestamptz
-	KitOk           bool
-	ResearchConsent bool
-	Status          string
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
+	ID               pgtype.UUID
+	Role             string
+	NameCt           []byte
+	NameKeyID        string
+	PhoneCt          []byte
+	PhoneKeyID       string
+	PhoneMac         []byte
+	PhoneMacKeyID    string
+	Ward             string
+	Stage            string
+	CertifiedAt      pgtype.Timestamptz
+	InsuredUntil     pgtype.Timestamptz
+	KitOk            bool
+	ResearchConsent  bool
+	Status           string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	CertifiedUntil   pgtype.Timestamptz
+	Skills           []string
+	ScopeOfPractice  string
+	CadreAffiliation string
 }
 
 type OpResponderMenuPin struct {
@@ -365,13 +385,15 @@ type OpUssdStep struct {
 }
 
 type OpWard struct {
-	Version   string
-	ID        string
-	MenuOrder int32
-	NameEn    string
-	NameLg    string
-	CentreCol int32
-	CentreRow int32
+	Version        string
+	ID             string
+	MenuOrder      int32
+	NameEn         string
+	NameLg         string
+	CentreCol      int32
+	CentreRow      int32
+	Dhis2OrgunitID string
+	DispatchHubID  *string
 }
 
 type OpWardZone struct {

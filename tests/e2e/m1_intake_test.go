@@ -163,7 +163,7 @@ func TestScenario3PoisoningIsYellow(t *testing.T) {
 		t.Fatalf("closing screen = %+v", done)
 	}
 	if p.Severity != incident.SevYellow || p.Category != "poisoning" || p.T[2] == nil || p.LastScreen != 8 ||
-		!strings.HasPrefix(p.LogicVersion, "tool1-placeholder-0.1+sha256:") || p.LocationQuality != incident.QualityLandmark {
+		!strings.HasPrefix(p.LogicVersion, "tool1-placeholder-0.2+sha256:") || p.LocationQuality != incident.QualityLandmark {
 		t.Fatalf("projection = %+v", p)
 	}
 	r.noDrift(t)

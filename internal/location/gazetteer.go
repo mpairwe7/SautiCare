@@ -36,6 +36,70 @@ const (
 // IDs become screen.answered values, so they follow the same code pattern.
 var idPattern = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 
+var externalCode = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+
+// FacilityLevel classifies a facility in Uganda's health-system tiers.
+type FacilityLevel string
+
+const (
+	FacilityLevelHC2               FacilityLevel = "hc2"
+	FacilityLevelHC3               FacilityLevel = "hc3"
+	FacilityLevelHC4               FacilityLevel = "hc4"
+	FacilityLevelCommunityHospital FacilityLevel = "community_hospital"
+	FacilityLevelGH                FacilityLevel = "gh"
+	FacilityLevelRRH               FacilityLevel = "rrh"
+	FacilityLevelNRH               FacilityLevel = "nrh"
+	FacilityLevelPNFP              FacilityLevel = "pnfp"
+	FacilityLevelPFP               FacilityLevel = "pfp"
+	FacilityLevelUnknown           FacilityLevel = "unknown"
+)
+
+// Facility capability codes aligned with MoH Strategic Plan II (2025/26-2029/30).
+const (
+	CapBEmONC           = "bemonc"
+	CapCEmONC9          = "cemonc_9"
+	CapTheatre          = "theatre"
+	CapBloodTransfusion = "blood_transfusion"
+	CapNICU             = "nicu"
+	CapNewbornLevel2    = "newborn_level2"
+	CapETAT             = "etat"
+	CapEmergencyUnit    = "emergency_unit"
+	CapICU              = "icu"
+	CapOxygen           = "oxygen"
+	CapSickleCell       = "sickle_cell"
+)
+
+var validFacilityLevels = []FacilityLevel{
+	FacilityLevelHC2, FacilityLevelHC3, FacilityLevelHC4, FacilityLevelCommunityHospital,
+	FacilityLevelGH, FacilityLevelRRH, FacilityLevelNRH, FacilityLevelPNFP, FacilityLevelPFP,
+	FacilityLevelUnknown,
+}
+
+var validCapabilities = []string{
+	CapBEmONC, CapCEmONC9, CapTheatre, CapBloodTransfusion, CapNICU, CapNewbornLevel2,
+	CapETAT, CapEmergencyUnit, CapICU, CapOxygen, CapSickleCell,
+}
+
+// OperatingHours describes facility availability.
+type OperatingHours string
+
+const (
+	Hours24x7    OperatingHours = "24_7"
+	HoursDaytime OperatingHours = "daytime"
+	HoursUnknown OperatingHours = "unknown"
+)
+
+var validOperatingHours = []OperatingHours{Hours24x7, HoursDaytime, HoursUnknown}
+
+// DispatchHub is a regional MoH Call and Dispatch Center (ADR-0045).
+type DispatchHub struct {
+	ID      string
+	HubCode string
+	Name    Names
+	Phone   string
+	Active  bool
+}
+
 // Names holds a place name in each caller language.
 type Names struct {
 	EN string `yaml:"en"`
@@ -52,10 +116,12 @@ type Point struct {
 // when only the ward is known: its centre, any listed zones and the cells of
 // its landmarks, sorted.
 type Ward struct {
-	ID     string
-	Name   Names
-	Centre Cell
-	Zones  []Cell
+	ID             string
+	Name           Names
+	Centre         Cell
+	Zones          []Cell
+	DHIS2OrgUnitID string
+	DispatchHubID  string
 }
 
 // Landmark is one gazetteer landmark. Menu is its position (1-5) on the ward's
@@ -75,12 +141,13 @@ type Landmark struct {
 // reference data with no personal data, agreed with ward leadership, versioned
 // and frozen during the study window (Build Prompt §9, §12).
 type File struct {
-	Version    string
-	Status     string
-	Wards      []Ward
-	Landmarks  []Landmark
-	Stages     []Stage
-	Facilities []Facility
+	Version      string
+	Status       string
+	DispatchHubs []DispatchHub
+	Wards        []Ward
+	Landmarks    []Landmark
+	Stages       []Stage
+	Facilities   []Facility
 }
 
 // Stage is a boda-boda stage where transporters wait; a responder's stage
@@ -103,6 +170,16 @@ type Facility struct {
 	Cell              Cell
 	Phone             string
 	ForwardingEnabled bool
+	MFLCode           string
+	DHIS2OrgUnitID    string
+	Level             FacilityLevel
+	Capabilities      []string
+	OperatingHours    OperatingHours
+}
+
+// HasCapability reports whether f declares capability cap.
+func (f Facility) HasCapability(cap string) bool {
+	return slices.Contains(f.Capabilities, cap)
 }
 
 var facilityPhone = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
@@ -124,13 +201,22 @@ type Gazetteer interface {
 }
 
 type rawFile struct {
-	Version string `yaml:"version"`
-	Status  string `yaml:"status"`
-	Wards   []struct {
-		ID     string `yaml:"id"`
-		Name   Names  `yaml:"name"`
-		Centre Point  `yaml:"centre"`
-		Zones  []Cell `yaml:"zones"`
+	Version      string `yaml:"version"`
+	Status       string `yaml:"status"`
+	DispatchHubs []struct {
+		ID      string `yaml:"id"`
+		HubCode string `yaml:"hub_code"`
+		Name    Names  `yaml:"name"`
+		Phone   string `yaml:"phone"`
+		Active  bool   `yaml:"active"`
+	} `yaml:"dispatch_hubs"`
+	Wards []struct {
+		ID             string `yaml:"id"`
+		Name           Names  `yaml:"name"`
+		Centre         Point  `yaml:"centre"`
+		Zones          []Cell `yaml:"zones"`
+		DHIS2OrgUnitID string `yaml:"dhis2_orgunit_id"`
+		DispatchHubID  string `yaml:"dispatch_hub_id"`
 	} `yaml:"wards"`
 	Landmarks []struct {
 		ID      string   `yaml:"id"`
@@ -147,11 +233,16 @@ type rawFile struct {
 		Point Point  `yaml:"point"`
 	} `yaml:"stages"`
 	Facilities []struct {
-		ID                string `yaml:"id"`
-		Name              Names  `yaml:"name"`
-		Point             Point  `yaml:"point"`
-		Phone             string `yaml:"phone"`
-		ForwardingEnabled bool   `yaml:"forwarding_enabled"`
+		ID                string   `yaml:"id"`
+		Name              Names    `yaml:"name"`
+		Point             Point    `yaml:"point"`
+		Phone             string   `yaml:"phone"`
+		ForwardingEnabled bool     `yaml:"forwarding_enabled"`
+		MFLCode           string   `yaml:"mfl_code"`
+		DHIS2OrgUnitID    string   `yaml:"dhis2_orgunit_id"`
+		FacilityLevel     string   `yaml:"facility_level"`
+		Capabilities      []string `yaml:"capabilities"`
+		OperatingHours    string   `yaml:"operating_hours"`
 	} `yaml:"facilities"`
 }
 
@@ -191,7 +282,31 @@ func ParseFile(data []byte) (File, error) {
 	}
 	f := File{Version: raw.Version, Status: raw.Status}
 	wardIdx := map[string]int{}
+	hubSeen := map[string]bool{}
 	seen := map[string]bool{}
+	for _, h := range raw.DispatchHubs {
+		if err := validID(h.ID); err != nil {
+			return File{}, err
+		}
+		if seen[h.ID] {
+			return File{}, fmt.Errorf("location: duplicate id %s", h.ID)
+		}
+		seen[h.ID] = true
+		hubSeen[h.ID] = true
+		if err := validNames(h.ID, h.Name); err != nil {
+			return File{}, err
+		}
+		if h.HubCode != "" && !externalCode.MatchString(h.HubCode) {
+			return File{}, fmt.Errorf("location: hub %s hub_code %q must be an alphanumeric code", h.ID, h.HubCode)
+		}
+		if h.Phone != "" && !facilityPhone.MatchString(h.Phone) {
+			return File{}, fmt.Errorf("location: hub %s phone must be E.164", h.ID)
+		}
+		if h.Active && h.Phone == "" {
+			return File{}, fmt.Errorf("location: active hub %s must have a phone", h.ID)
+		}
+		f.DispatchHubs = append(f.DispatchHubs, DispatchHub{ID: h.ID, HubCode: h.HubCode, Name: h.Name, Phone: h.Phone, Active: h.Active})
+	}
 	for _, w := range raw.Wards {
 		if err := validID(w.ID); err != nil {
 			return File{}, err
@@ -203,12 +318,19 @@ func ParseFile(data []byte) (File, error) {
 		if err := validNames(w.ID, w.Name); err != nil {
 			return File{}, err
 		}
+		if w.DHIS2OrgUnitID != "" && !externalCode.MatchString(w.DHIS2OrgUnitID) {
+			return File{}, fmt.Errorf("location: ward %s dhis2_orgunit_id %q invalid", w.ID, w.DHIS2OrgUnitID)
+		}
+		if w.DispatchHubID != "" && !hubSeen[w.DispatchHubID] {
+			return File{}, fmt.Errorf("location: ward %s names unknown dispatch hub %q", w.ID, w.DispatchHubID)
+		}
 		centre, err := CellAt(w.Centre.Lat, w.Centre.Lon)
 		if err != nil {
 			return File{}, fmt.Errorf("location: ward %s centre: %w", w.ID, err)
 		}
 		wardIdx[w.ID] = len(f.Wards)
-		f.Wards = append(f.Wards, Ward{ID: w.ID, Name: w.Name, Centre: centre, Zones: append([]Cell{centre}, w.Zones...)})
+		f.Wards = append(f.Wards, Ward{ID: w.ID, Name: w.Name, Centre: centre, Zones: append([]Cell{centre}, w.Zones...),
+			DHIS2OrgUnitID: w.DHIS2OrgUnitID, DispatchHubID: w.DispatchHubID})
 	}
 	menuSlots := map[string]map[int]bool{}
 	for _, l := range raw.Landmarks {
@@ -296,8 +418,39 @@ func ParseFile(data []byte) (File, error) {
 		if err != nil {
 			return File{}, fmt.Errorf("location: facility %s: %w", fc.ID, err)
 		}
+		if fc.MFLCode != "" && !externalCode.MatchString(fc.MFLCode) {
+			return File{}, fmt.Errorf("location: facility %s mfl_code %q invalid", fc.ID, fc.MFLCode)
+		}
+		if fc.DHIS2OrgUnitID != "" && !externalCode.MatchString(fc.DHIS2OrgUnitID) {
+			return File{}, fmt.Errorf("location: facility %s dhis2_orgunit_id %q invalid", fc.ID, fc.DHIS2OrgUnitID)
+		}
+		level := FacilityLevelUnknown
+		if fc.FacilityLevel != "" {
+			level = FacilityLevel(fc.FacilityLevel)
+			if !slices.Contains(validFacilityLevels, level) {
+				return File{}, fmt.Errorf("location: facility %s unknown level %q", fc.ID, fc.FacilityLevel)
+			}
+		}
+		hours := HoursUnknown
+		if fc.OperatingHours != "" {
+			hours = OperatingHours(fc.OperatingHours)
+			if !slices.Contains(validOperatingHours, hours) {
+				return File{}, fmt.Errorf("location: facility %s unknown operating_hours %q", fc.ID, fc.OperatingHours)
+			}
+		}
+		var caps []string
+		for _, c := range fc.Capabilities {
+			if !slices.Contains(validCapabilities, c) {
+				return File{}, fmt.Errorf("location: facility %s unknown capability %q", fc.ID, c)
+			}
+			if slices.Contains(caps, c) {
+				return File{}, fmt.Errorf("location: facility %s duplicate capability %q", fc.ID, c)
+			}
+			caps = append(caps, c)
+		}
 		f.Facilities = append(f.Facilities, Facility{ID: fc.ID, Name: fc.Name, Point: fc.Point, Cell: cell,
-			Phone: fc.Phone, ForwardingEnabled: fc.ForwardingEnabled})
+			Phone: fc.Phone, ForwardingEnabled: fc.ForwardingEnabled, MFLCode: fc.MFLCode, DHIS2OrgUnitID: fc.DHIS2OrgUnitID,
+			Level: level, Capabilities: caps, OperatingHours: hours})
 	}
 	for i := range f.Wards {
 		z := f.Wards[i].Zones
@@ -340,6 +493,25 @@ func (f File) Stage(id string) (Stage, bool) {
 		}
 	}
 	return Stage{}, false
+}
+
+// DispatchHub returns the dispatch hub with the given ID.
+func (f File) DispatchHub(id string) (DispatchHub, bool) {
+	for _, h := range f.DispatchHubs {
+		if h.ID == id {
+			return h, true
+		}
+	}
+	return DispatchHub{}, false
+}
+
+// HubForWard returns the regional dispatch hub bound to wardID, if any.
+func (f File) HubForWard(wardID string) (DispatchHub, bool) {
+	w, ok := f.Ward(wardID)
+	if !ok || w.DispatchHubID == "" {
+		return DispatchHub{}, false
+	}
+	return f.DispatchHub(w.DispatchHubID)
 }
 
 // Menu returns a ward's screen 7 menu landmarks in menu order.

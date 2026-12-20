@@ -66,6 +66,8 @@ type Snapshot struct {
 	IncidentID      uuid.UUID
 	State           incident.State
 	Severity        incident.Severity
+	Category        string
+	AgeBand         string
 	DispatchedAt    *time.Time
 	RedSince        *time.Time     // when the incident became red, if it is
 	Zone            *incident.Zone // for a ward-level location, the ward's centre
