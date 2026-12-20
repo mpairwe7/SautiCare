@@ -54,6 +54,30 @@ type OpAvailability struct {
 	RemindedAt  pgtype.Timestamptz
 }
 
+type OpAvailabilityClock struct {
+	ID        bool
+	Version   int64
+	ChangedAt pgtype.Timestamptz
+}
+
+type OpBreachRegister struct {
+	ID                  pgtype.UUID
+	SummaryCode         string
+	Severity            string
+	Status              string
+	DetectedAt          pgtype.Timestamptz
+	Due24h              pgtype.Timestamptz
+	Due48h              pgtype.Timestamptz
+	Due72h              pgtype.Timestamptz
+	Due7d               pgtype.Timestamptz
+	ContainedAt         pgtype.Timestamptz
+	NotifiedAuthorityAt pgtype.Timestamptz
+	NotifiedSubjectsAt  pgtype.Timestamptz
+	ClosedAt            pgtype.Timestamptz
+	OwnerStaffID        pgtype.UUID
+	UpdatedAt           pgtype.Timestamptz
+}
+
 type OpBridgeCall struct {
 	ID          pgtype.UUID
 	IncidentID  pgtype.UUID
@@ -78,6 +102,17 @@ type OpConfigVersion struct {
 	EffectiveFrom pgtype.Timestamptz
 	AmendmentRef  *string
 	AmendmentDate pgtype.Date
+}
+
+type OpConsoleSession struct {
+	IDHash      []byte
+	StaffID     pgtype.UUID
+	Role        string
+	DisplayName string
+	DpopJkt     string
+	CreatedAt   pgtype.Timestamptz
+	LastSeenAt  pgtype.Timestamptz
+	ExpiresAt   pgtype.Timestamptz
 }
 
 type OpCoordinatorCall struct {
@@ -125,6 +160,20 @@ type OpDispatchTimer struct {
 	LeaseUntil pgtype.Timestamptz
 }
 
+type OpDsrRequest struct {
+	ID             pgtype.UUID
+	RequestType    string
+	Status         string
+	IncidentID     pgtype.UUID
+	SubjectRef     string
+	ResolutionCode string
+	ReceivedAt     pgtype.Timestamptz
+	DueAt          pgtype.Timestamptz
+	ResolvedAt     pgtype.Timestamptz
+	StaffID        pgtype.UUID
+	UpdatedAt      pgtype.Timestamptz
+}
+
 type OpEventKey struct {
 	IncidentID pgtype.UUID
 	IdemKey    string
@@ -150,6 +199,20 @@ type OpFacility struct {
 	FacilityLevel     string
 	Capabilities      []string
 	OperatingHours    string
+}
+
+type OpFollowUp struct {
+	IncidentID    pgtype.UUID
+	ConsentStatus string
+	WaiverReason  *string
+	Status        string
+	AttemptCount  int32
+	LateContact   bool
+	OutcomeCode   string
+	LastAttemptAt pgtype.Timestamptz
+	NextAttemptAt pgtype.Timestamptz
+	UpdatedBy     pgtype.UUID
+	UpdatedAt     pgtype.Timestamptz
 }
 
 type OpForward struct {
@@ -342,6 +405,15 @@ type OpResponderMenuPin struct {
 	ResponderID pgtype.UUID
 	AlertID     pgtype.UUID
 	PinnedAt    pgtype.Timestamptz
+}
+
+type OpRevealLog struct {
+	ID          pgtype.UUID
+	IncidentID  pgtype.UUID
+	StaffID     pgtype.UUID
+	Reason      string
+	RevealedAt  pgtype.Timestamptz
+	PayloadSalt []byte
 }
 
 type OpSession struct {

@@ -1,0 +1,608 @@
+package consoleapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"uuid"
+
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
+
+	"sautihealth.com/sauti/internal/consent"
+	"sautihealth.com/sauti/internal/crypto"
+	"sautihealth.com/sauti/internal/dispatch"
+	"sautihealth.com/sauti/internal/dsr"
+	"sautihealth.com/sauti/internal/financing"
+	"sautihealth.com/sauti/internal/followup"
+	"sautihealth.com/sauti/internal/incident"
+	"sautihealth.com/sauti/internal/location"
+	v1 "sautihealth.com/sauti/internal/platform/consoleapi/gen/sauti/v1"
+	"sautihealth.com/sauti/internal/platform/consoleapi/gen/sauti/v1/sautiv1connect"
+	"sautihealth.com/sauti/internal/platform/oidc"
+	"sautihealth.com/sauti/internal/platform/pg/opstore"
+	"sautihealth.com/sauti/internal/reporting"
+	"sautihealth.com/sauti/internal/responder"
+)
+
+type fakeOpener struct{ plain []byte }
+
+func (f fakeOpener) Open(_ context.Context, _ crypto.Sealed, _ crypto.AAD) ([]byte, error) {
+	return f.plain, nil
+}
+
+type fakeReporting struct {
+	recs []reporting.IncidentRecord
+}
+
+func (f fakeReporting) ReportingFacts(_ context.Context, _, _ time.Time) ([]reporting.IncidentRecord, []reporting.ControlEvent, error) {
+	return f.recs, nil, nil
+}
+
+type fakeStore struct {
+	mu       sync.Mutex
+	sessions map[string]opstore.ConsoleSession
+	reveals  int
+	cursor   int64
+	delErr   error
+	incID    uuid.UUID
+	ref      incident.Reference
+	control  opstore.ConsoleDispatchControl
+}
+
+func newFakeStore() *fakeStore {
+	return &fakeStore{
+		sessions: map[string]opstore.ConsoleSession{},
+		incID:    uuid.NewV7(),
+		ref:      "SA-2026-0001",
+	}
+}
+
+func (f *fakeStore) ConsoleBoardCursor(_ context.Context) (opstore.ConsoleBoardCursor, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return opstore.ConsoleBoardCursor{IncidentCount: f.cursor}, nil
+}
+
+func (f *fakeStore) ConsoleBoardSnapshot(_ context.Context, _ bool, _ int) (opstore.ConsoleBoardSnapshot, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return opstore.ConsoleBoardSnapshot{
+		Cursor:     opstore.ConsoleBoardCursor{IncidentCount: f.cursor},
+		Control:    f.control,
+		ServerTime: time.Now().UTC(),
+		Counts:     opstore.ConsoleTaskCounts{LocationCallbacks: 1},
+		Incidents: []opstore.ConsoleIncident{{
+			ID: f.incID, Reference: f.ref, Channel: "ussd_at", State: incident.StateDispatching,
+			Severity: incident.SevRed, Category: "obstetric", Ward: "w01", Flags: []string{"needs_location_callback"}, T1: time.Now().UTC(),
+		}},
+	}, nil
+}
+
+func (f *fakeStore) ConsoleIncidentDetail(_ context.Context, id uuid.UUID) (opstore.ConsoleIncidentDetail, error) {
+	if id != f.incID {
+		return opstore.ConsoleIncidentDetail{}, incident.ErrNotFound
+	}
+	return opstore.ConsoleIncidentDetail{
+		Incident: opstore.ConsoleIncident{ID: f.incID, Reference: f.ref, State: incident.StateDispatching, T1: time.Now().UTC()},
+	}, nil
+}
+
+func (f *fakeStore) ConsoleListControlLog(_ context.Context, _ int) ([]opstore.ConsoleControlEntry, error) {
+	return nil, nil
+}
+func (f *fakeStore) ConsoleListLocationCallbacks(_ context.Context, _ int) ([]opstore.ConsoleLocationCallback, error) {
+	return []opstore.ConsoleLocationCallback{{
+		IncidentID: f.incID, Reference: f.ref, Severity: incident.SevRed, T1: time.Now().UTC(),
+	}}, nil
+}
+func (f *fakeStore) ConsoleListRevealLog(_ context.Context, _ int) ([]opstore.ConsoleRevealEntry, error) {
+	return nil, nil
+}
+func (f *fakeStore) ConsoleRevealCallerPhone(_ context.Context, id uuid.UUID, reason string, _ uuid.UUID) (opstore.ConsoleRevealedPhone, error) {
+	if id != f.incID || reason == "" {
+		return opstore.ConsoleRevealedPhone{}, incident.ErrNotFound
+	}
+	f.mu.Lock()
+	f.reveals++
+	f.mu.Unlock()
+	return opstore.ConsoleRevealedPhone{
+		SessionID:  uuid.NewV7(),
+		Sealed:     crypto.Sealed{Ciphertext: []byte("ct"), KeyID: "dev:1"},
+		RevealedAt: time.Now().UTC(),
+	}, nil
+}
+func (f *fakeStore) ConsoleAcknowledgeEscalation(_ context.Context, _ uuid.UUID, _ int64, _ uuid.UUID) error {
+	return nil
+}
+func (f *fakeStore) ConsoleListResponders(_ context.Context) ([]responder.Responder, error) {
+	return nil, nil
+}
+func (f *fakeStore) ConsoleListFollowUps(_ context.Context, _ int) ([]opstore.ConsoleFollowUp, error) {
+	return []opstore.ConsoleFollowUp{{IncidentID: f.incID, Reference: f.ref, Status: followup.StatusQueued}}, nil
+}
+func (f *fakeStore) ConsoleSetFollowUpConsent(_ context.Context, id uuid.UUID, cs consent.Status, _ consent.WaiverReason, staff uuid.UUID) (opstore.ConsoleFollowUp, error) {
+	return opstore.ConsoleFollowUp{IncidentID: id, ConsentStatus: cs, Status: followup.StatusQueued, UpdatedBy: staff, UpdatedAt: time.Now().UTC()}, nil
+}
+func (f *fakeStore) ConsoleRecordFollowUpAttempt(_ context.Context, id uuid.UUID, _ followup.AttemptOutcome, _ string, staff uuid.UUID) (opstore.ConsoleFollowUp, error) {
+	return opstore.ConsoleFollowUp{IncidentID: id, Status: followup.StatusQueued, AttemptCount: 1, UpdatedBy: staff, UpdatedAt: time.Now().UTC()}, nil
+}
+func (f *fakeStore) ConsoleListDSRs(_ context.Context, _ int) ([]opstore.ConsoleDSR, error) {
+	return []opstore.ConsoleDSR{{ID: uuid.NewV7(), RequestType: dsr.TypeAccess, Status: dsr.StatusReceived, SubjectRef: "S1"}}, nil
+}
+func (f *fakeStore) ConsoleCreateDSR(_ context.Context, rt dsr.RequestType, _ *uuid.UUID, ref string, staff uuid.UUID) (opstore.ConsoleDSR, error) {
+	now := time.Now().UTC()
+	return opstore.ConsoleDSR{ID: uuid.NewV7(), RequestType: rt, Status: dsr.StatusReceived, SubjectRef: ref, ReceivedAt: now, DueAt: dsr.DueAt(now), StaffID: staff, UpdatedAt: now}, nil
+}
+func (f *fakeStore) ConsoleAdvanceDSR(_ context.Context, id uuid.UUID, st dsr.Status, _ string, staff uuid.UUID) (opstore.ConsoleDSR, error) {
+	return opstore.ConsoleDSR{ID: id, Status: st, StaffID: staff, UpdatedAt: time.Now().UTC()}, nil
+}
+func (f *fakeStore) ConsoleListBreaches(_ context.Context, _ int) ([]opstore.ConsoleBreach, error) {
+	return []opstore.ConsoleBreach{{ID: uuid.NewV7(), SummaryCode: "BR-1", Severity: dsr.SeverityHigh, Status: dsr.BreachOpen}}, nil
+}
+func (f *fakeStore) ConsoleRecordBreach(_ context.Context, code string, sev dsr.BreachSeverity, staff uuid.UUID) (opstore.ConsoleBreach, error) {
+	now := time.Now().UTC()
+	tm := dsr.ComputeBreachTimers(now)
+	return opstore.ConsoleBreach{ID: uuid.NewV7(), SummaryCode: code, Severity: sev, Status: dsr.BreachOpen, DetectedAt: now, Due24h: tm.Due24h, Due48h: tm.Due48h, Due72h: tm.Due72h, Due7d: tm.Due7d, OwnerStaffID: staff, UpdatedAt: now}, nil
+}
+func (f *fakeStore) ConsoleUpdateBreachStage(_ context.Context, id uuid.UUID, st dsr.BreachStatus, staff uuid.UUID) (opstore.ConsoleBreach, error) {
+	return opstore.ConsoleBreach{ID: id, Status: st, OwnerStaffID: staff, UpdatedAt: time.Now().UTC()}, nil
+}
+func (f *fakeStore) ConsoleUpsertSession(_ context.Context, hash []byte, sess opstore.ConsoleSession) error {
+	f.mu.Lock()
+	f.sessions[string(hash)] = sess
+	f.mu.Unlock()
+	return nil
+}
+func (f *fakeStore) ConsoleLookupSession(_ context.Context, hash []byte) (opstore.ConsoleSession, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.sessions[string(hash)]
+	return s, ok, nil
+}
+func (f *fakeStore) ConsoleDeleteSession(_ context.Context, hash []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.delErr != nil {
+		return f.delErr
+	}
+	delete(f.sessions, string(hash))
+	return nil
+}
+func (f *fakeStore) ConsoleGazetteerSnapshot(_ context.Context) (opstore.ConsoleGazetteer, error) {
+	return opstore.ConsoleGazetteer{Version: "test-v1", Status: "placeholder"}, nil
+}
+func (f *fakeStore) DispatchSurge(_ context.Context) (dispatch.Surge, error) {
+	return dispatch.Surge{}, nil
+}
+func (f *fakeStore) SuspendDispatch(_ context.Context, reason string, staff uuid.UUID) (bool, error) {
+	f.mu.Lock()
+	f.control = opstore.ConsoleDispatchControl{Suspended: true, Reason: reason, StaffID: &staff, ChangedAt: time.Now().UTC()}
+	f.mu.Unlock()
+	return true, nil
+}
+func (f *fakeStore) ResumeDispatch(_ context.Context, reason string, staff uuid.UUID) (bool, error) {
+	f.mu.Lock()
+	f.control = opstore.ConsoleDispatchControl{Suspended: false, Reason: reason, StaffID: &staff, ChangedAt: time.Now().UTC()}
+	f.mu.Unlock()
+	return true, nil
+}
+func (f *fakeStore) SplitIncident(_ context.Context, _, _, _ uuid.UUID) error { return nil }
+func (f *fakeStore) AlertHistoryFor(_ context.Context, _ uuid.UUID, _ int) ([]dispatch.AlertHistory, error) {
+	return nil, nil
+}
+func (f *fakeStore) SetGates(_ context.Context, _ uuid.UUID, _ responder.Gates) error { return nil }
+func (f *fakeStore) SetQualifications(_ context.Context, _ uuid.UUID, _ responder.Qualifications) error {
+	return nil
+}
+func (f *fakeStore) SetAvailability(_ context.Context, _ uuid.UUID, _ bool, _ string) (responder.Period, error) {
+	return responder.Period{}, nil
+}
+
+func loginCookie(t *testing.T, baseURL, role string) *http.Cookie {
+	t.Helper()
+	body, _ := json.Marshal(map[string]string{"role": role})
+	req, _ := http.NewRequest(http.MethodPost, baseURL+"/auth/dev-login", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("dev-login status %d", resp.StatusCode)
+	}
+	for _, c := range resp.Cookies() {
+		if c.Name == "sauti_session" {
+			return c
+		}
+	}
+	t.Fatal("missing sauti_session cookie")
+	return nil
+}
+
+func TestConsoleAPISecurityRBACRevealAndStream(t *testing.T) {
+	st := newFakeStore()
+	da, err := oidc.NewDevAuthenticator("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rates := financing.CostRates{
+		Currency: "UGX", UGXPerUSD: 3700, ResponderPayoutUGX: map[string]int64{"vht": 5000, "transporter": 10000},
+	}
+	h, err := NewHandler(ServerConfig{
+		Store:              st,
+		ReportingStore:     fakeReporting{},
+		PhoneOpener:        fakeOpener{plain: []byte("+256772111222")},
+		DevAuth:            da,
+		Gazetteer:          location.File{Version: "test-v1"},
+		CostRates:          rates,
+		HasCostRates:       true,
+		StreamPollInterval: 15 * time.Millisecond,
+		StreamKeepAlive:    200 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	// Unauthenticated RPC must be rejected with 401 and carry CSP + nosniff.
+	unauthReq, _ := http.NewRequest(http.MethodPost, srv.URL+sautiv1connect.ConsoleServiceGetBoardSnapshotProcedure, strings.NewReader("{}"))
+	unauthReq.Header.Set("Content-Type", "application/json")
+	unauthResp, err := http.DefaultClient.Do(unauthReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = unauthResp.Body.Close()
+	if unauthResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 unauthenticated, got %d", unauthResp.StatusCode)
+	}
+	if !strings.Contains(unauthResp.Header.Get("Content-Security-Policy"), "default-src 'self'") {
+		t.Fatalf("missing strict CSP header: %q", unauthResp.Header.Get("Content-Security-Policy"))
+	}
+	if got := unauthResp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("expected X-Content-Type-Options: nosniff, got %q", got)
+	}
+
+	csrfReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/auth/dev-login", strings.NewReader(`{"role":"coordinator"}`))
+	csrfReq.Header.Set("Origin", "https://evil.example")
+	csrfResp, err := http.DefaultClient.Do(csrfReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = csrfResp.Body.Close()
+	if csrfResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 CSRF rejection, got %d", csrfResp.StatusCode)
+	}
+
+	obsCookie := loginCookie(t, srv.URL, "readonly_observer")
+	obsClient := sautiv1connect.NewConsoleServiceClient(connect.NewClient(
+		connecthttp.NewTransport(&http.Client{Transport: cookieRT{cookie: obsCookie}}, srv.URL, connecthttp.WithProtoJSON()),
+	))
+	if _, err := obsClient.RevealCallerPhone(context.Background(), &v1.RevealCallerPhoneRequest{
+		IncidentId: st.incID.String(), Reason: v1.RevealReason_REVEAL_REASON_CALLBACK,
+	}); err == nil {
+		t.Fatal("readonly_observer must not reveal phone")
+	} else {
+		var ce *connect.Error
+		if !errors.As(err, &ce) || ce.Code() != connect.CodePermissionDenied {
+			t.Fatalf("expected PermissionDenied, got %v", err)
+		}
+	}
+	if _, err := obsClient.SuspendDispatch(context.Background(), &v1.SuspendDispatchRequest{Reason: "test"}); err == nil {
+		t.Fatal("readonly_observer must not suspend dispatch")
+	} else {
+		var ce *connect.Error
+		if !errors.As(err, &ce) || ce.Code() != connect.CodePermissionDenied {
+			t.Fatalf("expected PermissionDenied for SuspendDispatch, got %v", err)
+		}
+	}
+	obsTasks, err := obsClient.ListTasks(context.Background(), &v1.ListTasksRequest{})
+	if err != nil {
+		t.Fatalf("readonly_observer ListTasks failed: %v", err)
+	}
+	if len(obsTasks.GetFollowUps()) != 0 || len(obsTasks.GetDsrs()) != 0 || len(obsTasks.GetBreaches()) != 0 {
+		t.Fatalf("readonly_observer received unauthorized task queues: %+v", obsTasks)
+	}
+	piCookie := loginCookie(t, srv.URL, "pi")
+	piClient := sautiv1connect.NewConsoleServiceClient(connect.NewClient(
+		connecthttp.NewTransport(&http.Client{Transport: cookieRT{cookie: piCookie}}, srv.URL, connecthttp.WithProtoJSON()),
+	))
+	piTasks, err := piClient.ListTasks(context.Background(), &v1.ListTasksRequest{})
+	if err != nil || len(piTasks.GetBreaches()) != 0 || len(piTasks.GetFollowUps()) != 1 {
+		t.Fatalf("pi ListTasks authorization mismatch: %+v err=%v", piTasks, err)
+	}
+
+	coordCookie := loginCookie(t, srv.URL, "coordinator")
+	coordHTTP := &http.Client{Transport: cookieRT{cookie: coordCookie}}
+	coordClient := sautiv1connect.NewConsoleServiceClient(connect.NewClient(
+		connecthttp.NewTransport(coordHTTP, srv.URL, connecthttp.WithProtoJSON()),
+	))
+	snapRes, err := coordClient.GetBoardSnapshot(context.Background(), &v1.GetBoardSnapshotRequest{})
+	if err != nil {
+		t.Fatalf("GetBoardSnapshot failed: %v", err)
+	}
+	if len(snapRes.GetSnapshot().GetIncidents()) != 1 || snapRes.GetSnapshot().GetTool4Status() != "pending" ||
+		snapRes.GetSnapshot().GetCapabilityAwareForwarding() || snapRes.GetSnapshot().GetTaskCounts().GetLocationCallbacks() != 1 {
+		t.Fatalf("unexpected snapshot: %+v", snapRes.GetSnapshot())
+	}
+	tasksRes, err := coordClient.ListTasks(context.Background(), &v1.ListTasksRequest{})
+	if err != nil || len(tasksRes.GetLocationCallbacks()) != 1 {
+		t.Fatalf("expected 1 location callback task, got %+v err=%v", tasksRes, err)
+	}
+
+	revRes, err := coordClient.RevealCallerPhone(context.Background(), &v1.RevealCallerPhoneRequest{
+		IncidentId: st.incID.String(), Reason: v1.RevealReason_REVEAL_REASON_CALLBACK,
+	})
+	if err != nil || revRes.GetPhoneE164() != "+256772111222" || revRes.GetTtlSeconds() != 60 {
+		t.Fatalf("RevealCallerPhone failed: res=%+v err=%v", revRes, err)
+	}
+	if st.reveals != 1 {
+		t.Fatalf("expected 1 reveal audit call, got %d", st.reveals)
+	}
+
+	sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	stream, err := coordClient.WatchBoard(sctx, &v1.WatchBoardRequest{})
+	if err != nil {
+		t.Fatalf("WatchBoard open failed: %v", err)
+	}
+	defer func() { _ = stream.Close() }()
+	first, err := stream.Receive()
+	if err != nil || first.GetSnapshot().GetSequence() == 0 {
+		t.Fatalf("WatchBoard first frame failed: %v", err)
+	}
+	st.mu.Lock()
+	st.cursor++
+	st.mu.Unlock()
+	second, err := stream.Receive()
+	if err != nil || second.GetSnapshot().GetSequence() <= first.GetSnapshot().GetSequence() {
+		t.Fatalf("WatchBoard update frame failed: %v", err)
+	}
+
+	// Failed session revocation returns 503 and preserves cookie/session.
+	st.mu.Lock()
+	st.delErr = errors.New("db unavailable")
+	st.mu.Unlock()
+	failLogoutReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/auth/logout", nil)
+	failLogoutReq.AddCookie(coordCookie)
+	failLogoutResp, err := http.DefaultClient.Do(failLogoutReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = failLogoutResp.Body.Close()
+	if failLogoutResp.StatusCode != http.StatusServiceUnavailable || len(failLogoutResp.Cookies()) != 0 {
+		t.Fatalf("failed logout must return 503 without clearing cookie, got %d cookies=%d", failLogoutResp.StatusCode, len(failLogoutResp.Cookies()))
+	}
+	st.mu.Lock()
+	st.delErr = nil
+	st.mu.Unlock()
+
+	logoutReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/auth/logout", nil)
+	logoutReq.AddCookie(coordCookie)
+	logoutResp, err := http.DefaultClient.Do(logoutReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = logoutResp.Body.Close()
+	_, err = stream.Receive()
+	var ce *connect.Error
+	if !errors.As(err, &ce) || ce.Code() != connect.CodeUnauthenticated {
+		t.Fatalf("expected WatchBoard Unauthenticated after logout, got %v", err)
+	}
+
+	// Re-login to verify MoH report and CSV endpoint.
+	coordCookie2 := loginCookie(t, srv.URL, "coordinator")
+	coordClient2 := sautiv1connect.NewConsoleServiceClient(connect.NewClient(
+		connecthttp.NewTransport(&http.Client{Transport: cookieRT{cookie: coordCookie2}}, srv.URL, connecthttp.WithProtoJSON()),
+	))
+	repRes, err := coordClient2.GetMoHReport(context.Background(), &v1.GetMoHReportRequest{FiscalYear: "FY2026/27"})
+	if err != nil || !repRes.GetObservedOnly() || repRes.GetOutcomesAvailable() {
+		t.Fatalf("GetMoHReport unexpected: %+v err=%v", repRes, err)
+	}
+	csvReq, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/reports/moh-sp2.csv?fy=FY2026/27", nil)
+	csvReq.AddCookie(coordCookie2)
+	csvResp, err := http.DefaultClient.Do(csvReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = csvResp.Body.Close()
+	if csvResp.StatusCode != http.StatusOK || !strings.HasPrefix(csvResp.Header.Get("Content-Type"), "text/csv") {
+		t.Fatalf("CSV endpoint unexpected: status=%d ct=%q", csvResp.StatusCode, csvResp.Header.Get("Content-Type"))
+	}
+}
+
+type cookieRT struct{ cookie *http.Cookie }
+
+func (c cookieRT) RoundTrip(r *http.Request) (*http.Response, error) {
+	clone := r.Clone(r.Context())
+	clone.AddCookie(c.cookie)
+	return http.DefaultTransport.RoundTrip(clone)
+}
+
+func TestOIDCCallbackRejectsMissingTxBindingCookie(t *testing.T) {
+	var idp *httptest.Server
+	idp = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(oidc.Discovery{
+			Issuer:                idp.URL,
+			AuthorizationEndpoint: idp.URL + "/auth",
+			TokenEndpoint:         idp.URL + "/token",
+			JWKSURI:               idp.URL + "/jwks",
+		})
+	}))
+	defer idp.Close()
+
+	verifier, err := oidc.NewVerifier(oidc.Config{
+		Issuer:            idp.URL,
+		ClientID:          "sauti-console",
+		RedirectURI:       "http://127.0.0.1/auth/callback",
+		AllowInsecureHTTP: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHandler(ServerConfig{Store: newFakeStore(), OIDC: verifier})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	noRedir := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	loginResp, err := noRedir.Get(srv.URL + "/auth/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = loginResp.Body.Close()
+	loc := loginResp.Header.Get("Location")
+	if loginResp.StatusCode != http.StatusFound || loc == "" {
+		t.Fatalf("expected 302 redirect from /auth/login, got %d %q", loginResp.StatusCode, loc)
+	}
+	var state string
+	for _, part := range strings.Split(strings.SplitN(loc, "?", 2)[1], "&") {
+		if after, ok := strings.CutPrefix(part, "state="); ok {
+			state = after
+		}
+	}
+	if state == "" {
+		t.Fatal("missing state in redirect URL")
+	}
+
+	// Replaying the state without the browser's binding cookie must fail with 401.
+	cbResp, err := http.Get(srv.URL + "/auth/callback?state=" + state + "&code=attacker-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = cbResp.Body.Close()
+	if cbResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 login-CSRF rejection without tx cookie, got %d", cbResp.StatusCode)
+	}
+}
+
+type expiringLookupStore struct {
+	*fakeStore
+	mu    sync.Mutex
+	calls int
+	expAt time.Time
+}
+
+func (e *expiringLookupStore) ConsoleLookupSession(ctx context.Context, h []byte) (opstore.ConsoleSession, bool, error) {
+	e.mu.Lock()
+	e.calls++
+	n := e.calls
+	exp := e.expAt
+	e.mu.Unlock()
+	if n == 1 {
+		return opstore.ConsoleSession{
+			StaffID:   uuid.NewV7(),
+			Role:      string(oidc.RoleCoordinator),
+			ExpiresAt: exp,
+		}, true, nil
+	}
+	<-ctx.Done()
+	return opstore.ConsoleSession{}, false, ctx.Err()
+}
+
+type deadlineWriter struct {
+	httptest.ResponseRecorder
+	mu        sync.Mutex
+	deadlines []time.Time
+}
+
+func (d *deadlineWriter) SetWriteDeadline(t time.Time) error {
+	d.mu.Lock()
+	d.deadlines = append(d.deadlines, t)
+	d.mu.Unlock()
+	return nil
+}
+
+func TestWatchBoardExpiryReturnsUnauthenticated(t *testing.T) {
+	st := &expiringLookupStore{
+		fakeStore: newFakeStore(),
+		expAt:     time.Now().UTC().Add(150 * time.Millisecond),
+	}
+	h, err := NewHandler(ServerConfig{
+		Store:              st,
+		StreamPollInterval: 10 * time.Millisecond,
+		StreamKeepAlive:    time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	cookie := &http.Cookie{Name: "sauti_session", Value: "test-tok"}
+	client := sautiv1connect.NewConsoleServiceClient(connect.NewClient(
+		connecthttp.NewTransport(&http.Client{Transport: cookieRT{cookie: cookie}}, srv.URL, connecthttp.WithProtoJSON()),
+	))
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	stream, err := client.WatchBoard(ctx, &v1.WatchBoardRequest{})
+	if err != nil {
+		t.Fatalf("WatchBoard open failed: %v", err)
+	}
+	defer func() { _ = stream.Close() }()
+	if _, err := stream.Receive(); err != nil {
+		t.Fatalf("expected initial snapshot before expiry, got %v", err)
+	}
+	_, err = stream.Receive()
+	var ce *connect.Error
+	if !errors.As(err, &ce) || ce.Code() != connect.CodeUnauthenticated {
+		t.Fatalf("expected CodeUnauthenticated on session expiry during DB cancel, got %v", err)
+	}
+}
+
+func TestSendWithDeadlineSetsAndClearsWriteDeadline(t *testing.T) {
+	dw := &deadlineWriter{}
+	rc := http.NewResponseController(dw)
+	ctx := withResponseController(context.Background(), rc)
+	called := false
+	err := sendWithDeadline(ctx, func(*v1.WatchBoardResponse) error {
+		called = true
+		return nil
+	}, &v1.WatchBoardResponse{})
+	if err != nil || !called {
+		t.Fatalf("sendWithDeadline failed: called=%v err=%v", called, err)
+	}
+	if len(dw.deadlines) != 2 || dw.deadlines[0].IsZero() || !dw.deadlines[1].IsZero() {
+		t.Fatalf("expected [non-zero, zero] write deadlines, got %v", dw.deadlines)
+	}
+}
+
+func TestGetFinancingSummaryMarksRBFPending(t *testing.T) {
+	svc := NewService(ServerConfig{
+		Store:          newFakeStore(),
+		ReportingStore: fakeReporting{},
+		CostRates: financing.CostRates{
+			Currency:                   "UGX",
+			UGXPerUSD:                  3700,
+			MonthlyHostingUGX:          100000,
+			MonthlyUSSDCodeUGX:         100000,
+			TrainingCostPerResponderUG: 50000,
+		},
+		HasCostRates: true,
+	})
+	ctx := oidc.WithPrincipal(context.Background(), oidc.Principal{
+		StaffID: uuid.NewV7(),
+		Role:    oidc.RoleCoordinator,
+	})
+	res, err := svc.GetFinancingSummary(ctx, &v1.GetFinancingSummaryRequest{
+		FiscalYear:   "FY2026/27",
+		MonthsActive: 3,
+	})
+	if err != nil {
+		t.Fatalf("GetFinancingSummary failed: %v", err)
+	}
+	if !strings.Contains(res.GetDisclaimer(), "M3 arrival corroboration is pending") {
+		t.Fatalf("expected disclaimer to flag pending M3 RBF corroboration, got %q", res.GetDisclaimer())
+	}
+}
