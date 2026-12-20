@@ -109,6 +109,45 @@ func (q *Queries) ConsoleBoardCursor(ctx context.Context) (ConsoleBoardCursorRow
 	return i, err
 }
 
+const consoleConsumePendingAuth = `-- name: ConsoleConsumePendingAuth :many
+SELECT p.nonce::text AS nonce, p.verifier::text AS verifier,
+       p.binding_hash::bytea AS binding_hash, p.expires_at::timestamptz AS expires_at
+FROM op.consume_console_pending_auth($1::bytea)
+    AS p(nonce, verifier, binding_hash, expires_at)
+`
+
+type ConsoleConsumePendingAuthRow struct {
+	Nonce       string
+	Verifier    string
+	BindingHash []byte
+	ExpiresAt   pgtype.Timestamptz
+}
+
+func (q *Queries) ConsoleConsumePendingAuth(ctx context.Context, stateHash []byte) ([]ConsoleConsumePendingAuthRow, error) {
+	rows, err := q.db.Query(ctx, consoleConsumePendingAuth, stateHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConsoleConsumePendingAuthRow
+	for rows.Next() {
+		var i ConsoleConsumePendingAuthRow
+		if err := rows.Scan(
+			&i.Nonce,
+			&i.Verifier,
+			&i.BindingHash,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const consoleCreateDSR = `-- name: ConsoleCreateDSR :one
 SELECT id, request_type, status, incident_id, subject_ref, resolution_code,
        received_at, due_at, resolved_at, staff_id, updated_at
@@ -179,6 +218,63 @@ func (q *Queries) ConsoleDispatchControl(ctx context.Context) (ConsoleDispatchCo
 		&i.Reason,
 		&i.StaffID,
 		&i.ChangedAt,
+	)
+	return i, err
+}
+
+const consoleGetResponderByID = `-- name: ConsoleGetResponderByID :one
+SELECT r.id, r.role, r.ward, r.stage, r.certified_at, r.certified_until,
+       r.insured_until, r.kit_ok, r.research_consent, r.status,
+       r.skills, r.scope_of_practice, r.cadre_affiliation,
+       lower(a.period)::timestamptz AS available_from,
+       upper(a.period)::timestamptz AS available_until
+FROM op.responders r
+LEFT JOIN LATERAL (
+    SELECT v.period FROM op.availability v
+    WHERE v.responder_id = r.id
+    ORDER BY (v.period @> now()) DESC, lower(v.period) DESC
+    LIMIT 1
+) a ON true
+WHERE r.id = $1::uuid
+`
+
+type ConsoleGetResponderByIDRow struct {
+	ID               pgtype.UUID
+	Role             string
+	Ward             string
+	Stage            string
+	CertifiedAt      pgtype.Timestamptz
+	CertifiedUntil   pgtype.Timestamptz
+	InsuredUntil     pgtype.Timestamptz
+	KitOk            bool
+	ResearchConsent  bool
+	Status           string
+	Skills           []string
+	ScopeOfPractice  string
+	CadreAffiliation string
+	AvailableFrom    pgtype.Timestamptz
+	AvailableUntil   pgtype.Timestamptz
+}
+
+func (q *Queries) ConsoleGetResponderByID(ctx context.Context, id pgtype.UUID) (ConsoleGetResponderByIDRow, error) {
+	row := q.db.QueryRow(ctx, consoleGetResponderByID, id)
+	var i ConsoleGetResponderByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Role,
+		&i.Ward,
+		&i.Stage,
+		&i.CertifiedAt,
+		&i.CertifiedUntil,
+		&i.InsuredUntil,
+		&i.KitOk,
+		&i.ResearchConsent,
+		&i.Status,
+		&i.Skills,
+		&i.ScopeOfPractice,
+		&i.CadreAffiliation,
+		&i.AvailableFrom,
+		&i.AvailableUntil,
 	)
 	return i, err
 }
@@ -322,7 +418,7 @@ const consoleListBreaches = `-- name: ConsoleListBreaches :many
 SELECT id, summary_code, severity, status, detected_at,
        due_24h, due_48h, due_72h, due_7d,
        contained_at, notified_authority_at, notified_subjects_at, closed_at,
-       owner_staff_id, updated_at
+       owner_staff_id, updated_at, pdpo_form7_ref, subject_notice_directive
 FROM op.breach_register
 ORDER BY
     CASE status WHEN 'closed' THEN 1 ELSE 0 END ASC,
@@ -355,6 +451,8 @@ func (q *Queries) ConsoleListBreaches(ctx context.Context, maxRows int32) ([]OpB
 			&i.ClosedAt,
 			&i.OwnerStaffID,
 			&i.UpdatedAt,
+			&i.PdpoForm7Ref,
+			&i.SubjectNoticeDirective,
 		); err != nil {
 			return nil, err
 		}
@@ -874,7 +972,7 @@ FROM op.responders r
 LEFT JOIN LATERAL (
     SELECT v.period FROM op.availability v
     WHERE v.responder_id = r.id
-    ORDER BY lower(v.period) DESC
+    ORDER BY (v.period @> now()) DESC, lower(v.period) DESC
     LIMIT 1
 ) a ON true
 ORDER BY r.role ASC, r.ward ASC, r.id ASC
@@ -1103,22 +1201,38 @@ func (q *Queries) ConsoleListWards(ctx context.Context, version string) ([]Conso
 
 const consoleLookupSession = `-- name: ConsoleLookupSession :many
 SELECT s.staff_id::uuid AS staff_id, s.role::text AS role,
-       s.display_name::text AS display_name, s.dpop_jkt::text AS dpop_jkt,
-       s.expires_at::timestamptz AS expires_at
-FROM op.lookup_console_session($1::bytea)
-    AS s(staff_id, role, display_name, dpop_jkt, expires_at)
+       s.display_name::text AS display_name, s.subject::text AS subject,
+       s.sid::text AS sid, s.dpop_jkt::text AS dpop_jkt,
+       s.auth_time::timestamptz AS auth_time, s.acr::text AS acr,
+       s.amr::text[] AS amr, s.expires_at::timestamptz AS expires_at,
+       s.idle_expires_at::timestamptz AS idle_expires_at
+FROM op.lookup_console_session_v2(
+    $1::bytea, $2::boolean, $3::int
+) AS s(staff_id, role, display_name, subject, sid, dpop_jkt, auth_time, acr, amr, expires_at, idle_expires_at)
 `
 
-type ConsoleLookupSessionRow struct {
-	StaffID     pgtype.UUID
-	Role        string
-	DisplayName string
-	DpopJkt     string
-	ExpiresAt   pgtype.Timestamptz
+type ConsoleLookupSessionParams struct {
+	IDHash      []byte
+	Touch       bool
+	IdleSeconds int32
 }
 
-func (q *Queries) ConsoleLookupSession(ctx context.Context, idHash []byte) ([]ConsoleLookupSessionRow, error) {
-	rows, err := q.db.Query(ctx, consoleLookupSession, idHash)
+type ConsoleLookupSessionRow struct {
+	StaffID       pgtype.UUID
+	Role          string
+	DisplayName   string
+	Subject       string
+	Sid           string
+	DpopJkt       string
+	AuthTime      pgtype.Timestamptz
+	Acr           string
+	Amr           []string
+	ExpiresAt     pgtype.Timestamptz
+	IdleExpiresAt pgtype.Timestamptz
+}
+
+func (q *Queries) ConsoleLookupSession(ctx context.Context, arg ConsoleLookupSessionParams) ([]ConsoleLookupSessionRow, error) {
+	rows, err := q.db.Query(ctx, consoleLookupSession, arg.IDHash, arg.Touch, arg.IdleSeconds)
 	if err != nil {
 		return nil, err
 	}
@@ -1130,8 +1244,14 @@ func (q *Queries) ConsoleLookupSession(ctx context.Context, idHash []byte) ([]Co
 			&i.StaffID,
 			&i.Role,
 			&i.DisplayName,
+			&i.Subject,
+			&i.Sid,
 			&i.DpopJkt,
+			&i.AuthTime,
+			&i.Acr,
+			&i.Amr,
 			&i.ExpiresAt,
+			&i.IdleExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1143,11 +1263,39 @@ func (q *Queries) ConsoleLookupSession(ctx context.Context, idHash []byte) ([]Co
 	return items, nil
 }
 
+const consolePutPendingAuth = `-- name: ConsolePutPendingAuth :exec
+SELECT op.put_console_pending_auth(
+    $1::bytea, $2::text, $3::text,
+    $4::bytea, $5::timestamptz, $6::int
+)
+`
+
+type ConsolePutPendingAuthParams struct {
+	StateHash   []byte
+	Nonce       string
+	Verifier    string
+	BindingHash []byte
+	ExpiresAt   pgtype.Timestamptz
+	MaxRows     int32
+}
+
+func (q *Queries) ConsolePutPendingAuth(ctx context.Context, arg ConsolePutPendingAuthParams) error {
+	_, err := q.db.Exec(ctx, consolePutPendingAuth,
+		arg.StateHash,
+		arg.Nonce,
+		arg.Verifier,
+		arg.BindingHash,
+		arg.ExpiresAt,
+		arg.MaxRows,
+	)
+	return err
+}
+
 const consoleRecordBreach = `-- name: ConsoleRecordBreach :one
 SELECT id, summary_code, severity, status, detected_at,
        due_24h, due_48h, due_72h, due_7d,
        contained_at, notified_authority_at, notified_subjects_at, closed_at,
-       owner_staff_id, updated_at
+       owner_staff_id, updated_at, pdpo_form7_ref, subject_notice_directive
 FROM op.record_breach(
     $1::text, $2::text, $3::uuid
 )
@@ -1178,6 +1326,8 @@ func (q *Queries) ConsoleRecordBreach(ctx context.Context, arg ConsoleRecordBrea
 		&i.ClosedAt,
 		&i.OwnerStaffID,
 		&i.UpdatedAt,
+		&i.PdpoForm7Ref,
+		&i.SubjectNoticeDirective,
 	)
 	return i, err
 }
@@ -1222,6 +1372,25 @@ func (q *Queries) ConsoleRecordFollowUpAttempt(ctx context.Context, arg ConsoleR
 	return i, err
 }
 
+const consoleRecordLogoutJTI = `-- name: ConsoleRecordLogoutJTI :one
+SELECT op.record_console_logout_jti(
+    $1::text, $2::text, $3::timestamptz
+)::boolean AS recorded
+`
+
+type ConsoleRecordLogoutJTIParams struct {
+	Issuer    string
+	Jti       string
+	ExpiresAt pgtype.Timestamptz
+}
+
+func (q *Queries) ConsoleRecordLogoutJTI(ctx context.Context, arg ConsoleRecordLogoutJTIParams) (bool, error) {
+	row := q.db.QueryRow(ctx, consoleRecordLogoutJTI, arg.Issuer, arg.Jti, arg.ExpiresAt)
+	var recorded bool
+	err := row.Scan(&recorded)
+	return recorded, err
+}
+
 const consoleRevealCallerPhone = `-- name: ConsoleRevealCallerPhone :one
 SELECT r.session_id::uuid AS session_id, r.phone_ct::bytea AS phone_ct,
        r.phone_key_id::text AS phone_key_id, r.revealed_at::timestamptz AS revealed_at
@@ -1255,8 +1424,137 @@ func (q *Queries) ConsoleRevealCallerPhone(ctx context.Context, arg ConsoleRevea
 	return i, err
 }
 
+const consoleRevokeSessionsBySID = `-- name: ConsoleRevokeSessionsBySID :one
+SELECT op.revoke_console_sessions_by_sid($1::text)::int AS revoked
+`
+
+func (q *Queries) ConsoleRevokeSessionsBySID(ctx context.Context, sid string) (int32, error) {
+	row := q.db.QueryRow(ctx, consoleRevokeSessionsBySID, sid)
+	var revoked int32
+	err := row.Scan(&revoked)
+	return revoked, err
+}
+
+const consoleRevokeSessionsBySubject = `-- name: ConsoleRevokeSessionsBySubject :one
+SELECT op.revoke_console_sessions_by_subject($1::text)::int AS revoked
+`
+
+func (q *Queries) ConsoleRevokeSessionsBySubject(ctx context.Context, subject string) (int32, error) {
+	row := q.db.QueryRow(ctx, consoleRevokeSessionsBySubject, subject)
+	var revoked int32
+	err := row.Scan(&revoked)
+	return revoked, err
+}
+
+const consoleSetResponderAvailability = `-- name: ConsoleSetResponderAvailability :one
+SELECT r.period_from::timestamptz AS period_from, r.period_until::timestamptz AS period_until
+FROM op.set_responder_availability_console(
+    $1::uuid, $2::boolean, $3::uuid
+) AS r(period_from, period_until)
+`
+
+type ConsoleSetResponderAvailabilityParams struct {
+	ID        pgtype.UUID
+	Available bool
+	StaffID   pgtype.UUID
+}
+
+type ConsoleSetResponderAvailabilityRow struct {
+	PeriodFrom  pgtype.Timestamptz
+	PeriodUntil pgtype.Timestamptz
+}
+
+func (q *Queries) ConsoleSetResponderAvailability(ctx context.Context, arg ConsoleSetResponderAvailabilityParams) (ConsoleSetResponderAvailabilityRow, error) {
+	row := q.db.QueryRow(ctx, consoleSetResponderAvailability, arg.ID, arg.Available, arg.StaffID)
+	var i ConsoleSetResponderAvailabilityRow
+	err := row.Scan(&i.PeriodFrom, &i.PeriodUntil)
+	return i, err
+}
+
+const consoleSetResponderGates = `-- name: ConsoleSetResponderGates :exec
+SELECT op.set_responder_gates_console(
+    $1::uuid, $2::timestamptz, $3::timestamptz,
+    $4::boolean, $5::text, $6::uuid
+)
+`
+
+type ConsoleSetResponderGatesParams struct {
+	ID           pgtype.UUID
+	CertifiedAt  pgtype.Timestamptz
+	InsuredUntil pgtype.Timestamptz
+	KitOk        bool
+	Status       string
+	StaffID      pgtype.UUID
+}
+
+func (q *Queries) ConsoleSetResponderGates(ctx context.Context, arg ConsoleSetResponderGatesParams) error {
+	_, err := q.db.Exec(ctx, consoleSetResponderGates,
+		arg.ID,
+		arg.CertifiedAt,
+		arg.InsuredUntil,
+		arg.KitOk,
+		arg.Status,
+		arg.StaffID,
+	)
+	return err
+}
+
+const consoleSetResponderQualifications = `-- name: ConsoleSetResponderQualifications :exec
+SELECT op.set_responder_qualifications_console(
+    $1::uuid, $2::timestamptz, $3::text[],
+    $4::text, $5::text, $6::uuid
+)
+`
+
+type ConsoleSetResponderQualificationsParams struct {
+	ID               pgtype.UUID
+	CertifiedUntil   pgtype.Timestamptz
+	Skills           []string
+	ScopeOfPractice  string
+	CadreAffiliation string
+	StaffID          pgtype.UUID
+}
+
+func (q *Queries) ConsoleSetResponderQualifications(ctx context.Context, arg ConsoleSetResponderQualificationsParams) error {
+	_, err := q.db.Exec(ctx, consoleSetResponderQualifications,
+		arg.ID,
+		arg.CertifiedUntil,
+		arg.Skills,
+		arg.ScopeOfPractice,
+		arg.CadreAffiliation,
+		arg.StaffID,
+	)
+	return err
+}
+
+const consoleSplitIncidentChecked = `-- name: ConsoleSplitIncidentChecked :exec
+SELECT op.split_incident_checked(
+    $1::uuid, $2::uuid,
+    $3::bigint, $4::uuid
+)
+`
+
+type ConsoleSplitIncidentCheckedParams struct {
+	SurvivorID       pgtype.UUID
+	MemberID         pgtype.UUID
+	ExpectedMergeSeq int64
+	StaffID          pgtype.UUID
+}
+
+func (q *Queries) ConsoleSplitIncidentChecked(ctx context.Context, arg ConsoleSplitIncidentCheckedParams) error {
+	_, err := q.db.Exec(ctx, consoleSplitIncidentChecked,
+		arg.SurvivorID,
+		arg.MemberID,
+		arg.ExpectedMergeSeq,
+		arg.StaffID,
+	)
+	return err
+}
+
 const consoleTaskCounts = `-- name: ConsoleTaskCounts :one
 SELECT (SELECT count(*)::int FROM op.incidents i
+         WHERE i.state NOT IN ('closed', 'merged')) AS active_incidents,
+       (SELECT count(*)::int FROM op.incidents i
          WHERE i.state NOT IN ('closed', 'merged') AND 'needs_location_callback' = ANY (i.flags)) AS location_callbacks,
        (SELECT count(*)::int FROM op.follow_ups f
          WHERE f.status IN ('queued', 'awaiting_consent')) AS follow_ups_pending,
@@ -1274,6 +1572,7 @@ SELECT (SELECT count(*)::int FROM op.incidents i
 `
 
 type ConsoleTaskCountsRow struct {
+	ActiveIncidents        int32
 	LocationCallbacks      int32
 	FollowUpsPending       int32
 	DsrsOpen               int32
@@ -1286,6 +1585,7 @@ func (q *Queries) ConsoleTaskCounts(ctx context.Context) (ConsoleTaskCountsRow, 
 	row := q.db.QueryRow(ctx, consoleTaskCounts)
 	var i ConsoleTaskCountsRow
 	err := row.Scan(
+		&i.ActiveIncidents,
 		&i.LocationCallbacks,
 		&i.FollowUpsPending,
 		&i.DsrsOpen,
@@ -1300,20 +1600,30 @@ const consoleUpdateBreachStage = `-- name: ConsoleUpdateBreachStage :one
 SELECT id, summary_code, severity, status, detected_at,
        due_24h, due_48h, due_72h, due_7d,
        contained_at, notified_authority_at, notified_subjects_at, closed_at,
-       owner_staff_id, updated_at
-FROM op.update_breach_stage(
-    $1::uuid, $2::text, $3::uuid
+       owner_staff_id, updated_at, pdpo_form7_ref, subject_notice_directive
+FROM op.update_breach_stage_v2(
+    $1::uuid, $2::text,
+    $3::text, $4::text,
+    $5::uuid
 )
 `
 
 type ConsoleUpdateBreachStageParams struct {
-	ID      pgtype.UUID
-	Status  string
-	StaffID pgtype.UUID
+	ID                     pgtype.UUID
+	Status                 string
+	PdpoForm7Ref           string
+	SubjectNoticeDirective string
+	StaffID                pgtype.UUID
 }
 
 func (q *Queries) ConsoleUpdateBreachStage(ctx context.Context, arg ConsoleUpdateBreachStageParams) (OpBreachRegister, error) {
-	row := q.db.QueryRow(ctx, consoleUpdateBreachStage, arg.ID, arg.Status, arg.StaffID)
+	row := q.db.QueryRow(ctx, consoleUpdateBreachStage,
+		arg.ID,
+		arg.Status,
+		arg.PdpoForm7Ref,
+		arg.SubjectNoticeDirective,
+		arg.StaffID,
+	)
 	var i OpBreachRegister
 	err := row.Scan(
 		&i.ID,
@@ -1331,6 +1641,8 @@ func (q *Queries) ConsoleUpdateBreachStage(ctx context.Context, arg ConsoleUpdat
 		&i.ClosedAt,
 		&i.OwnerStaffID,
 		&i.UpdatedAt,
+		&i.PdpoForm7Ref,
+		&i.SubjectNoticeDirective,
 	)
 	return i, err
 }
@@ -1376,19 +1688,27 @@ func (q *Queries) ConsoleUpsertFollowUpConsent(ctx context.Context, arg ConsoleU
 }
 
 const consoleUpsertSession = `-- name: ConsoleUpsertSession :exec
-SELECT op.upsert_console_session(
+SELECT op.upsert_console_session_v2(
     $1::bytea, $2::uuid, $3::text,
-    $4::text, $5::text, $6::timestamptz
+    $4::text, $5::text, $6::text,
+    $7::text, $8::timestamptz, $9::text,
+    $10::text[], $11::timestamptz, $12::timestamptz
 )
 `
 
 type ConsoleUpsertSessionParams struct {
-	IDHash      []byte
-	StaffID     pgtype.UUID
-	Role        string
-	DisplayName string
-	DpopJkt     string
-	ExpiresAt   pgtype.Timestamptz
+	IDHash        []byte
+	StaffID       pgtype.UUID
+	Role          string
+	DisplayName   string
+	Subject       string
+	Sid           string
+	DpopJkt       string
+	AuthTime      pgtype.Timestamptz
+	Acr           string
+	Amr           []string
+	ExpiresAt     pgtype.Timestamptz
+	IdleExpiresAt pgtype.Timestamptz
 }
 
 func (q *Queries) ConsoleUpsertSession(ctx context.Context, arg ConsoleUpsertSessionParams) error {
@@ -1397,8 +1717,14 @@ func (q *Queries) ConsoleUpsertSession(ctx context.Context, arg ConsoleUpsertSes
 		arg.StaffID,
 		arg.Role,
 		arg.DisplayName,
+		arg.Subject,
+		arg.Sid,
 		arg.DpopJkt,
+		arg.AuthTime,
+		arg.Acr,
+		arg.Amr,
 		arg.ExpiresAt,
+		arg.IdleExpiresAt,
 	)
 	return err
 }

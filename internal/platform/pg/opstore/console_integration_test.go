@@ -5,6 +5,7 @@ package opstore_test
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"sautihealth.com/sauti/internal/platform/pg"
 	"sautihealth.com/sauti/internal/platform/pg/opstore"
 	"sautihealth.com/sauti/internal/platform/pg/pgtest"
+	"sautihealth.com/sauti/internal/responder"
 )
 
 func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
@@ -65,14 +67,12 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// op_console must NOT be able to SELECT op.sessions directly.
 	var count int
 	err = pgtest.Connect(t, c.DSN(pg.StoreOperational, "op_console")).QueryRow(ctx, "SELECT count(*) FROM op.sessions").Scan(&count)
 	if err == nil {
 		t.Fatal("op_console must not have direct SELECT on op.sessions")
 	}
 
-	// Audited phone reveal writes op.reveal_log and valid op.outbox entry atomically.
 	rev, err := console.ConsoleRevealCallerPhone(ctx, opened.IncidentID, "callback", staff)
 	if err != nil {
 		t.Fatalf("reveal caller phone: %v", err)
@@ -94,13 +94,11 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 		t.Fatalf("unexpected reveal log: %+v", revLog)
 	}
 
-	// op.reveal_log is append-only (UPDATE/DELETE must fail with SA403).
 	owner := c.Owner(t, pg.StoreOperational)
 	if _, err := owner.Exec(ctx, "DELETE FROM op.reveal_log"); err == nil {
 		t.Fatal("DELETE on op.reveal_log must fail")
 	}
 
-	// Board snapshot and incident detail succeed under op_console (including alerts.ring/wave).
 	snap, err := console.ConsoleBoardSnapshot(ctx, false, 100)
 	if err != nil {
 		t.Fatalf("board snapshot: %v", err)
@@ -115,7 +113,6 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 		t.Fatalf("gazetteer snapshot: %v", err)
 	}
 
-	// Follow-up consent-first ordering, 3-attempt untraceable, and terminal withdrawal.
 	if _, err := console.ConsoleRecordFollowUpAttempt(ctx, opened.IncidentID, followup.OutcomeCompleted, "ok", staff); !errors.Is(err, incident.ErrIllegalTransition) {
 		t.Fatalf("expected consent-first rejection, got %v", err)
 	}
@@ -132,7 +129,6 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 		t.Fatalf("expected 4th attempt rejection after untraceable cap, got %v", err)
 	}
 
-	// Late contact flag past 48h (50h Scenario 17), consent-first completion, and terminal withdrawal.
 	ref2, _ := incident.NewReference(rand.Reader)
 	lateOpen, err := intake.OpenIncident(ctx, incident.OpenParams{
 		Reference: ref2, Channel: incident.ChannelUSSDAT, SessionID: uuid.NewV7(),
@@ -177,7 +173,6 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 		t.Fatalf("expected withdrawn-is-terminal rejection, got %v", err)
 	}
 
-	// Third attempt with 'reached' resolves to untraceable and clears next_attempt_at.
 	refCap, _ := incident.NewReference(rand.Reader)
 	capOpen, err := intake.OpenIncident(ctx, incident.OpenParams{
 		Reference: refCap, Channel: incident.ChannelUSSDAT, SessionID: uuid.NewV7(),
@@ -197,7 +192,6 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 		t.Fatalf("3rd attempt reached expected untraceable with nil next_attempt_at: %+v err=%v", capFU, err)
 	}
 
-	// Waiver record permits non-completing follow-up attempts (T05).
 	ref3, _ := incident.NewReference(rand.Reader)
 	waiverOpen, err := intake.OpenIncident(ctx, incident.OpenParams{
 		Reference: ref3, Channel: incident.ChannelUSSDAT, SessionID: uuid.NewV7(),
@@ -214,7 +208,6 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 		t.Fatalf("waiver attempt failed: %+v err=%v", wfu, err)
 	}
 
-	// DSR 14-day clock (R13) and transitions.
 	d, err := console.ConsoleCreateDSR(ctx, dsr.TypeAccess, &opened.IncidentID, "SUBJ-001", staff)
 	if err != nil {
 		t.Fatal(err)
@@ -234,7 +227,6 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 		t.Fatalf("expected resolved DSR: %+v err=%v", d, err)
 	}
 
-	// Breach register 24h/48h/72h/7d timers (R12) and forward-only progression.
 	b, err := console.ConsoleRecordBreach(ctx, "BR-001", dsr.SeverityHigh, staff)
 	if err != nil {
 		t.Fatal(err)
@@ -243,46 +235,127 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 		b.Due72h.Sub(b.DetectedAt) != 72*time.Hour || b.Due7d.Sub(b.DetectedAt) != 7*24*time.Hour {
 		t.Fatalf("unexpected breach timers: %+v", b)
 	}
-	b, err = console.ConsoleUpdateBreachStage(ctx, b.ID, dsr.BreachContained, staff)
-	if err != nil || b.ContainedAt == nil {
-		t.Fatalf("breach contain failed: %+v err=%v", b, err)
+	if _, err := console.ConsoleUpdateBreachStage(ctx, b.ID, dsr.BreachNotifiedAuthority, "", "", staff); !errors.Is(err, incident.ErrIllegalTransition) {
+		t.Fatalf("expected missing pdpo_form7_ref rejection, got %v", err)
 	}
-	if _, err := console.ConsoleUpdateBreachStage(ctx, b.ID, dsr.BreachOpen, staff); !errors.Is(err, incident.ErrIllegalTransition) {
+	b, err = console.ConsoleUpdateBreachStage(ctx, b.ID, dsr.BreachNotifiedAuthority, "PDPO-F7-2026-009", dsr.DirectivePendingPDPO, staff)
+	if err != nil || b.NotifiedAuthorityAt == nil || b.PDPOForm7Ref != "PDPO-F7-2026-009" || b.SubjectNoticeDirective != dsr.DirectivePendingPDPO {
+		t.Fatalf("breach notify authority failed: %+v err=%v", b, err)
+	}
+	if _, err := console.ConsoleUpdateBreachStage(ctx, b.ID, dsr.BreachOpen, "", "", staff); !errors.Is(err, incident.ErrIllegalTransition) {
 		t.Fatalf("expected backward breach transition rejection, got %v", err)
 	}
+	if _, err := console.ConsoleUpdateBreachStage(ctx, b.ID, dsr.BreachClosed, "", dsr.DirectivePendingPDPO, staff); !errors.Is(err, incident.ErrIllegalTransition) {
+		t.Fatalf("expected direct close rejection without directed_no_notify, got %v", err)
+	}
+	b, err = console.ConsoleUpdateBreachStage(ctx, b.ID, dsr.BreachClosed, "", dsr.DirectiveNoNotify, staff)
+	if err != nil || b.ClosedAt == nil || b.NotifiedSubjectsAt != nil {
+		t.Fatalf("direct close after PDPO no-notify directive failed: %+v err=%v", b, err)
+	}
 
-	// Console session lifecycle (and cross-staff overwrite guard).
+	sessStore := storeAs(t, c, "op_session")
 	sum := sha256.Sum256([]byte("secret-session-token"))
 	exp := time.Now().Add(time.Hour).UTC().Truncate(time.Microsecond)
+	idleExp := time.Now().Add(30 * time.Minute).UTC().Truncate(time.Microsecond)
 	if err := console.ConsoleUpsertSession(ctx, sum[:], opstore.ConsoleSession{
-		StaffID: staff, Role: "coordinator", DisplayName: "Ada", DPoPJKT: "jkt-1", ExpiresAt: exp,
+		StaffID: staff, Role: "coordinator", DisplayName: "Ada", ExpiresAt: exp, IdleExpiresAt: idleExp,
+	}); err == nil {
+		t.Fatal("op_console must not have EXECUTE on op.upsert_console_session_v2")
+	}
+	if _, err := sessStore.ConsoleListRevealLog(ctx, 1); err == nil {
+		t.Fatal("op_session must not read op.reveal_log")
+	}
+	if err := sessStore.ConsoleUpsertSession(ctx, sum[:], opstore.ConsoleSession{
+		StaffID: staff, Role: "coordinator", DisplayName: "Ada", Subject: "sub-ada", SID: "sid-1",
+		DPoPJKT: "jkt-1", AuthTime: time.Now().UTC(), ACR: "aal2", AMR: []string{"pwd", "hwk"},
+		ExpiresAt: exp, IdleExpiresAt: idleExp,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	other := uuid.NewV7()
-	if err := console.ConsoleUpsertSession(ctx, sum[:], opstore.ConsoleSession{
+	if err := sessStore.ConsoleUpsertSession(ctx, sum[:], opstore.ConsoleSession{
 		StaffID: other, Role: "dpo", DisplayName: "Bob", DPoPJKT: "jkt-2", ExpiresAt: exp.Add(time.Hour),
 	}); !errors.Is(err, incident.ErrVersionConflict) {
 		t.Fatalf("expected SA409 conflict on cross-staff session hash reuse, got %v", err)
 	}
-	got, ok, err := console.ConsoleLookupSession(ctx, sum[:])
-	if err != nil || !ok || got.StaffID != staff || got.Role != "coordinator" || got.DPoPJKT != "jkt-1" {
-		t.Fatalf("session lookup mismatch: got=%+v ok=%v err=%v", got, ok, err)
+	gotNoTouch, ok, err := sessStore.ConsoleLookupSession(ctx, sum[:], false, 30*time.Minute)
+	if err != nil || !ok || gotNoTouch.StaffID != staff || gotNoTouch.SID != "sid-1" || gotNoTouch.ACR != "aal2" || !gotNoTouch.IdleExpiresAt.Equal(idleExp) {
+		t.Fatalf("passive session lookup mismatch: got=%+v ok=%v err=%v", gotNoTouch, ok, err)
 	}
-	if err := console.ConsoleDeleteSession(ctx, sum[:]); err != nil {
-		t.Fatal(err)
+	gotTouch, ok, err := sessStore.ConsoleLookupSession(ctx, sum[:], true, 45*time.Minute)
+	if err != nil || !ok || !gotTouch.IdleExpiresAt.After(idleExp) {
+		t.Fatalf("sliding idle session lookup failed: got=%+v ok=%v err=%v", gotTouch, ok, err)
 	}
-	if _, ok, err := console.ConsoleLookupSession(ctx, sum[:]); err != nil || ok {
-		t.Fatalf("expected deleted session, got ok=%v err=%v", ok, err)
+	revoked, err := sessStore.ConsoleRevokeSessionsBySID(ctx, "sid-1")
+	if err != nil || revoked != 1 {
+		t.Fatalf("expected 1 revoked session by sid, got %d err=%v", revoked, err)
+	}
+	if _, ok, err := sessStore.ConsoleLookupSession(ctx, sum[:], false, 0); err != nil || ok {
+		t.Fatalf("expected revoked session gone, got ok=%v err=%v", ok, err)
 	}
 
-	// Every op.outbox audit row created by M5 functions MUST satisfy strict audit.ParseOutboxPayload.
+	stHash := sha256.Sum256([]byte("oidc-state-1"))
+	bindHash := sha256.Sum256([]byte("bind-cookie-1"))
+	if err := sessStore.ConsolePutPendingAuth(ctx, stHash[:], opstore.ConsolePendingAuth{
+		Nonce: "n1", Verifier: "v1", BindingHash: bindHash[:], ExpiresAt: time.Now().UTC().Add(5 * time.Minute),
+	}, 100); err != nil {
+		t.Fatal(err)
+	}
+	pa, ok, err := sessStore.ConsoleConsumePendingAuth(ctx, stHash[:])
+	if err != nil || !ok || pa.Nonce != "n1" || pa.Verifier != "v1" {
+		t.Fatalf("consume pending auth mismatch: %+v ok=%v err=%v", pa, ok, err)
+	}
+	if _, ok, err := sessStore.ConsoleConsumePendingAuth(ctx, stHash[:]); err != nil || ok {
+		t.Fatalf("pending auth must be single-use, got ok=%v err=%v", ok, err)
+	}
+	if _, err := console.ConsoleRecordLogoutJTI(ctx, "https://idp.example.ug", "jti-1", time.Now().UTC().Add(10*time.Minute)); err == nil {
+		t.Fatal("op_console must not execute op.record_console_logout_jti")
+	}
+	if recorded, err := sessStore.ConsoleRecordLogoutJTI(ctx, "https://idp.example.ug", "jti-1", time.Now().UTC().Add(10*time.Minute)); err != nil || !recorded {
+		t.Fatalf("first logout jti record failed: recorded=%v err=%v", recorded, err)
+	}
+	if recorded, err := sessStore.ConsoleRecordLogoutJTI(ctx, "https://idp.example.ug", "jti-1", time.Now().UTC().Add(10*time.Minute)); err != nil || recorded {
+		t.Fatalf("replayed logout jti must return false: recorded=%v err=%v", recorded, err)
+	}
+	if err := console.ConsoleSplitIncidentChecked(ctx, opened.IncidentID, opened.IncidentID, -1, staff); !errors.Is(err, incident.ErrIllegalTransition) {
+		t.Fatalf("expected negative expected_merge_seq rejection, got %v", err)
+	}
+
+	if _, err := owner.Exec(ctx, "DELETE FROM op.console_audit_events"); err == nil {
+		t.Fatal("op.console_audit_events must reject DELETE")
+	}
+	rows, err := owner.Query(ctx, "SELECT id, payload::text, payload_salt, payload_sha256 FROM op.console_audit_events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	auditHashes := map[string]string{}
+	for rows.Next() {
+		var id, payloadText, storedHash string
+		var salt []byte
+		if err := rows.Scan(&id, &payloadText, &salt, &storedHash); err != nil {
+			t.Fatal(err)
+		}
+		h := sha256.New()
+		h.Write(salt)
+		h.Write([]byte(payloadText))
+		want := hex.EncodeToString(h.Sum(nil))
+		if want != storedHash {
+			t.Fatalf("console_audit_events hash mismatch for %s: computed=%s stored=%s", id, want, storedHash)
+		}
+		auditHashes[id] = storedHash
+	}
+	rows.Close()
+	if len(auditHashes) == 0 {
+		t.Fatal("expected verifiable rows in op.console_audit_events")
+	}
+
 	batch, err := relay.Claim(ctx, audit.TopicAudit, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer batch.Abort(ctx)
 	sawReveal := false
+	matchedAudit := 0
 	for _, row := range batch.Rows() {
 		req, err := audit.ParseOutboxPayload(row)
 		if err != nil {
@@ -291,12 +364,17 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 		if req.EventType == "privacy.phone_revealed" {
 			sawReveal = true
 		}
+		if wantHash, ok := auditHashes[req.EntryID.String()]; ok {
+			if hex.EncodeToString(req.PayloadSHA256[:]) != wantHash {
+				t.Fatalf("outbox payload_sha256 %x != console_audit_events %s", req.PayloadSHA256, wantHash)
+			}
+			matchedAudit++
+		}
 	}
-	if !sawReveal {
-		t.Fatal("missing privacy.phone_revealed in op.outbox")
+	if !sawReveal || matchedAudit == 0 {
+		t.Fatalf("missing reveal or matched console_audit_events rows: sawReveal=%v matched=%d", sawReveal, matchedAudit)
 	}
 
-	// Acknowledge escalation rejects non-escalation sequences and clears last_call_at on real ones.
 	if err := console.ConsoleAcknowledgeEscalation(ctx, opened.IncidentID, 999, staff); !errors.Is(err, incident.ErrIllegalTransition) {
 		t.Fatalf("expected rejection for unrecorded escalation seq, got %v", err)
 	}
@@ -320,19 +398,30 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 	if lastCall != nil {
 		t.Fatalf("expected last_call_at cleared after console ack, got %v", lastCall)
 	}
-	// Incident detail preserves non-zero UpdatedAt matching board.
 	det, err := console.ConsoleIncidentDetail(ctx, opened.IncidentID)
 	if err != nil || det.Incident.UpdatedAt.IsZero() {
 		t.Fatalf("expected non-zero UpdatedAt in detail, got %+v err=%v", det.Incident.UpdatedAt, err)
 	}
 
-	// Shortening an earlier availability period advances ConsoleBoardCursor.AvailabilityAt even when another responder extends later.
 	_, rA := registerOne(t, c, ids, "vht")
 	_, rB := registerOne(t, c, ids, "vht")
-	if _, err := console.SetAvailability(ctx, rA.ID, true, "console"); err != nil {
+	if _, err := console.ConsoleSetResponderAvailability(ctx, rA.ID, true, staff); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := console.SetAvailability(ctx, rB.ID, true, "console"); err != nil {
+	if _, err := owner.Exec(ctx, "INSERT INTO op.availability (responder_id, period, source) VALUES ($1, tstzrange(now() + interval '10 hours', now() + interval '18 hours', '[)'), 'console')", rA.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	gotRA, err := console.ConsoleGetResponderByID(ctx, rA.ID)
+	if err != nil || !gotRA.AvailableAt(time.Now().UTC()) {
+		t.Fatalf("active shift masked by future shift: got=%+v err=%v", gotRA, err)
+	}
+	if err := console.ConsoleSetResponderGates(ctx, rA.ID, responder.Gates{KitOK: true, Status: responder.StatusActive}, staff); err != nil {
+		t.Fatal(err)
+	}
+	if err := console.ConsoleSetResponderQualifications(ctx, rA.ID, responder.Qualifications{Skills: []string{"first_aid"}, ScopeOfPractice: "basic_first_aid", CadreAffiliation: "vht"}, staff); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := console.ConsoleSetResponderAvailability(ctx, rB.ID, true, staff); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := owner.Exec(ctx, "UPDATE op.availability SET period = tstzrange(lower(period), lower(period) + interval '10 hours', '[)') WHERE responder_id = $1", rB.ID.String()); err != nil {
@@ -342,7 +431,7 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := console.SetAvailability(ctx, rA.ID, false, "console"); err != nil {
+	if _, err := console.ConsoleSetResponderAvailability(ctx, rA.ID, false, staff); err != nil {
 		t.Fatal(err)
 	}
 	afterCur, err := console.ConsoleBoardCursor(ctx)

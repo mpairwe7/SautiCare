@@ -49,4 +49,16 @@ func TestBreachTimersAndProgression(t *testing.T) {
 	if CanAdvanceBreach(BreachNotifiedAuthority, BreachContained) || CanAdvanceBreach(BreachClosed, BreachOpen) {
 		t.Fatal("backward or post-close breach transition accepted")
 	}
+	if err := ValidateBreachTransition(BreachContained, BreachNotifiedAuthority, "", DirectiveUnset); err == nil {
+		t.Fatal("expected missing pdpo_form7_ref rejection")
+	}
+	if err := ValidateBreachTransition(BreachContained, BreachClosed, "PDPO-F7-1", DirectiveNoNotify); err == nil {
+		t.Fatal("expected rejection when closing before notifying authority")
+	}
+	if err := ValidateBreachTransition(BreachNotifiedAuthority, BreachClosed, "PDPO-F7-1", DirectiveNotify); err == nil {
+		t.Fatal("expected rejection when closing directly from notified_authority without directed_no_notify")
+	}
+	if err := ValidateBreachTransition(BreachNotifiedAuthority, BreachClosed, "PDPO-F7-1", DirectiveNoNotify); err != nil {
+		t.Fatalf("expected valid PDPO no-notify direct closure, got %v", err)
+	}
 }

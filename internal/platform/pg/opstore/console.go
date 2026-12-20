@@ -6,13 +6,16 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"sautihealth.com/sauti/internal/consent"
 	"sautihealth.com/sauti/internal/crypto"
+	"sautihealth.com/sauti/internal/dispatch"
 	"sautihealth.com/sauti/internal/dsr"
 	"sautihealth.com/sauti/internal/followup"
 	"sautihealth.com/sauti/internal/incident"
@@ -23,14 +26,27 @@ import (
 const defaultConsoleLimit = 500
 const maxConsoleLimit = 2000
 
+func clampInt32(n int64, lo, hi int32) int32 {
+	if n < int64(lo) {
+		return lo
+	}
+	if n > int64(hi) {
+		return hi
+	}
+	if n > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	if n < math.MinInt32 {
+		return math.MinInt32
+	}
+	return int32(n)
+}
+
 func clampConsoleLimit(n int) int32 {
 	if n <= 0 {
 		return defaultConsoleLimit
 	}
-	if n > maxConsoleLimit {
-		return maxConsoleLimit
-	}
-	return int32(n) //nolint:gosec // G115: n is bounded in [1, maxConsoleLimit] above
+	return clampInt32(int64(n), 1, maxConsoleLimit)
 }
 
 // ConsoleBoardCursor identifies the current operational board version for stream polling.
@@ -204,36 +220,56 @@ type ConsoleDSR struct {
 	UpdatedAt      time.Time
 }
 
-// ConsoleBreach holds a breach register entry (R12: 24h/48h/72h/7d timers).
+// ErrTooManyPendingAuths reports that op.console_pending_auth hit its cap.
+var ErrTooManyPendingAuths = errors.New("opstore: too many pending OIDC logins")
+
+// ConsoleBreach holds a breach register entry (R12 & Uganda DPPA §23).
 type ConsoleBreach struct {
-	ID                  uuid.UUID
-	SummaryCode         string
-	Severity            dsr.BreachSeverity
-	Status              dsr.BreachStatus
-	DetectedAt          time.Time
-	Due24h              time.Time
-	Due48h              time.Time
-	Due72h              time.Time
-	Due7d               time.Time
-	ContainedAt         *time.Time
-	NotifiedAuthorityAt *time.Time
-	NotifiedSubjectsAt  *time.Time
-	ClosedAt            *time.Time
-	OwnerStaffID        uuid.UUID
-	UpdatedAt           time.Time
+	ID                     uuid.UUID
+	SummaryCode            string
+	Severity               dsr.BreachSeverity
+	Status                 dsr.BreachStatus
+	DetectedAt             time.Time
+	Due24h                 time.Time
+	Due48h                 time.Time
+	Due72h                 time.Time
+	Due7d                  time.Time
+	ContainedAt            *time.Time
+	NotifiedAuthorityAt    *time.Time
+	NotifiedSubjectsAt     *time.Time
+	ClosedAt               *time.Time
+	PDPOForm7Ref           string
+	SubjectNoticeDirective dsr.SubjectNoticeDirective
+	OwnerStaffID           uuid.UUID
+	UpdatedAt              time.Time
 }
 
 // ConsoleSession holds a BFF session looked up by SHA-256 hash of the cookie token.
 type ConsoleSession struct {
-	StaffID     uuid.UUID
-	Role        string
-	DisplayName string
-	DPoPJKT     string
+	StaffID       uuid.UUID
+	Role          string
+	DisplayName   string
+	Subject       string
+	SID           string
+	DPoPJKT       string
+	AuthTime      time.Time
+	ACR           string
+	AMR           []string
+	ExpiresAt     time.Time
+	IdleExpiresAt time.Time
+}
+
+// ConsolePendingAuth holds an in-flight OIDC PKCE/nonce/binding transaction.
+type ConsolePendingAuth struct {
+	Nonce       string
+	Verifier    string
+	BindingHash []byte
 	ExpiresAt   time.Time
 }
 
 // ConsoleTaskCounts holds exact SQL counts computed inside the board snapshot.
 type ConsoleTaskCounts struct {
+	ActiveIncidents        int
 	LocationCallbacks      int
 	FollowUpsPending       int
 	DSRsOpen               int
@@ -244,12 +280,15 @@ type ConsoleTaskCounts struct {
 
 // ConsoleBoardSnapshot bundles all board state read in one consistent snapshot.
 type ConsoleBoardSnapshot struct {
-	Cursor      ConsoleBoardCursor
-	Control     ConsoleDispatchControl
-	Incidents   []ConsoleIncident
-	Escalations []ConsoleEscalation
-	Counts      ConsoleTaskCounts
-	ServerTime  time.Time
+	Cursor          ConsoleBoardCursor
+	Control         ConsoleDispatchControl
+	Surge           dispatch.Surge
+	Incidents       []ConsoleIncident
+	Escalations     []ConsoleEscalation
+	Counts          ConsoleTaskCounts
+	ActiveIncidents int
+	Truncated       bool
+	ServerTime      time.Time
 }
 
 // ConsoleIncidentDetail bundles one incident and its dispatch trail.
@@ -393,9 +432,10 @@ func (s *Store) ConsoleBoardSnapshot(ctx context.Context, includeTerminal bool, 
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return ConsoleBoardSnapshot{}, fmt.Errorf("opstore: board control: %w", err)
 	}
+	lim := clampConsoleLimit(limit)
 	incRows, err := q.ConsoleListIncidents(ctx, opdb.ConsoleListIncidentsParams{
 		IncludeTerminal: includeTerminal,
-		MaxRows:         clampConsoleLimit(limit),
+		MaxRows:         lim,
 	})
 	if err != nil {
 		return ConsoleBoardSnapshot{}, fmt.Errorf("opstore: board incidents: %w", err)
@@ -407,6 +447,10 @@ func (s *Store) ConsoleBoardSnapshot(ctx context.Context, includeTerminal bool, 
 	cntRow, err := q.ConsoleTaskCounts(ctx)
 	if err != nil {
 		return ConsoleBoardSnapshot{}, fmt.Errorf("opstore: board counts: %w", err)
+	}
+	surgeRow, err := q.DispatchSurge(ctx)
+	if err != nil {
+		return ConsoleBoardSnapshot{}, fmt.Errorf("opstore: board surge: %w", err)
 	}
 	now, err := q.DatabaseNow(ctx)
 	if err != nil {
@@ -442,6 +486,10 @@ func (s *Store) ConsoleBoardSnapshot(ctx context.Context, includeTerminal bool, 
 			LastCallAt: tsOpt(e.LastCallAt),
 		})
 	}
+	totalPool := int(cntRow.ActiveIncidents)
+	if includeTerminal {
+		totalPool = int(curRow.IncidentCount)
+	}
 	return ConsoleBoardSnapshot{
 		Cursor: ConsoleBoardCursor{
 			IncidentsAt:    curRow.IncidentsAt.Time.UTC(),
@@ -460,9 +508,15 @@ func (s *Store) ConsoleBoardSnapshot(ctx context.Context, includeTerminal bool, 
 			StaffID:   idPtr(ctrlRow.StaffID),
 			ChangedAt: ctrlRow.ChangedAt.Time.UTC(),
 		},
+		Surge: dispatch.Surge{
+			Waiting:   int(surgeRow.Waiting),
+			Available: int(surgeRow.Available),
+			Surge:     surgeRow.Surge,
+		},
 		Incidents:   incidents,
 		Escalations: escalations,
 		Counts: ConsoleTaskCounts{
+			ActiveIncidents:        int(cntRow.ActiveIncidents),
 			LocationCallbacks:      int(cntRow.LocationCallbacks),
 			FollowUpsPending:       int(cntRow.FollowUpsPending),
 			DSRsOpen:               int(cntRow.DsrsOpen),
@@ -470,7 +524,26 @@ func (s *Store) ConsoleBoardSnapshot(ctx context.Context, includeTerminal bool, 
 			BreachesOpen:           int(cntRow.BreachesOpen),
 			ExpiringCertifications: int(cntRow.ExpiringCertifications),
 		},
-		ServerTime: now.Time.UTC(),
+		ActiveIncidents: int(cntRow.ActiveIncidents),
+		Truncated:       totalPool > len(incidents),
+		ServerTime:      now.Time.UTC(),
+	}, nil
+}
+
+// ConsoleDispatchControl reads only the single dispatch-control row.
+func (s *Store) ConsoleDispatchControl(ctx context.Context) (ConsoleDispatchControl, error) {
+	r, err := s.q.ConsoleDispatchControl(ctx)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ConsoleDispatchControl{}, nil
+		}
+		return ConsoleDispatchControl{}, fmt.Errorf("opstore: console dispatch control: %w", err)
+	}
+	return ConsoleDispatchControl{
+		Suspended: r.Suspended,
+		Reason:    r.Reason,
+		StaffID:   idPtr(r.StaffID),
+		ChangedAt: r.ChangedAt.Time.UTC(),
 	}, nil
 }
 
@@ -722,7 +795,92 @@ func (s *Store) ConsoleListResponders(ctx context.Context) ([]responder.Responde
 	return out, nil
 }
 
-// ConsoleRevealCallerPhone appends to op.reveal_log + op.outbox atomically
+// ConsoleGetResponderByID fetches one responder by PK with active-shift-first availability.
+func (s *Store) ConsoleGetResponderByID(ctx context.Context, id uuid.UUID) (responder.Responder, error) {
+	r, err := s.q.ConsoleGetResponderByID(ctx, pgID(id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return responder.Responder{}, incident.ErrNotFound
+		}
+		return responder.Responder{}, fmt.Errorf("opstore: console responder by id: %w", err)
+	}
+	x := responder.Responder{
+		ID:               uuid.UUID(r.ID.Bytes),
+		Role:             responder.Role(r.Role),
+		Ward:             r.Ward,
+		Stage:            r.Stage,
+		CertifiedAt:      tsOpt(r.CertifiedAt),
+		CertifiedUntil:   tsOpt(r.CertifiedUntil),
+		InsuredUntil:     tsOpt(r.InsuredUntil),
+		KitOK:            r.KitOk,
+		ResearchConsent:  r.ResearchConsent,
+		Status:           r.Status,
+		Skills:           r.Skills,
+		ScopeOfPractice:  r.ScopeOfPractice,
+		CadreAffiliation: r.CadreAffiliation,
+	}
+	if r.AvailableFrom.Valid && r.AvailableUntil.Valid {
+		x.Available = &responder.Period{
+			From:  r.AvailableFrom.Time.UTC(),
+			Until: r.AvailableUntil.Time.UTC(),
+		}
+	}
+	return x, nil
+}
+
+// ConsoleSetResponderGates updates responder gates with staff audit attribution.
+func (s *Store) ConsoleSetResponderGates(ctx context.Context, id uuid.UUID, g responder.Gates, staffID uuid.UUID) error {
+	return mapErr(s.q.ConsoleSetResponderGates(ctx, opdb.ConsoleSetResponderGatesParams{
+		ID:           pgID(id),
+		CertifiedAt:  tsArg(g.CertifiedAt),
+		InsuredUntil: tsArg(g.InsuredUntil),
+		KitOk:        g.KitOK,
+		Status:       g.Status,
+		StaffID:      staffArg(staffID),
+	}))
+}
+
+// ConsoleSetResponderQualifications updates responder qualifications with staff audit attribution.
+func (s *Store) ConsoleSetResponderQualifications(ctx context.Context, id uuid.UUID, q responder.Qualifications, staffID uuid.UUID) error {
+	skills := q.Skills
+	if skills == nil {
+		skills = []string{}
+	}
+	return mapErr(s.q.ConsoleSetResponderQualifications(ctx, opdb.ConsoleSetResponderQualificationsParams{
+		ID:               pgID(id),
+		CertifiedUntil:   tsArg(q.CertifiedUntil),
+		Skills:           skills,
+		ScopeOfPractice:  q.ScopeOfPractice,
+		CadreAffiliation: q.CadreAffiliation,
+		StaffID:          staffArg(staffID),
+	}))
+}
+
+// ConsoleSetResponderAvailability toggles responder availability with staff audit attribution.
+func (s *Store) ConsoleSetResponderAvailability(ctx context.Context, id uuid.UUID, available bool, staffID uuid.UUID) (responder.Period, error) {
+	r, err := s.q.ConsoleSetResponderAvailability(ctx, opdb.ConsoleSetResponderAvailabilityParams{
+		ID:        pgID(id),
+		Available: available,
+		StaffID:   staffArg(staffID),
+	})
+	if err != nil {
+		return responder.Period{}, mapErr(err)
+	}
+	return responder.Period{From: r.PeriodFrom.Time.UTC(), Until: r.PeriodUntil.Time.UTC()}, nil
+}
+
+// ConsoleSplitIncidentChecked splits a merged member while optionally asserting
+// the member's latest incident.merged sequence matches expectedMergeSeq.
+func (s *Store) ConsoleSplitIncidentChecked(ctx context.Context, survivor, member uuid.UUID, expectedMergeSeq int64, staffID uuid.UUID) error {
+	return mapErr(s.q.ConsoleSplitIncidentChecked(ctx, opdb.ConsoleSplitIncidentCheckedParams{
+		SurvivorID:       pgID(survivor),
+		MemberID:         pgID(member),
+		ExpectedMergeSeq: expectedMergeSeq,
+		StaffID:          staffArg(staffID),
+	}))
+}
+
+// ConsoleRevealCallerPhone atomically writes op.reveal_log and op.outbox
 // before returning the caller's sealed phone ciphertext.
 func (s *Store) ConsoleRevealCallerPhone(ctx context.Context, incidentID uuid.UUID, reason string, staffID uuid.UUID) (ConsoleRevealedPhone, error) {
 	r, err := s.q.ConsoleRevealCallerPhone(ctx, opdb.ConsoleRevealCallerPhoneParams{
@@ -900,21 +1058,23 @@ func (s *Store) ConsoleAdvanceDSR(ctx context.Context, id uuid.UUID, status dsr.
 
 func mapOpBreach(r opdb.OpBreachRegister) ConsoleBreach {
 	return ConsoleBreach{
-		ID:                  uuid.UUID(r.ID.Bytes),
-		SummaryCode:         r.SummaryCode,
-		Severity:            dsr.BreachSeverity(r.Severity),
-		Status:              dsr.BreachStatus(r.Status),
-		DetectedAt:          r.DetectedAt.Time.UTC(),
-		Due24h:              r.Due24h.Time.UTC(),
-		Due48h:              r.Due48h.Time.UTC(),
-		Due72h:              r.Due72h.Time.UTC(),
-		Due7d:               r.Due7d.Time.UTC(),
-		ContainedAt:         tsOpt(r.ContainedAt),
-		NotifiedAuthorityAt: tsOpt(r.NotifiedAuthorityAt),
-		NotifiedSubjectsAt:  tsOpt(r.NotifiedSubjectsAt),
-		ClosedAt:            tsOpt(r.ClosedAt),
-		OwnerStaffID:        uuid.UUID(r.OwnerStaffID.Bytes),
-		UpdatedAt:           r.UpdatedAt.Time.UTC(),
+		ID:                     uuid.UUID(r.ID.Bytes),
+		SummaryCode:            r.SummaryCode,
+		Severity:               dsr.BreachSeverity(r.Severity),
+		Status:                 dsr.BreachStatus(r.Status),
+		DetectedAt:             r.DetectedAt.Time.UTC(),
+		Due24h:                 r.Due24h.Time.UTC(),
+		Due48h:                 r.Due48h.Time.UTC(),
+		Due72h:                 r.Due72h.Time.UTC(),
+		Due7d:                  r.Due7d.Time.UTC(),
+		ContainedAt:            tsOpt(r.ContainedAt),
+		NotifiedAuthorityAt:    tsOpt(r.NotifiedAuthorityAt),
+		NotifiedSubjectsAt:     tsOpt(r.NotifiedSubjectsAt),
+		ClosedAt:               tsOpt(r.ClosedAt),
+		PDPOForm7Ref:           r.PdpoForm7Ref,
+		SubjectNoticeDirective: dsr.SubjectNoticeDirective(r.SubjectNoticeDirective),
+		OwnerStaffID:           uuid.UUID(r.OwnerStaffID.Bytes),
+		UpdatedAt:              r.UpdatedAt.Time.UTC(),
 	}
 }
 
@@ -947,15 +1107,21 @@ func (s *Store) ConsoleRecordBreach(ctx context.Context, summaryCode string, sev
 	return mapOpBreach(r), nil
 }
 
-// ConsoleUpdateBreachStage advances a breach register entry monotonically forward.
-func (s *Store) ConsoleUpdateBreachStage(ctx context.Context, id uuid.UUID, status dsr.BreachStatus, staffID uuid.UUID) (ConsoleBreach, error) {
+// ConsoleUpdateBreachStage advances a breach register entry monotonically forward
+// with optional Uganda PDPO Form 7 reference and subject-notification directive.
+func (s *Store) ConsoleUpdateBreachStage(ctx context.Context, id uuid.UUID, status dsr.BreachStatus, pdpoForm7Ref string, directive dsr.SubjectNoticeDirective, staffID uuid.UUID) (ConsoleBreach, error) {
 	if !status.Valid() {
 		return ConsoleBreach{}, fmt.Errorf("%w: invalid breach status %q", incident.ErrIllegalTransition, status)
 	}
+	if err := dsr.ValidateBreachMetadata(pdpoForm7Ref, directive); err != nil {
+		return ConsoleBreach{}, fmt.Errorf("%w: %w", incident.ErrIllegalTransition, err)
+	}
 	r, err := s.q.ConsoleUpdateBreachStage(ctx, opdb.ConsoleUpdateBreachStageParams{
-		ID:      pgID(id),
-		Status:  string(status),
-		StaffID: staffArg(staffID),
+		ID:                     pgID(id),
+		Status:                 string(status),
+		PdpoForm7Ref:           pdpoForm7Ref,
+		SubjectNoticeDirective: string(directive),
+		StaffID:                staffArg(staffID),
 	})
 	if err != nil {
 		return ConsoleBreach{}, mapErr(err)
@@ -963,21 +1129,50 @@ func (s *Store) ConsoleUpdateBreachStage(ctx context.Context, id uuid.UUID, stat
 	return mapOpBreach(r), nil
 }
 
-// ConsoleUpsertSession stores a hashed BFF session token server-side.
+// ConsoleUpsertSession stores a hashed BFF session token server-side (role op_session).
 func (s *Store) ConsoleUpsertSession(ctx context.Context, idHash []byte, sess ConsoleSession) error {
+	authTime := sess.AuthTime
+	if authTime.IsZero() {
+		authTime = time.Now().UTC()
+	}
+	idleExp := sess.IdleExpiresAt
+	if idleExp.IsZero() || idleExp.After(sess.ExpiresAt) {
+		idleExp = sess.ExpiresAt
+	}
+	amr := sess.AMR
+	if amr == nil {
+		amr = []string{}
+	}
 	return mapErr(s.q.ConsoleUpsertSession(ctx, opdb.ConsoleUpsertSessionParams{
-		IDHash:      idHash,
-		StaffID:     pgID(sess.StaffID),
-		Role:        sess.Role,
-		DisplayName: sess.DisplayName,
-		DpopJkt:     sess.DPoPJKT,
-		ExpiresAt:   tsArg(&sess.ExpiresAt),
+		IDHash:        idHash,
+		StaffID:       pgID(sess.StaffID),
+		Role:          sess.Role,
+		DisplayName:   sess.DisplayName,
+		Subject:       sess.Subject,
+		Sid:           sess.SID,
+		DpopJkt:       sess.DPoPJKT,
+		AuthTime:      tsArg(&authTime),
+		Acr:           sess.ACR,
+		Amr:           amr,
+		ExpiresAt:     tsArg(&sess.ExpiresAt),
+		IdleExpiresAt: tsArg(&idleExp),
 	}))
 }
 
-// ConsoleLookupSession loads an unexpired BFF session by cookie token SHA-256 hash.
-func (s *Store) ConsoleLookupSession(ctx context.Context, idHash []byte) (ConsoleSession, bool, error) {
-	rows, err := s.q.ConsoleLookupSession(ctx, idHash)
+// ConsoleLookupSession loads an active, non-idle BFF session by cookie SHA-256 hash
+// (role op_session). When touch is true and idleTimeout > 0, last_seen_at and
+// idle_expires_at slide forward atomically.
+func (s *Store) ConsoleLookupSession(ctx context.Context, idHash []byte, touch bool, idleTimeout time.Duration) (ConsoleSession, bool, error) {
+	idleSec := int32(0)
+	if touch && idleTimeout > 0 {
+		d := min(idleTimeout, 24*time.Hour)
+		idleSec = clampInt32(int64(d/time.Second), 0, 86400)
+	}
+	rows, err := s.q.ConsoleLookupSession(ctx, opdb.ConsoleLookupSessionParams{
+		IDHash:      idHash,
+		Touch:       touch,
+		IdleSeconds: idleSec,
+	})
 	if err != nil {
 		return ConsoleSession{}, false, fmt.Errorf("opstore: lookup console session: %w", err)
 	}
@@ -986,17 +1181,97 @@ func (s *Store) ConsoleLookupSession(ctx context.Context, idHash []byte) (Consol
 	}
 	r := rows[0]
 	return ConsoleSession{
-		StaffID:     uuid.UUID(r.StaffID.Bytes),
-		Role:        r.Role,
-		DisplayName: r.DisplayName,
-		DPoPJKT:     r.DpopJkt,
+		StaffID:       uuid.UUID(r.StaffID.Bytes),
+		Role:          r.Role,
+		DisplayName:   r.DisplayName,
+		Subject:       r.Subject,
+		SID:           r.Sid,
+		DPoPJKT:       r.DpopJkt,
+		AuthTime:      r.AuthTime.Time.UTC(),
+		ACR:           r.Acr,
+		AMR:           r.Amr,
+		ExpiresAt:     r.ExpiresAt.Time.UTC(),
+		IdleExpiresAt: r.IdleExpiresAt.Time.UTC(),
+	}, true, nil
+}
+
+// ConsoleDeleteSession revokes a BFF session immediately (role op_session).
+func (s *Store) ConsoleDeleteSession(ctx context.Context, idHash []byte) error {
+	return mapErr(s.q.ConsoleDeleteSession(ctx, idHash))
+}
+
+// ConsoleRevokeSessionsBySID deletes every active session matching OIDC sid (role op_session).
+func (s *Store) ConsoleRevokeSessionsBySID(ctx context.Context, sid string) (int, error) {
+	n, err := s.q.ConsoleRevokeSessionsBySID(ctx, sid)
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	return int(n), nil
+}
+
+// ConsoleRevokeSessionsBySubject deletes every active session for an OIDC sub (role op_session).
+func (s *Store) ConsoleRevokeSessionsBySubject(ctx context.Context, subject string) (int, error) {
+	n, err := s.q.ConsoleRevokeSessionsBySubject(ctx, subject)
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	return int(n), nil
+}
+
+// ConsolePutPendingAuth persists an OIDC login transaction for HA replicas (role op_session).
+func (s *Store) ConsolePutPendingAuth(ctx context.Context, stateHash []byte, pa ConsolePendingAuth, maxRows int32) error {
+	capRows := int32(1024)
+	if maxRows > 0 && maxRows <= 100000 {
+		capRows = maxRows
+	}
+	err := s.q.ConsolePutPendingAuth(ctx, opdb.ConsolePutPendingAuthParams{
+		StateHash:   stateHash,
+		Nonce:       pa.Nonce,
+		Verifier:    pa.Verifier,
+		BindingHash: pa.BindingHash,
+		ExpiresAt:   tsArg(&pa.ExpiresAt),
+		MaxRows:     capRows,
+	})
+	if err != nil {
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "SA429" {
+			return ErrTooManyPendingAuths
+		}
+		return mapErr(err)
+	}
+	return nil
+}
+
+// ConsoleConsumePendingAuth atomically pops an unexpired OIDC login transaction (role op_session).
+func (s *Store) ConsoleConsumePendingAuth(ctx context.Context, stateHash []byte) (ConsolePendingAuth, bool, error) {
+	rows, err := s.q.ConsoleConsumePendingAuth(ctx, stateHash)
+	if err != nil {
+		return ConsolePendingAuth{}, false, fmt.Errorf("opstore: consume pending auth: %w", err)
+	}
+	if len(rows) == 0 {
+		return ConsolePendingAuth{}, false, nil
+	}
+	r := rows[0]
+	return ConsolePendingAuth{
+		Nonce:       r.Nonce,
+		Verifier:    r.Verifier,
+		BindingHash: r.BindingHash,
 		ExpiresAt:   r.ExpiresAt.Time.UTC(),
 	}, true, nil
 }
 
-// ConsoleDeleteSession revokes a BFF session immediately.
-func (s *Store) ConsoleDeleteSession(ctx context.Context, idHash []byte) error {
-	return mapErr(s.q.ConsoleDeleteSession(ctx, idHash))
+// ConsoleRecordLogoutJTI records an OIDC Back-Channel Logout token ID atomically
+// and returns false when (issuer, jti) was already seen within its validity window.
+func (s *Store) ConsoleRecordLogoutJTI(ctx context.Context, issuer, jti string, expiresAt time.Time) (bool, error) {
+	recorded, err := s.q.ConsoleRecordLogoutJTI(ctx, opdb.ConsoleRecordLogoutJTIParams{
+		Issuer:    issuer,
+		Jti:       jti,
+		ExpiresAt: tsArg(&expiresAt),
+	})
+	if err != nil {
+		return false, mapErr(err)
+	}
+	return recorded, nil
 }
 
 // ConsoleGazetteerSnapshot returns the latest gazetteer version and reference layers.

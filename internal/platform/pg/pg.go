@@ -39,7 +39,7 @@ func (s Store) Owner() string {
 func (s Store) RuntimeRoles() []string {
 	switch s {
 	case StoreOperational:
-		return []string{"op_intake", "op_ivr", "op_dispatch", "op_console", "op_payments",
+		return []string{"op_intake", "op_ivr", "op_dispatch", "op_console", "op_session", "op_payments",
 			"op_relay", "op_pseudonymiser", "op_retention", "op_readonly"}
 	case StoreAudit:
 		return []string{"audit_appender", "audit_reader"}
