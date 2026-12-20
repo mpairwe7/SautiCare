@@ -1,0 +1,16 @@
+currency: UGX
+ugx_per_usd: 4480
+responder_payout_ugx:
+  vht: 5000
+  transporter: 10000
+momo_transfer_fee_ugx: 1000
+ussd_session_ugx: 100
+sms_ugx: 35
+voice_minute_ugx: 300
+monthly_hosting_ugx: 800000
+monthly_ussd_code_ugx: 1000000
+training_cost_per_responder_ugx: 150000
+avg_ussd_sessions_per_incident: 2
+avg_sms_per_incident: 10
+avg_voice_minutes_per_incident: 5
+avg_responders_per_incident: 2

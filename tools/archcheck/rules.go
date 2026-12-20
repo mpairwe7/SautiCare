@@ -16,6 +16,8 @@ var Allowed = map[string][]string{
 	"respond":   {"config", "crypto", "dispatch", "intake", "location", "pii", "responder", "incident"},
 	"triage":    {"crypto"},
 	"intake":    {"incident", "pii", "config", "crypto", "location", "triage"},
+	"reporting": {"incident", "location"},
+	"financing": {"incident", "location", "reporting"},
 }
 
 // netImports may be used only by adapters, processes, tests and tools (R3).
