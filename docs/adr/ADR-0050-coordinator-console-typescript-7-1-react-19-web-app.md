@@ -14,7 +14,7 @@ Coordinators, DPOs, PIs, and medical directors need a reliable, accessible, low-
    - **TypeScript 7.1.2** (native Go compiler) with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`, `verbatimModuleSyntax`, and `erasableSyntaxOnly`.
    - **React 19.3.1** + **Vite 8.4.4** (Rolldown bundler with `react`, `rpc`, and `map` manual chunks) + **Tailwind CSS 4.3.5** (`@theme` CSS-first tokens).
    - **Connect-ES v2.4.2** + **Protobuf-ES v2.17.0** unified v2 codegen with `erasable_syntax=true` + **TanStack Query v5.108.9**.
-   - **MapLibre GL 6.23.0** + **PMTiles 4.5.0** with an automatic SVG 500 m operational grid fallback when no `VITE_PMTILES_URL` archive or WebGL2 context is available.
+   - **MapLibre GL 6.23.0** + **PMTiles 4.5.0** (when both `VITE_PMTILES_URL` and a self-hosted `VITE_PMTILES_STYLE_URL` are configured with WebGL2, rendering GeoJSON facility and incident overlays) with an automatic SVG 500 m operational grid fallback when either setting or WebGL2 is unavailable.
    - **Biome 2.6.11**, **Vitest 5.1.2**, and **Playwright 1.66.1** + **`@axe-core/playwright` 4.14.1**.
 2. **Operate-mode UI and privacy hygiene:**
    - Self-hosted `Hanken Grotesk` (`public/fonts/hanken-grotesk-latin.woff2`); zero external CDN requests verified in Playwright.

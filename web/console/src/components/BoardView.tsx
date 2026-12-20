@@ -55,6 +55,10 @@ export function BoardView({
   });
 
   const incidents = snapshot?.incidents ?? [];
+  const activeIncidents = useMemo(
+    () => incidents.filter((i) => i.state !== "closed" && i.state !== "merged"),
+    [incidents],
+  );
   const filtered = useMemo(() => {
     if (sevFilter === "all") return incidents;
     return incidents.filter((i) => i.severity === sevFilter);
@@ -64,13 +68,13 @@ export function BoardView({
     let red = 0;
     let yellow = 0;
     let green = 0;
-    for (const i of incidents) {
+    for (const i of activeIncidents) {
       if (i.severity === "red") red += 1;
       else if (i.severity === "yellow") yellow += 1;
       else if (i.severity === "green") green += 1;
     }
     return { red, yellow, green };
-  }, [incidents]);
+  }, [activeIncidents]);
 
   return (
     <div className="space-y-5">
@@ -81,7 +85,7 @@ export function BoardView({
         <div className="rounded-xl border border-line bg-panel px-4 py-3">
           <div className="text-xs font-medium text-muted">Active incidents</div>
           <div className="mt-1 text-2xl font-extrabold text-ink tabular-nums">
-            {incidents.length}
+            {activeIncidents.length}
           </div>
         </div>
         <div className="rounded-xl border border-line bg-panel px-4 py-3">

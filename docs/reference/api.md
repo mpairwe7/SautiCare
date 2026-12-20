@@ -22,6 +22,7 @@
 - `ListTasks` enforces the same per-section RBAC as the standalone `ListFollowUps`, `ListDSRs`, and `ListBreaches` RPCs (e.g., `readonly_observer` receives escalations, location callbacks, and expiring responders only; `pi` does not receive breaches).
 - `POST /auth/logout` returns `503` and retains the cookie when database revocation fails so the client can retry.
 - `SAUTI_DPOP_ENABLED=true` is restricted to proof-capable non-browser clients; `cmd/console-api` refuses combining it with `SAUTI_CONSOLE_WEB_DIR` until browser WebCrypto key enrolment ships.
+- `GetFinancingSummary` returns observed unit costs immediately, while RBF verified referral claim counts remain unavailable until M3 arrival-grade and audit-reference corroboration are wired (reported in `disclaimer` and surfaced in the console UI rather than as a verified zero).
 - Unknown RPC procedures fail closed (`PermissionDenied`).
 - Mutating HTTP requests enforce CSRF `Origin` / `Sec-Fetch-Site` validation.
 - Strict CSP (`default-src 'self'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on `/sauti.v1.*`, `/auth/*`, and `/api/*`.

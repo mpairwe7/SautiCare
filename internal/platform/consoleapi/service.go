@@ -1063,7 +1063,7 @@ func (s *Service) GetFinancingSummary(ctx context.Context, req *v1.GetFinancingS
 		Currency:                         ev.Currency,
 		ObservedOnly:                     ev.ObservedOnly,
 		CallerFeeUgx:                     ev.CallerFeeUGX,
-		Disclaimer:                       ev.Disclaimer,
+		Disclaimer:                       ev.Disclaimer + " M3 arrival corroboration is pending; RBF verified claim counts are unavailable until arrival-grade and audit-reference evidence are wired.",
 		IncidentCount:                    toInt32(ev.IncidentCount),
 		CorroboratedArrivals:             toInt32(ev.CorroboratedArrivals),
 		RmncahIncidents:                  toInt32(ev.RMNCAHIncidents),

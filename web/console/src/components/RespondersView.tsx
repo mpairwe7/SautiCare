@@ -101,7 +101,28 @@ export function RespondersView({ role }: RespondersViewProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-line tabular-nums">
-            {rows.length === 0 ? (
+            {listQuery.isLoading ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted">
+                  Loading responders…
+                </td>
+              </tr>
+            ) : listQuery.isError ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-10 text-center text-sm">
+                  <span role="alert" className="font-semibold text-t-red">
+                    Unable to load responder registry.
+                  </span>{" "}
+                  <button
+                    type="button"
+                    onClick={() => void listQuery.refetch()}
+                    className="ml-2 rounded border border-line-strong px-2.5 py-1 text-xs font-semibold text-ink hover:bg-canvas"
+                  >
+                    Retry
+                  </button>
+                </td>
+              </tr>
+            ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted">
                   No responders registered for this filter.
@@ -178,6 +199,19 @@ export function RespondersView({ role }: RespondersViewProps) {
                           <div className="text-xs font-bold text-ink">Recent alert history</div>
                           {histQuery.isLoading ? (
                             <p className="mt-1 text-xs text-muted">Loading history…</p>
+                          ) : histQuery.isError ? (
+                            <p className="mt-1 text-xs">
+                              <span role="alert" className="font-semibold text-t-red">
+                                Unable to load alert history.
+                              </span>{" "}
+                              <button
+                                type="button"
+                                onClick={() => void histQuery.refetch()}
+                                className="ml-2 rounded border border-line-strong px-2 py-0.5 font-semibold text-ink hover:bg-canvas"
+                              >
+                                Retry
+                              </button>
+                            </p>
                           ) : (histQuery.data?.length ?? 0) === 0 ? (
                             <p className="mt-1 text-xs text-muted">No alerts recorded yet.</p>
                           ) : (

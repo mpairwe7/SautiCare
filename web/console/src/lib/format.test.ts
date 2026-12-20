@@ -44,6 +44,7 @@ describe("format helpers", () => {
     expect(formatUGX(125000n)).toContain("125,000");
     expect(formatSeconds(0)).toBe("—");
     expect(formatSeconds(42.34)).toBe("42.3s");
+    expect(formatSeconds(119.5)).toBe("2m 0s");
     expect(formatSeconds(125)).toBe("2m 5s");
     expect(severityMeta("red").markerShape).toBe("diamond");
     expect(severityMeta("yellow").markerShape).toBe("triangle");

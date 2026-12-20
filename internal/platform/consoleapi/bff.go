@@ -44,6 +44,7 @@ type pendingAuth struct {
 }
 
 type sessionHashKey struct{}
+type responseControllerKey struct{}
 
 func withSessionHash(ctx context.Context, h []byte) context.Context {
 	return context.WithValue(ctx, sessionHashKey{}, h)
@@ -52,6 +53,15 @@ func withSessionHash(ctx context.Context, h []byte) context.Context {
 func sessionHashFromContext(ctx context.Context) ([]byte, bool) {
 	h, ok := ctx.Value(sessionHashKey{}).([]byte)
 	return h, ok && len(h) > 0
+}
+
+func withResponseController(ctx context.Context, rc *http.ResponseController) context.Context {
+	return context.WithValue(ctx, responseControllerKey{}, rc)
+}
+
+func responseControllerFromContext(ctx context.Context) *http.ResponseController {
+	rc, _ := ctx.Value(responseControllerKey{}).(*http.ResponseController)
+	return rc
 }
 
 // ServerConfig wires the Console API HTTP server and BFF auth handlers.
@@ -415,7 +425,10 @@ func (b *bff) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "authentication required", http.StatusUnauthorized)
 			return
 		}
-		ctx := withSessionHash(oidc.WithPrincipal(r.Context(), p), hash)
+		ctx := withResponseController(
+			withSessionHash(oidc.WithPrincipal(r.Context(), p), hash),
+			http.NewResponseController(w),
+		)
 		next(w, r.WithContext(ctx))
 	}
 }

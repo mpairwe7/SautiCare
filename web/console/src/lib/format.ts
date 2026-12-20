@@ -78,9 +78,8 @@ export function formatUGX(amount: bigint | number): string {
 export function formatSeconds(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 0) return "—";
   if (sec < 60) return `${sec.toFixed(1)}s`;
-  const min = Math.floor(sec / 60);
-  const rem = Math.round(sec % 60);
-  return `${min}m ${rem}s`;
+  const total = Math.round(sec);
+  return `${Math.floor(total / 60)}m ${total % 60}s`;
 }
 
 export function currentUgandaFY(now = new Date()): string {

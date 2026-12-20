@@ -2,6 +2,8 @@ package consoleapi
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -10,6 +12,31 @@ import (
 	"sautihealth.com/sauti/internal/platform/consoleapi/gen/sauti/v1/sautiv1connect"
 	"sautihealth.com/sauti/internal/platform/oidc"
 )
+
+const streamWriteTimeout = 10 * time.Second
+
+func streamContextExitErr(p oidc.Principal) error {
+	if !p.ExpiresAt.IsZero() && !time.Now().UTC().Before(p.ExpiresAt) {
+		return connect.NewError(connect.CodeUnauthenticated, "session expired")
+	}
+	return nil
+}
+
+func sendWithDeadline(ctx context.Context, send func(*v1.WatchBoardResponse) error, resp *v1.WatchBoardResponse) error {
+	rc := responseControllerFromContext(ctx)
+	deadlineSet := false
+	if rc != nil {
+		if err := rc.SetWriteDeadline(time.Now().Add(streamWriteTimeout)); err == nil {
+			deadlineSet = true
+		} else if !errors.Is(err, http.ErrNotSupported) {
+			return err
+		}
+	}
+	if deadlineSet {
+		defer func() { _ = rc.SetWriteDeadline(time.Time{}) }()
+	}
+	return send(resp)
+}
 
 // WatchBoard streams consistent board snapshots immediately on connect,
 // whenever the operational cursor changes, and on keep-alive ticks.
@@ -32,9 +59,14 @@ func (s *Service) WatchBoard(ctx context.Context, req *v1.WatchBoardRequest, str
 
 	snap, cursor, err := s.buildSnapshot(ctx, req.GetIncludeTerminal())
 	if err != nil {
+		if ctx.Err() != nil {
+			if expErr := streamContextExitErr(p); expErr != nil {
+				return expErr
+			}
+		}
 		return mapConnectErr(err)
 	}
-	if err := stream.Send(&v1.WatchBoardResponse{Snapshot: snap}); err != nil {
+	if err := sendWithDeadline(ctx, stream.Send, &v1.WatchBoardResponse{Snapshot: snap}); err != nil {
 		return err
 	}
 	lastToken := cursor.Token()
@@ -45,16 +77,13 @@ func (s *Service) WatchBoard(ctx context.Context, req *v1.WatchBoardRequest, str
 	for {
 		select {
 		case <-ctx.Done():
-			if !p.ExpiresAt.IsZero() && !time.Now().UTC().Before(p.ExpiresAt) {
-				return connect.NewError(connect.CodeUnauthenticated, "session expired")
-			}
-			return nil
+			return streamContextExitErr(p)
 		case now := <-ticker.C:
 			if hasHash {
 				sess, ok, err := s.cfg.Store.ConsoleLookupSession(ctx, sessHash)
 				if err != nil {
 					if ctx.Err() != nil {
-						return nil
+						return streamContextExitErr(p)
 					}
 					return mapConnectErr(err)
 				}
@@ -65,7 +94,7 @@ func (s *Service) WatchBoard(ctx context.Context, req *v1.WatchBoardRequest, str
 			cur, err := s.cfg.Store.ConsoleBoardCursor(ctx)
 			if err != nil {
 				if ctx.Err() != nil {
-					return nil
+					return streamContextExitErr(p)
 				}
 				return mapConnectErr(err)
 			}
@@ -76,11 +105,11 @@ func (s *Service) WatchBoard(ctx context.Context, req *v1.WatchBoardRequest, str
 			nextSnap, nextCur, err := s.buildSnapshot(ctx, req.GetIncludeTerminal())
 			if err != nil {
 				if ctx.Err() != nil {
-					return nil
+					return streamContextExitErr(p)
 				}
 				return mapConnectErr(err)
 			}
-			if err := stream.Send(&v1.WatchBoardResponse{Snapshot: nextSnap}); err != nil {
+			if err := sendWithDeadline(ctx, stream.Send, &v1.WatchBoardResponse{Snapshot: nextSnap}); err != nil {
 				return err
 			}
 			lastToken = nextCur.Token()

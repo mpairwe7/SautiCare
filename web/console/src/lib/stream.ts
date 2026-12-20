@@ -33,17 +33,17 @@ export function useBoardStream(
         setError(null);
       }
     } catch (err) {
+      if (refreshSeqRef.current !== seq) return;
       if (err instanceof ConnectError && err.code === Code.Unauthenticated) {
         authExpiredRef.current?.();
         return;
       }
-      if (refreshSeqRef.current === seq) {
-        setError(err instanceof Error ? err.message : "Board refresh failed");
-      }
+      setError(err instanceof Error ? err.message : "Board refresh failed");
     }
   }, [includeTerminal]);
 
   useEffect(() => {
+    refreshSeqRef.current += 1;
     if (!enabled) return;
     let active = true;
     let attempt = 0;
@@ -61,6 +61,7 @@ export function useBoardStream(
         )) {
           if (!active) return;
           if (msg.snapshot) {
+            refreshSeqRef.current += 1;
             setSnapshot(msg.snapshot);
             setStatus("live");
             setError(null);
@@ -81,12 +82,17 @@ export function useBoardStream(
         attempt += 1;
         setStatus(attempt > 3 ? "error" : "reconnecting");
         setError(err instanceof Error ? err.message : "Live stream disconnected");
+        const fallbackSeq = refreshSeqRef.current + 1;
+        refreshSeqRef.current = fallbackSeq;
         try {
           const fallback = await consoleClient.getBoardSnapshot({ includeTerminal });
-          if (active && fallback.snapshot) {
+          if (active && refreshSeqRef.current === fallbackSeq && fallback.snapshot) {
             setSnapshot(fallback.snapshot);
           }
         } catch (fbErr) {
+          if (!active || controller.signal.aborted || refreshSeqRef.current !== fallbackSeq) {
+            return;
+          }
           if (fbErr instanceof ConnectError && fbErr.code === Code.Unauthenticated) {
             setStatus("error");
             setError("Session expired. Sign in again.");
@@ -107,6 +113,7 @@ export function useBoardStream(
 
     return () => {
       active = false;
+      refreshSeqRef.current += 1;
       controller.abort();
       if (timer) clearTimeout(timer);
     };

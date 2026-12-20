@@ -486,3 +486,123 @@ func TestOIDCCallbackRejectsMissingTxBindingCookie(t *testing.T) {
 		t.Fatalf("expected 401 login-CSRF rejection without tx cookie, got %d", cbResp.StatusCode)
 	}
 }
+
+type expiringLookupStore struct {
+	*fakeStore
+	mu    sync.Mutex
+	calls int
+	expAt time.Time
+}
+
+func (e *expiringLookupStore) ConsoleLookupSession(ctx context.Context, h []byte) (opstore.ConsoleSession, bool, error) {
+	e.mu.Lock()
+	e.calls++
+	n := e.calls
+	exp := e.expAt
+	e.mu.Unlock()
+	if n == 1 {
+		return opstore.ConsoleSession{
+			StaffID:   uuid.NewV7(),
+			Role:      string(oidc.RoleCoordinator),
+			ExpiresAt: exp,
+		}, true, nil
+	}
+	<-ctx.Done()
+	return opstore.ConsoleSession{}, false, ctx.Err()
+}
+
+type deadlineWriter struct {
+	httptest.ResponseRecorder
+	mu        sync.Mutex
+	deadlines []time.Time
+}
+
+func (d *deadlineWriter) SetWriteDeadline(t time.Time) error {
+	d.mu.Lock()
+	d.deadlines = append(d.deadlines, t)
+	d.mu.Unlock()
+	return nil
+}
+
+func TestWatchBoardExpiryReturnsUnauthenticated(t *testing.T) {
+	st := &expiringLookupStore{
+		fakeStore: newFakeStore(),
+		expAt:     time.Now().UTC().Add(150 * time.Millisecond),
+	}
+	h, err := NewHandler(ServerConfig{
+		Store:              st,
+		StreamPollInterval: 10 * time.Millisecond,
+		StreamKeepAlive:    time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	cookie := &http.Cookie{Name: "sauti_session", Value: "test-tok"}
+	client := sautiv1connect.NewConsoleServiceClient(connect.NewClient(
+		connecthttp.NewTransport(&http.Client{Transport: cookieRT{cookie: cookie}}, srv.URL, connecthttp.WithProtoJSON()),
+	))
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	stream, err := client.WatchBoard(ctx, &v1.WatchBoardRequest{})
+	if err != nil {
+		t.Fatalf("WatchBoard open failed: %v", err)
+	}
+	defer func() { _ = stream.Close() }()
+	if _, err := stream.Receive(); err != nil {
+		t.Fatalf("expected initial snapshot before expiry, got %v", err)
+	}
+	_, err = stream.Receive()
+	var ce *connect.Error
+	if !errors.As(err, &ce) || ce.Code() != connect.CodeUnauthenticated {
+		t.Fatalf("expected CodeUnauthenticated on session expiry during DB cancel, got %v", err)
+	}
+}
+
+func TestSendWithDeadlineSetsAndClearsWriteDeadline(t *testing.T) {
+	dw := &deadlineWriter{}
+	rc := http.NewResponseController(dw)
+	ctx := withResponseController(context.Background(), rc)
+	called := false
+	err := sendWithDeadline(ctx, func(*v1.WatchBoardResponse) error {
+		called = true
+		return nil
+	}, &v1.WatchBoardResponse{})
+	if err != nil || !called {
+		t.Fatalf("sendWithDeadline failed: called=%v err=%v", called, err)
+	}
+	if len(dw.deadlines) != 2 || dw.deadlines[0].IsZero() || !dw.deadlines[1].IsZero() {
+		t.Fatalf("expected [non-zero, zero] write deadlines, got %v", dw.deadlines)
+	}
+}
+
+func TestGetFinancingSummaryMarksRBFPending(t *testing.T) {
+	svc := NewService(ServerConfig{
+		Store:          newFakeStore(),
+		ReportingStore: fakeReporting{},
+		CostRates: financing.CostRates{
+			Currency:                   "UGX",
+			UGXPerUSD:                  3700,
+			MonthlyHostingUGX:          100000,
+			MonthlyUSSDCodeUGX:         100000,
+			TrainingCostPerResponderUG: 50000,
+		},
+		HasCostRates: true,
+	})
+	ctx := oidc.WithPrincipal(context.Background(), oidc.Principal{
+		StaffID: uuid.NewV7(),
+		Role:    oidc.RoleCoordinator,
+	})
+	res, err := svc.GetFinancingSummary(ctx, &v1.GetFinancingSummaryRequest{
+		FiscalYear:   "FY2026/27",
+		MonthsActive: 3,
+	})
+	if err != nil {
+		t.Fatalf("GetFinancingSummary failed: %v", err)
+	}
+	if !strings.Contains(res.GetDisclaimer(), "M3 arrival corroboration is pending") {
+		t.Fatalf("expected disclaimer to flag pending M3 RBF corroboration, got %q", res.GetDisclaimer())
+	}
+}

@@ -124,14 +124,27 @@ export function ReportsView() {
         </p>
       ) : null}
 
-      {mohQuery.isError ? (
+      {mohQuery.isLoading ? (
+        <div className="rounded-xl border border-line bg-panel p-5 text-sm text-muted">
+          Loading MoH Strategic Plan II report…
+        </div>
+      ) : mohQuery.isError ? (
         <div
-          role="status"
-          className="rounded-xl border border-line bg-panel p-5 text-sm text-muted"
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-5 text-sm text-muted"
         >
-          Reporting store is unavailable in this session. Configure{" "}
-          <code className="font-mono text-ink">SAUTI_OP_READONLY_DSN</code> to enable live MoH SP II
-          and UGX financing analytics.
+          <span>
+            Reporting store is unavailable in this session. Configure{" "}
+            <code className="font-mono text-ink">SAUTI_OP_READONLY_DSN</code> to enable live MoH SP
+            II and UGX financing analytics.
+          </span>
+          <button
+            type="button"
+            onClick={() => void mohQuery.refetch()}
+            className="rounded border border-line-strong px-2.5 py-1 text-xs font-semibold text-ink hover:bg-canvas"
+          >
+            Retry
+          </button>
         </div>
       ) : rep ? (
         <>
@@ -232,7 +245,25 @@ export function ReportsView() {
         </>
       ) : null}
 
-      {fin ? (
+      {finQuery.isLoading ? (
+        <section className="rounded-xl border border-line bg-panel p-5 text-sm text-muted">
+          Loading health financing summary…
+        </section>
+      ) : finQuery.isError ? (
+        <section
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-5 text-sm text-t-red"
+        >
+          <span>Unable to load health financing summary.</span>
+          <button
+            type="button"
+            onClick={() => void finQuery.refetch()}
+            className="rounded border border-line-strong px-2.5 py-1 text-xs font-semibold text-ink hover:bg-canvas"
+          >
+            Retry
+          </button>
+        </section>
+      ) : fin ? (
         <section className="rounded-xl border border-line bg-panel p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-ink">
@@ -242,6 +273,12 @@ export function ReportsView() {
               Caller fee: {formatUGX(fin.callerFeeUgx)}
             </span>
           </div>
+          {fin.disclaimer.includes("M3 arrival corroboration") ? (
+            <p className="mt-2 rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-muted">
+              M3 arrival corroboration is pending; RBF verified claim counts are unavailable until
+              arrival-grade and audit-reference evidence are wired.
+            </p>
+          ) : null}
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs tabular-nums">
             <div className="rounded-lg border border-line p-3">
               <div className="text-muted">Total observed cost</div>
@@ -258,7 +295,17 @@ export function ReportsView() {
             </div>
             <div className="rounded-lg border border-line p-3">
               <div className="text-muted">RBF verified referrals</div>
-              <div className="mt-1 text-lg font-extrabold text-t-green">{fin.rbfVerifiedTotal}</div>
+              <div
+                className={`mt-1 text-lg font-extrabold ${
+                  fin.disclaimer.includes("M3 arrival corroboration")
+                    ? "text-muted"
+                    : "text-t-green"
+                }`}
+              >
+                {fin.disclaimer.includes("M3 arrival corroboration")
+                  ? "Pending M3"
+                  : fin.rbfVerifiedTotal}
+              </div>
             </div>
             <div className="rounded-lg border border-line p-3">
               <div className="text-muted">RBF excluded (unverified / no audit)</div>

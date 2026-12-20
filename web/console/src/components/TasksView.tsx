@@ -53,9 +53,9 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
     queryFn: async () => consoleClient.listTasks({}),
   });
 
-  const invalidate = () => {
-    void tasksQuery.refetch();
+  const invalidate = async () => {
     onMutated();
+    await tasksQuery.refetch();
   };
 
   const consentMut = useMutation({
@@ -66,10 +66,10 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
         waiverReason: fuConsent === "waiver" ? fuWaiver : "",
       });
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setNotice("Consent state updated.");
       setFuIncidentId("");
-      invalidate();
+      await invalidate();
     },
     onError: (err) => setNotice(err instanceof Error ? err.message : "Consent update rejected."),
   });
@@ -82,9 +82,9 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
         outcomeCode: "",
       });
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setNotice("Follow-up attempt recorded.");
-      invalidate();
+      await invalidate();
     },
     onError: (err) => setNotice(err instanceof Error ? err.message : "Attempt rejected."),
   });
@@ -97,10 +97,10 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
         subjectRef: dsrSubject.trim(),
       });
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setNotice("DSR opened with statutory 14-day clock.");
       setDsrSubject("");
-      invalidate();
+      await invalidate();
     },
     onError: (err) => setNotice(err instanceof Error ? err.message : "DSR rejected."),
   });
@@ -113,9 +113,9 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
         resolutionCode: vars.status === "completed" ? "fulfilled" : "",
       });
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setNotice("DSR status updated.");
-      invalidate();
+      await invalidate();
     },
     onError: (err) => setNotice(err instanceof Error ? err.message : "DSR update rejected."),
   });
@@ -127,10 +127,10 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
         severity: breachSev,
       });
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setNotice("Breach recorded with 24h / 48h / 72h / 7d timers.");
       setBreachCode("");
-      invalidate();
+      await invalidate();
     },
     onError: (err) => setNotice(err instanceof Error ? err.message : "Breach rejected."),
   });
@@ -139,9 +139,9 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
     mutationFn: async (vars: { id: string; status: string }) => {
       await consoleClient.updateBreachStage({ id: vars.id, status: vars.status });
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setNotice("Breach stage advanced.");
-      invalidate();
+      await invalidate();
     },
     onError: (err) => setNotice(err instanceof Error ? err.message : "Breach update rejected."),
   });
@@ -245,7 +245,28 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-line tabular-nums">
-              {(data?.followUps.length ?? 0) === 0 ? (
+              {tasksQuery.isLoading ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-muted">
+                    Loading follow-up queue…
+                  </td>
+                </tr>
+              ) : tasksQuery.isError ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center">
+                    <span role="alert" className="font-semibold text-t-red">
+                      Unable to load follow-up records.
+                    </span>{" "}
+                    <button
+                      type="button"
+                      onClick={() => void tasksQuery.refetch()}
+                      className="ml-2 rounded border border-line-strong px-2 py-0.5 font-semibold text-ink hover:bg-canvas"
+                    >
+                      Retry
+                    </button>
+                  </td>
+                </tr>
+              ) : (data?.followUps.length ?? 0) === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-6 text-center text-muted">
                     No follow-up records queued yet.
@@ -284,28 +305,30 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
                           <div className="flex flex-wrap gap-1.5">
                             <button
                               type="button"
+                              disabled={attemptMut.isPending}
                               onClick={() =>
                                 attemptMut.mutate({
                                   incidentId: f.incidentId,
                                   outcome: "no_answer",
                                 })
                               }
-                              className="rounded border border-line-strong px-2 py-1 font-semibold hover:bg-canvas"
+                              className="rounded border border-line-strong px-2 py-1 font-semibold hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               No answer
                             </button>
                             <button
                               type="button"
+                              disabled={attemptMut.isPending}
                               onClick={() =>
                                 attemptMut.mutate({ incidentId: f.incidentId, outcome: "reached" })
                               }
-                              className="rounded border border-line-strong px-2 py-1 font-semibold hover:bg-canvas"
+                              className="rounded border border-line-strong px-2 py-1 font-semibold hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               Reached
                             </button>
                             <button
                               type="button"
-                              disabled={!allowedComplete}
+                              disabled={!allowedComplete || attemptMut.isPending}
                               onClick={() =>
                                 attemptMut.mutate({
                                   incidentId: f.incidentId,
@@ -384,7 +407,22 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
           ) : null}
 
           <div className="mt-4 space-y-2">
-            {(data?.dsrs.length ?? 0) === 0 ? (
+            {tasksQuery.isLoading ? (
+              <p className="py-4 text-center text-xs text-muted">Loading DSR entries…</p>
+            ) : tasksQuery.isError ? (
+              <p className="py-4 text-center text-xs">
+                <span role="alert" className="font-semibold text-t-red">
+                  Unable to load DSR entries.
+                </span>{" "}
+                <button
+                  type="button"
+                  onClick={() => void tasksQuery.refetch()}
+                  className="ml-2 rounded border border-line-strong px-2 py-0.5 font-semibold text-ink hover:bg-canvas"
+                >
+                  Retry
+                </button>
+              </p>
+            ) : (data?.dsrs.length ?? 0) === 0 ? (
               <p className="py-4 text-center text-xs text-muted">No DSR entries recorded.</p>
             ) : (
               data?.dsrs.map((d) => {
@@ -488,12 +526,28 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
           ) : null}
 
           <div className="mt-4 space-y-2">
-            {(data?.breaches.length ?? 0) === 0 ? (
+            {tasksQuery.isLoading ? (
+              <p className="py-4 text-center text-xs text-muted">Loading breach register…</p>
+            ) : tasksQuery.isError ? (
+              <p className="py-4 text-center text-xs">
+                <span role="alert" className="font-semibold text-t-red">
+                  Unable to load breach records.
+                </span>{" "}
+                <button
+                  type="button"
+                  onClick={() => void tasksQuery.refetch()}
+                  className="ml-2 rounded border border-line-strong px-2 py-0.5 font-semibold text-ink hover:bg-canvas"
+                >
+                  Retry
+                </button>
+              </p>
+            ) : (data?.breaches.length ?? 0) === 0 ? (
               <p className="py-4 text-center text-xs text-muted">No breach records logged.</p>
             ) : (
               data?.breaches.map((b) => {
                 const next = BREACH_NEXT[b.status];
                 const d24 = formatCountdown(b.due24h, nowMs);
+                const d48 = formatCountdown(b.due48h, nowMs);
                 const d72 = formatCountdown(b.due72h, nowMs);
                 return (
                   <div key={b.id} className="space-y-1.5 rounded-lg border border-line p-3 text-xs">
@@ -510,6 +564,13 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
                         className={d24.overdue && b.status === "open" ? "text-t-red font-bold" : ""}
                       >
                         24h: {d24.label}
+                      </span>
+                      <span
+                        className={
+                          d48.overdue && b.status !== "closed" ? "text-t-red font-bold" : ""
+                        }
+                      >
+                        48h: {d48.label}
                       </span>
                       <span
                         className={
