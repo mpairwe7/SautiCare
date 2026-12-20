@@ -32,6 +32,7 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [revealOpen, setRevealOpen] = useState(false);
   const [memberId, setMemberId] = useState("");
+  const [expectedMergeSeq, setExpectedMergeSeq] = useState("");
   const [actionMsg, setActionMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -40,6 +41,7 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
     if (incidentId) {
       setRevealOpen(false);
       setMemberId("");
+      setExpectedMergeSeq("");
       setActionMsg(null);
       if (!dlg.open) dlg.showModal();
     } else if (dlg.open) {
@@ -75,10 +77,20 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
   const splitMut = useMutation({
     mutationFn: async () => {
       if (!incidentId) return;
-      await consoleClient.splitIncident({ survivorId: incidentId, memberId: memberId.trim() });
+      const rawSeq = expectedMergeSeq.trim();
+      if (rawSeq && !/^\d+$/.test(rawSeq)) {
+        throw new Error("Expected merge sequence must be a positive integer.");
+      }
+      const parsedSeq = rawSeq ? BigInt(rawSeq) : 0n;
+      await consoleClient.splitIncident({
+        survivorId: incidentId,
+        memberId: memberId.trim(),
+        expectedMergeSeq: parsedSeq,
+      });
     },
     onSuccess: () => {
       setMemberId("");
+      setExpectedMergeSeq("");
       setActionMsg("Merged member split into standalone incident.");
       void query.refetch();
       onMutated();
@@ -329,14 +341,23 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
                 {canControlDispatch(role) && inc.absorbedCount > 0 ? (
                   <section className="rounded-lg border border-line bg-canvas p-3">
                     <h3 className="text-xs font-bold text-ink">Split wrongly merged call</h3>
-                    <div className="mt-2 flex gap-2">
+                    <div className="mt-2 flex flex-wrap gap-2">
                       <input
                         type="text"
                         value={memberId}
                         onChange={(e) => setMemberId(e.target.value)}
                         placeholder="Member incident UUID"
                         aria-label="Member incident UUID"
-                        className="flex-1 rounded-md border border-line-strong bg-panel px-2.5 py-1.5 text-xs font-mono"
+                        className="min-w-[180px] flex-1 rounded-md border border-line-strong bg-panel px-2.5 py-1.5 text-xs font-mono"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        value={expectedMergeSeq}
+                        onChange={(e) => setExpectedMergeSeq(e.target.value)}
+                        placeholder="Merge seq (opt)"
+                        aria-label="Expected merge sequence (optional)"
+                        className="w-32 rounded-md border border-line-strong bg-panel px-2.5 py-1.5 text-xs font-mono tabular-nums"
                       />
                       <button
                         type="button"

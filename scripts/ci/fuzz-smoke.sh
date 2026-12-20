@@ -10,3 +10,5 @@ go test -run='^$' -fuzz='^FuzzClassifyNeverPanics$' -fuzztime="$T" ./internal/tr
 go test -run='^$' -fuzz='^FuzzAnswerNeverPanics$' -fuzztime="$T" ./internal/intake/
 go test -run='^$' -fuzz='^FuzzEventDecode$' -fuzztime="$T" ./internal/platform/ari/
 go test -run='^$' -fuzz='^FuzzParsePhoneCanonical$' -fuzztime="$T" ./internal/pii/
+go test -run='^$' -fuzz='^FuzzSplitCompactJWSAndJWK$' -fuzztime="$T" ./internal/platform/oidc/
+go test -run='^$' -fuzz='^FuzzDPoPVerifyProof$' -fuzztime="$T" ./internal/platform/oidc/

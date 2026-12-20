@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { Eye, Lock, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RevealReason } from "../gen/sauti/v1/console_pb";
@@ -48,6 +49,7 @@ export function RevealDialog({ open, incidentId, reference, onClose }: RevealDia
   const [reason, setReason] = useState<RevealReason>(RevealReason.UNSPECIFIED);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsStepUp, setNeedsStepUp] = useState(false);
   const [secret, setSecret] = useState<RevealedSecret | null>(null);
   const [remainingSec, setRemainingSec] = useState(0);
 
@@ -59,6 +61,7 @@ export function RevealDialog({ open, incidentId, reference, onClose }: RevealDia
     setSecret(null);
     setRemainingSec(0);
     setError(null);
+    setNeedsStepUp(false);
     setReason(RevealReason.UNSPECIFIED);
   }, []);
 
@@ -127,6 +130,7 @@ export function RevealDialog({ open, incidentId, reference, onClose }: RevealDia
       setRemainingSec(maxTtl);
     } catch (err) {
       if (reqGenRef.current !== gen || controller.signal.aborted) return;
+      setNeedsStepUp(err instanceof ConnectError && err.code === Code.FailedPrecondition);
       setError(err instanceof Error ? err.message : "Reveal denied or unavailable.");
     } finally {
       if (reqGenRef.current === gen) {
@@ -149,6 +153,7 @@ export function RevealDialog({ open, incidentId, reference, onClose }: RevealDia
       aria-labelledby="reveal-dialog-title"
       onCancel={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         handleClose();
       }}
       className="m-auto w-full max-w-md rounded-xl border border-line-strong bg-panel p-0 text-ink shadow-xl"
@@ -239,9 +244,17 @@ export function RevealDialog({ open, incidentId, reference, onClose }: RevealDia
         )}
 
         {error ? (
-          <p role="alert" className="text-xs font-semibold text-t-red">
-            {error}
-          </p>
+          <div role="alert" className="space-y-1.5 text-xs font-semibold text-t-red">
+            <p>{error}</p>
+            {needsStepUp ? (
+              <a
+                href="/auth/login?step_up=1"
+                className="inline-block rounded-md border border-t-red/40 bg-red-tint px-2.5 py-1 text-xs font-bold text-t-red underline-offset-2 hover:underline"
+              >
+                Re-authenticate via SSO
+              </a>
+            ) : null}
+          </div>
         ) : null}
       </div>
 

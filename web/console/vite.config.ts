@@ -8,7 +8,7 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
   },
   build: {
-    target: "esnext",
+    target: ["chrome114", "firefox115", "safari16.4"],
     outDir: "dist",
     sourcemap: false,
     chunkSizeWarningLimit: 1200,

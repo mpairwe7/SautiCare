@@ -66,9 +66,12 @@ export function App() {
   const handleLogout = async () => {
     setAuthError(null);
     try {
-      await logout();
+      const res = await logout();
       queryClient.clear();
       setSession((prev) => ({ authenticated: false, dev_auth: Boolean(prev?.dev_auth) }));
+      if (res.endSessionUrl) {
+        window.location.assign(res.endSessionUrl);
+      }
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Unable to revoke session. Retry.");
     }
@@ -147,6 +150,8 @@ export function App() {
       session={session}
       snapshot={stream.snapshot}
       streamStatus={stream.status}
+      lastReceivedMs={stream.lastReceivedMs}
+      onRefresh={() => void stream.refreshNow()}
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       onLogout={() => void handleLogout()}

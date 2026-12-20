@@ -13,11 +13,13 @@ export function useBoardStream(
   snapshot: BoardSnapshot | null;
   status: StreamStatus;
   error: string | null;
+  lastReceivedMs: number | null;
   refreshNow: () => Promise<void>;
 } {
   const [snapshot, setSnapshot] = useState<BoardSnapshot | null>(null);
   const [status, setStatus] = useState<StreamStatus>("connecting");
   const [error, setError] = useState<string | null>(null);
+  const [lastReceivedMs, setLastReceivedMs] = useState<number | null>(null);
   const refreshSeqRef = useRef(0);
   const authExpiredRef = useRef(onAuthExpired);
   authExpiredRef.current = onAuthExpired;
@@ -30,6 +32,7 @@ export function useBoardStream(
       if (refreshSeqRef.current !== seq) return;
       if (res.snapshot) {
         setSnapshot(res.snapshot);
+        setLastReceivedMs(Date.now());
         setError(null);
       }
     } catch (err) {
@@ -49,9 +52,11 @@ export function useBoardStream(
     let attempt = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let controller = new AbortController();
+    let inFlight = false;
 
     const connect = async () => {
-      if (!active) return;
+      if (!active || inFlight) return;
+      inFlight = true;
       controller = new AbortController();
       setStatus(attempt === 0 ? "connecting" : "reconnecting");
       try {
@@ -63,6 +68,7 @@ export function useBoardStream(
           if (msg.snapshot) {
             refreshSeqRef.current += 1;
             setSnapshot(msg.snapshot);
+            setLastReceivedMs(Date.now());
             setStatus("live");
             setError(null);
             attempt = 0;
@@ -88,6 +94,7 @@ export function useBoardStream(
           const fallback = await consoleClient.getBoardSnapshot({ includeTerminal });
           if (active && refreshSeqRef.current === fallbackSeq && fallback.snapshot) {
             setSnapshot(fallback.snapshot);
+            setLastReceivedMs(Date.now());
           }
         } catch (fbErr) {
           if (!active || controller.signal.aborted) {
@@ -104,15 +111,36 @@ export function useBoardStream(
             return;
           }
         }
+      } finally {
+        inFlight = false;
       }
       if (active) {
-        const delayMs = Math.min(15_000, 1000 * 2 ** Math.min(attempt, 4));
+        const baseMs = Math.min(15_000, 1000 * 2 ** Math.min(attempt, 4));
+        const delayMs = Math.round(baseMs * (0.75 + Math.random() * 0.5));
         timer = setTimeout(() => {
+          timer = undefined;
           void connect();
         }, delayMs);
       }
     };
 
+    const handleReconnectNow = () => {
+      if (!active) return;
+      if (timer) {
+        clearTimeout(timer);
+        timer = undefined;
+        attempt = 0;
+        void connect();
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        handleReconnectNow();
+      }
+    };
+
+    window.addEventListener("online", handleReconnectNow);
+    document.addEventListener("visibilitychange", handleVisibility);
     void connect();
 
     return () => {
@@ -120,8 +148,10 @@ export function useBoardStream(
       refreshSeqRef.current += 1;
       controller.abort();
       if (timer) clearTimeout(timer);
+      window.removeEventListener("online", handleReconnectNow);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [enabled, includeTerminal]);
 
-  return { snapshot, status, error, refreshNow };
+  return { snapshot, status, error, lastReceivedMs, refreshNow };
 }

@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { PauseCircle, PlayCircle, ShieldCheck } from "lucide-react";
 import { useState } from "react";
@@ -15,6 +16,7 @@ interface AuditViewProps {
 export function AuditView({ snapshot, role, onMutated }: AuditViewProps) {
   const [reason, setReason] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  const [stepUpRequired, setStepUpRequired] = useState(false);
 
   const controlLogQuery = useQuery({
     queryKey: ["control-log"],
@@ -43,11 +45,16 @@ export function AuditView({ snapshot, role, onMutated }: AuditViewProps) {
     },
     onSuccess: () => {
       setReason("");
+      setStepUpRequired(false);
       setMsg(suspended ? "Dispatch resumed." : "Dispatch suspended.");
       void controlLogQuery.refetch();
       void onMutated();
     },
-    onError: (err) => setMsg(err instanceof Error ? err.message : "Action refused."),
+    onError: (err) => {
+      const needsStepUp = err instanceof ConnectError && err.code === Code.FailedPrecondition;
+      setStepUpRequired(needsStepUp);
+      setMsg(err instanceof Error ? err.message : "Action refused.");
+    },
   });
 
   return (
@@ -130,6 +137,14 @@ export function AuditView({ snapshot, role, onMutated }: AuditViewProps) {
         {msg ? (
           <p role="status" className="mt-2 text-xs font-semibold text-ink">
             {msg}
+            {stepUpRequired ? (
+              <>
+                {" "}
+                <a href="/auth/login?step_up=1" className="underline text-t-red hover:text-ink">
+                  Re-authenticate via SSO
+                </a>
+              </>
+            ) : null}
           </p>
         ) : null}
       </section>

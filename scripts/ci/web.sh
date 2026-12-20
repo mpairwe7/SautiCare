@@ -3,7 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../web/console"
 
-pnpm install --frozen-lockfile --ignore-scripts
+if [ "${SAUTI_SKIP_PNPM_INSTALL:-0}" != "1" ]; then
+  pnpm install --frozen-lockfile --ignore-scripts
+fi
 ./node_modules/.bin/tsc --noEmit
 ./node_modules/.bin/biome check .
 ./node_modules/.bin/vitest run
