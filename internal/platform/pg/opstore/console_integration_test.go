@@ -159,6 +159,14 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 	if err != nil || lateFU.Status != followup.StatusCompleted {
 		t.Fatalf("complete after consent failed: %+v err=%v", lateFU, err)
 	}
+	declinedDone, err := console.ConsoleSetFollowUpConsent(ctx, lateOpen.IncidentID, consent.StatusDeclined, "", staff)
+	if err != nil || declinedDone.Status != followup.StatusCompleted {
+		t.Fatalf("completed follow-up must remain completed on declined consent: %+v err=%v", declinedDone, err)
+	}
+	reconsentedDone, err := console.ConsoleSetFollowUpConsent(ctx, lateOpen.IncidentID, consent.StatusConsented, "", staff)
+	if err != nil || reconsentedDone.Status != followup.StatusCompleted {
+		t.Fatalf("completed follow-up must remain completed on re-consent: %+v err=%v", reconsentedDone, err)
+	}
 	if _, err := console.ConsoleRecordFollowUpAttempt(ctx, lateOpen.IncidentID, followup.OutcomeNoAnswer, "", staff); !errors.Is(err, incident.ErrIllegalTransition) {
 		t.Fatalf("expected completed follow-up reopen rejection, got %v", err)
 	}
@@ -167,6 +175,26 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 	}
 	if _, err := console.ConsoleSetFollowUpConsent(ctx, lateOpen.IncidentID, consent.StatusConsented, "", staff); !errors.Is(err, incident.ErrIllegalTransition) {
 		t.Fatalf("expected withdrawn-is-terminal rejection, got %v", err)
+	}
+
+	// Third attempt with 'reached' resolves to untraceable and clears next_attempt_at.
+	refCap, _ := incident.NewReference(rand.Reader)
+	capOpen, err := intake.OpenIncident(ctx, incident.OpenParams{
+		Reference: refCap, Channel: incident.ChannelUSSDAT, SessionID: uuid.NewV7(),
+		ProviderSessionID: "m5-sess-cap", IdemKey: "m5-open-cap",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := console.ConsoleRecordFollowUpAttempt(ctx, capOpen.IncidentID, followup.OutcomeNoAnswer, "", staff); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := console.ConsoleRecordFollowUpAttempt(ctx, capOpen.IncidentID, followup.OutcomeNoAnswer, "", staff); err != nil {
+		t.Fatal(err)
+	}
+	capFU, err := console.ConsoleRecordFollowUpAttempt(ctx, capOpen.IncidentID, followup.OutcomeReached, "", staff)
+	if err != nil || capFU.Status != followup.StatusUntraceable || capFU.AttemptCount != 3 || capFU.NextAttemptAt != nil {
+		t.Fatalf("3rd attempt reached expected untraceable with nil next_attempt_at: %+v err=%v", capFU, err)
 	}
 
 	// Waiver record permits non-completing follow-up attempts (T05).
@@ -296,5 +324,32 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 	det, err := console.ConsoleIncidentDetail(ctx, opened.IncidentID)
 	if err != nil || det.Incident.UpdatedAt.IsZero() {
 		t.Fatalf("expected non-zero UpdatedAt in detail, got %+v err=%v", det.Incident.UpdatedAt, err)
+	}
+
+	// Shortening an earlier availability period advances ConsoleBoardCursor.AvailabilityAt even when another responder extends later.
+	_, rA := registerOne(t, c, ids, "vht")
+	_, rB := registerOne(t, c, ids, "vht")
+	if _, err := console.SetAvailability(ctx, rA.ID, true, "console"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := console.SetAvailability(ctx, rB.ID, true, "console"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(ctx, "UPDATE op.availability SET period = tstzrange(lower(period), lower(period) + interval '10 hours', '[)') WHERE responder_id = $1", rB.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	beforeCur, err := console.ConsoleBoardCursor(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := console.SetAvailability(ctx, rA.ID, false, "console"); err != nil {
+		t.Fatal(err)
+	}
+	afterCur, err := console.ConsoleBoardCursor(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !afterCur.AvailabilityAt.After(beforeCur.AvailabilityAt) || afterCur.Token() == beforeCur.Token() {
+		t.Fatalf("availability cursor did not advance on shorten: before=%v after=%v", beforeCur.AvailabilityAt, afterCur.AvailabilityAt)
 	}
 }

@@ -237,6 +237,7 @@ BEGIN
         PERFORM op.reject('withdrawn consent is terminal');
     END IF;
     v_st := CASE
+        WHEN FOUND AND v_prev.status = 'completed' THEN 'completed'
         WHEN p_consent_status = 'withdrawn' THEN 'withdrawn'
         WHEN p_consent_status = 'declined' THEN 'declined'
         WHEN FOUND AND v_prev.status = 'declined' AND p_consent_status IN ('consented', 'guardian_permission', 'assent') THEN 'queued'
@@ -314,7 +315,11 @@ BEGIN
     v_st := CASE p_outcome
         WHEN 'completed' THEN 'completed'
         WHEN 'declined' THEN 'declined'
-        WHEN 'reached' THEN CASE WHEN v_cs IN ('consented', 'guardian_permission', 'assent') THEN 'queued' ELSE 'awaiting_consent' END
+        WHEN 'reached' THEN CASE
+            WHEN v_att >= 3 THEN 'untraceable'
+            WHEN v_cs IN ('consented', 'guardian_permission', 'assent') THEN 'queued'
+            ELSE 'awaiting_consent'
+        END
         WHEN 'no_answer' THEN CASE WHEN v_att >= 3 THEN 'untraceable' ELSE 'queued' END
     END;
     INSERT INTO op.follow_ups (
@@ -570,8 +575,34 @@ GRANT EXECUTE ON FUNCTION
     op.delete_console_session(bytea)
 TO op_console;
 
+CREATE TABLE op.availability_clock (
+    id         boolean     PRIMARY KEY DEFAULT true CHECK (id),
+    version    bigint      NOT NULL DEFAULT 0,
+    changed_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+INSERT INTO op.availability_clock (id, version, changed_at) VALUES (true, 0, clock_timestamp());
+
+CREATE FUNCTION op.bump_availability_clock() RETURNS trigger
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = op, pg_temp
+AS $$
+BEGIN
+    UPDATE op.availability_clock
+       SET version = version + 1,
+           changed_at = greatest(changed_at + interval '1 microsecond', clock_timestamp())
+     WHERE id = true;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER trg_availability_clock
+    AFTER INSERT OR UPDATE OR DELETE ON op.availability
+    FOR EACH STATEMENT EXECUTE FUNCTION op.bump_availability_clock();
+
 GRANT SELECT ON op.reveal_log, op.follow_ups, op.dsr_requests, op.breach_register,
                 op.coordinator_calls, op.forwards, op.assignments, op.availability,
+                op.availability_clock,
                 op.wards, op.landmarks, op.facilities, op.dispatch_hubs, op.stages,
                 op.config_versions, op.gazetteer_versions
 TO op_console;

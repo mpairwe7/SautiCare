@@ -5,7 +5,7 @@ SELECT coalesce((SELECT max(i.updated_at) FROM op.incidents i), to_timestamp(0))
        coalesce((SELECT max(f.updated_at) FROM op.follow_ups f), to_timestamp(0))::timestamptz AS followups_at,
        coalesce((SELECT max(d.updated_at) FROM op.dsr_requests d), to_timestamp(0))::timestamptz AS dsr_at,
        coalesce((SELECT max(b.updated_at) FROM op.breach_register b), to_timestamp(0))::timestamptz AS breach_at,
-       coalesce((SELECT max(greatest(lower(v.period), upper(v.period))) FROM op.availability v), to_timestamp(0))::timestamptz AS availability_at,
+       coalesce((SELECT c.changed_at FROM op.availability_clock c WHERE c.id = true), to_timestamp(0))::timestamptz AS availability_at,
        coalesce((SELECT max(r.updated_at) FROM op.responders r), to_timestamp(0))::timestamptz AS responders_at,
        (SELECT count(*)::bigint FROM op.incidents) AS incident_count;
 

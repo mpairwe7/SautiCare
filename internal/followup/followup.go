@@ -89,6 +89,9 @@ func NextState(current Status, cs consent.Status, attempts int, outcome AttemptO
 	case OutcomeDeclined:
 		return StatusDeclined, newAttempts, late, nil
 	case OutcomeReached:
+		if newAttempts >= MaxAttempts {
+			return StatusUntraceable, newAttempts, late, nil
+		}
 		if !cs.InterviewAllowed() {
 			return StatusAwaiting, newAttempts, late, nil
 		}

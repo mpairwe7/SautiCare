@@ -90,10 +90,14 @@ export function useBoardStream(
             setSnapshot(fallback.snapshot);
           }
         } catch (fbErr) {
-          if (!active || controller.signal.aborted || refreshSeqRef.current !== fallbackSeq) {
+          if (!active || controller.signal.aborted) {
             return;
           }
-          if (fbErr instanceof ConnectError && fbErr.code === Code.Unauthenticated) {
+          if (
+            refreshSeqRef.current === fallbackSeq &&
+            fbErr instanceof ConnectError &&
+            fbErr.code === Code.Unauthenticated
+          ) {
             setStatus("error");
             setError("Session expired. Sign in again.");
             authExpiredRef.current?.();

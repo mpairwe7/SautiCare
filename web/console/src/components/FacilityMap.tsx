@@ -65,6 +65,47 @@ function utm36nToLonLat(easting: number, northing: number): [number, number] {
   return [(lon * 180) / Math.PI, (lat * 180) / Math.PI];
 }
 
+function markerIconId(shape: "diamond" | "triangle" | "circle" | "square", fill: string) {
+  return `sauti-${shape}-${fill}`;
+}
+
+function createMarkerImage(
+  shape: "diamond" | "triangle" | "circle" | "square",
+  fill: string,
+): { width: number; height: number; data: Uint8ClampedArray } {
+  const size = 24;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    return { width: size, height: size, data: new Uint8ClampedArray(size * size * 4) };
+  }
+  ctx.beginPath();
+  if (shape === "diamond") {
+    ctx.moveTo(12, 2);
+    ctx.lineTo(22, 12);
+    ctx.lineTo(12, 22);
+    ctx.lineTo(2, 12);
+    ctx.closePath();
+  } else if (shape === "triangle") {
+    ctx.moveTo(12, 2);
+    ctx.lineTo(22, 20);
+    ctx.lineTo(2, 20);
+    ctx.closePath();
+  } else if (shape === "square") {
+    ctx.roundRect(4, 4, 16, 16, 3);
+  } else {
+    ctx.arc(12, 12, 8, 0, Math.PI * 2);
+  }
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  return { width: size, height: size, data: ctx.getImageData(0, 0, size, size).data };
+}
+
 function buildFacilitiesFC(gazetteer: GetGazetteerResponse | undefined) {
   return {
     type: "FeatureCollection" as const,
@@ -74,7 +115,7 @@ function buildFacilitiesFC(gazetteer: GetGazetteerResponse | undefined) {
       properties: {
         id: f.id,
         name: f.nameEn,
-        forwardingEnabled: f.forwardingEnabled,
+        icon: f.forwardingEnabled ? "sauti-facility-on" : "sauti-facility-off",
       },
     })),
   };
@@ -99,7 +140,9 @@ function buildIncidentsFC(incidents: IncidentSummary[]) {
           properties: {
             id: inc.id,
             reference: inc.reference,
+            shape: meta.markerShape,
             color: meta.markerFill,
+            icon: markerIconId(meta.markerShape, meta.markerFill),
           },
         };
       }),
@@ -172,6 +215,15 @@ export function FacilityMap({ gazetteer, incidents, onSelectIncident }: Facility
         map.on("load", () => {
           if (disposed) return;
           loadedRef.current = true;
+          map.addImage("sauti-facility-on", createMarkerImage("square", "#100d10"));
+          map.addImage("sauti-facility-off", createMarkerImage("square", "#57534d"));
+          for (const sev of ["red", "yellow", "green", "pending"] as const) {
+            const meta = severityMeta(sev);
+            map.addImage(
+              markerIconId(meta.markerShape, meta.markerFill),
+              createMarkerImage(meta.markerShape, meta.markerFill),
+            );
+          }
           map.addSource("sauti-facilities", {
             type: "geojson",
             data: buildFacilitiesFC(gazetteerRef.current),
@@ -181,28 +233,26 @@ export function FacilityMap({ gazetteer, incidents, onSelectIncident }: Facility
             data: buildIncidentsFC(incidentsRef.current),
           });
           map.addLayer({
-            id: "sauti-facilities-circle",
-            type: "circle",
+            id: "sauti-facilities-layer",
+            type: "symbol",
             source: "sauti-facilities",
-            paint: {
-              "circle-radius": 6,
-              "circle-color": ["case", ["get", "forwardingEnabled"], "#100d10", "#57534d"],
-              "circle-stroke-width": 2,
-              "circle-stroke-color": "#ffffff",
+            layout: {
+              "icon-image": ["get", "icon"],
+              "icon-allow-overlap": true,
+              "icon-ignore-placement": true,
             },
           });
           map.addLayer({
-            id: "sauti-incidents-circle",
-            type: "circle",
+            id: "sauti-incidents-layer",
+            type: "symbol",
             source: "sauti-incidents",
-            paint: {
-              "circle-radius": 7,
-              "circle-color": ["get", "color"],
-              "circle-stroke-width": 2,
-              "circle-stroke-color": "#ffffff",
+            layout: {
+              "icon-image": ["get", "icon"],
+              "icon-allow-overlap": true,
+              "icon-ignore-placement": true,
             },
           });
-          map.on("click", "sauti-incidents-circle", (ev) => {
+          map.on("click", "sauti-incidents-layer", (ev) => {
             const props = ev.features?.[0]?.properties;
             const id = props ? Object.getOwnPropertyDescriptor(props, "id")?.value : undefined;
             if (typeof id === "string" && id) onSelectIncidentRef.current(id);

@@ -89,6 +89,7 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
       ref={dialogRef}
       aria-label="Incident details"
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}

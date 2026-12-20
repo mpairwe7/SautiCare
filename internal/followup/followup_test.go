@@ -34,6 +34,10 @@ func TestScenario17ThreeFailedAttemptsAnd50hLateContact(t *testing.T) {
 	if err != nil || st != StatusCompleted || n != 3 || !late {
 		t.Fatalf("50h late consented completion = (%s, %d, %v, %v)", st, n, late, err)
 	}
+	st, n, _, err = NextState(StatusQueued, consent.StatusConsented, 2, OutcomeReached, "", t1, t1.Add(24*time.Hour))
+	if err != nil || st != StatusUntraceable || n != 3 {
+		t.Fatalf("3rd attempt reached = (%s, %d, %v), want (untraceable, 3)", st, n, err)
+	}
 	if _, _, _, err := NextState(StatusWithdrawn, consent.StatusWithdrawn, 1, OutcomeReached, "", t1, t1.Add(25*time.Hour)); err == nil {
 		t.Fatal("withdrawn record allowed contact")
 	}

@@ -54,6 +54,12 @@ type OpAvailability struct {
 	RemindedAt  pgtype.Timestamptz
 }
 
+type OpAvailabilityClock struct {
+	ID        bool
+	Version   int64
+	ChangedAt pgtype.Timestamptz
+}
+
 type OpBreachRegister struct {
 	ID                  pgtype.UUID
 	SummaryCode         string
