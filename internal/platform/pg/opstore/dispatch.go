@@ -182,6 +182,7 @@ func (s *Store) DispatchSnapshot(ctx context.Context, incidentID uuid.UUID) (dis
 		return dispatch.Snapshot{}, fmt.Errorf("opstore: dispatch snapshot: %w", notFound(err))
 	}
 	snap := dispatch.Snapshot{IncidentID: incidentID, State: incident.State(inc.State), Severity: incident.Severity(deref(inc.Severity)),
+		Category: deref(inc.Category), AgeBand: deref(inc.AgeBand),
 		DispatchedAt: tsOpt(inc.T2), Ward: deref(inc.Ward), LocationQuality: deref(inc.LocationQuality), Assigned: map[responder.Role]uuid.UUID{}}
 	if inc.ZoneCol != nil && inc.ZoneRow != nil {
 		snap.Zone = &incident.Zone{Col: int(*inc.ZoneCol), Row: int(*inc.ZoneRow)}

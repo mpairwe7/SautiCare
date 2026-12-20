@@ -34,6 +34,9 @@ type Params struct {
 	// acceptance is escalated once so a coordinator checks with the caller
 	// (interim until M3's arrival verification; ADR-0028).
 	FollowUpAfter time.Duration
+	// CapabilityAwareForwarding: when true, facility forwarding prioritizes
+	// clinical capability match before Chebyshev distance (ADR-0047).
+	CapabilityAwareForwarding bool
 }
 
 // Validate refuses parameters the planner cannot run safely.
@@ -107,6 +110,8 @@ const (
 // operational store before each run.
 type State struct {
 	Severity       incident.Severity
+	Category       string
+	AgeBand        string
 	DispatchedAt   time.Time // T2
 	Cell           location.Cell
 	Assigned       map[responder.Role]uuid.UUID // first acceptance per role
@@ -386,7 +391,7 @@ func forward(s State, facilities []location.Facility, p Params, now time.Time, s
 	for _, f := range s.Forwards {
 		tried[f.FacilityID] = true
 	}
-	for _, f := range nearest(facilities, s.Cell) {
+	for _, f := range rankFacilities(facilities, s.Cell, s.Category, s.AgeBand, p.CapabilityAwareForwarding) {
 		if !tried[f.ID] {
 			return []Action{{Kind: ActForward, FacilityID: f.ID}}
 		}
@@ -397,9 +402,7 @@ func forward(s State, facilities []location.Facility, p Params, now time.Time, s
 	return nil
 }
 
-// nearest returns the forwarding-enabled facilities by zone distance from
-// the incident, gazetteer order breaking ties.
-func nearest(fs []location.Facility, from location.Cell) []location.Facility {
+func rankFacilities(fs []location.Facility, from location.Cell, category, ageBand string, capabilityAware bool) []location.Facility {
 	var out []location.Facility
 	for _, f := range fs {
 		if f.ForwardingEnabled {
@@ -407,9 +410,49 @@ func nearest(fs []location.Facility, from location.Cell) []location.Facility {
 		}
 	}
 	slices.SortStableFunc(out, func(a, b location.Facility) int {
+		if capabilityAware {
+			if ta, tb := facilityCapabilityTier(a, category, ageBand), facilityCapabilityTier(b, category, ageBand); ta != tb {
+				return cmp.Compare(ta, tb)
+			}
+		}
 		return cmp.Compare(from.Chebyshev(a.Cell), from.Chebyshev(b.Cell))
 	})
 	return out
+}
+
+func facilityCapabilityTier(f location.Facility, category, ageBand string) int {
+	if ageBand == "newborn" {
+		switch {
+		case f.HasCapability(location.CapNICU):
+			return 0
+		case f.HasCapability(location.CapNewbornLevel2):
+			return 1
+		case f.HasCapability(location.CapCEmONC9) || f.HasCapability(location.CapBEmONC):
+			return 2
+		default:
+			return 3
+		}
+	}
+	switch category {
+	case "obstetric":
+		switch {
+		case f.HasCapability(location.CapCEmONC9):
+			return 0
+		case f.HasCapability(location.CapTheatre) && f.HasCapability(location.CapBloodTransfusion):
+			return 1
+		case f.HasCapability(location.CapBEmONC):
+			return 2
+		default:
+			return 3
+		}
+	case "trauma", "acute_medical":
+		if f.HasCapability(location.CapEmergencyUnit) {
+			return 0
+		}
+		return 1
+	default:
+		return 0
+	}
 }
 
 // HasEscalation reports whether keys holds an escalation for reason (any role).

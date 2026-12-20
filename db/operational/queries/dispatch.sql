@@ -48,7 +48,7 @@ FROM op.claim_due_dispatch(sqlc.arg(max_rows)::int, sqlc.arg(lease)::interval) A
 SELECT op.schedule_dispatch(sqlc.arg(incident_id)::uuid, sqlc.arg(gen)::bigint, sqlc.narg(due_at)::timestamptz);
 
 -- name: DispatchIncident :one
-SELECT id, state, severity, t2, zone_col, zone_row, ward, location_quality FROM op.incidents WHERE id = sqlc.arg(id)::uuid;
+SELECT id, state, severity, category, age_band, t2, zone_col, zone_row, ward, location_quality FROM op.incidents WHERE id = sqlc.arg(id)::uuid;
 
 -- name: DispatchAlerts :many
 SELECT id, responder_id, role, ring, wave, sent_at, outcome FROM op.alerts

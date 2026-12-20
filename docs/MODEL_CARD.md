@@ -1,6 +1,6 @@
 # Model Card: Sauti Dispatch decision logic
 
-**Type:** Reference · **Last updated:** 2026-11-12 (M1 Part A) · **Owner:** Medical Director (clinical lead of record) with the PI
+**Type:** Reference · **Last updated:** 2026-12-20 (MoH SP II alignment, ADR-0045–0048) · **Owner:** Medical Director (clinical lead of record) with the PI
 **Format:** Model Cards for Model Reporting (Mitchell et al., 2019), adapted for deterministic clinical decision logic. Supports ISO/IEC 42001 §7.5, the NIST AI RMF MAP function, and EU AI Act Art. 11 documentation practice. Risk register: `governance/ai_risk_manifest.yaml`.
 
 ## 1. Summary
@@ -52,6 +52,7 @@ In the pilot, **no machine-learning model makes or influences a dispatch decisio
 
 ## 6. Ethical considerations and limitations
 
-- **No modelled health impact.** The pilot is observational and descriptive. No dashboard or export shows a modelled health impact figure (Guide §11).
+- **No modelled health impact.** The pilot is observational and descriptive. No dashboard or export—including MoH SP II KPI reporting ([ADR-0046](adr/ADR-0046-moh-sp2-kpi-mpdsr-hnap-reporting.md)) and unit-cost/HTA accounting ([ADR-0048](adr/ADR-0048-unit-cost-hta-and-rbf-verification-engine.md))—shows a modelled health impact figure (Guide §11).
+- **Capability-aware forwarding is deterministic and flagged off.** `capability_aware_forwarding` defaults to `false` ([ADR-0047](adr/ADR-0047-capability-forwarding-newborn-band-and-responder-qualifications.md)); when enabled by clinical sign-off it uses deterministic facility capability tiers, never a learned model.
 - **The future learned dispatcher.** It may only be trained on approved pilot data, and must include an equity term so poorer, less accessible settlements are not deprioritised (Guide §6).
 - **Arrival is the weakest measurement.** It is attested by the responder; arrival grades and evidence flags travel with every record (M3).

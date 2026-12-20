@@ -79,6 +79,7 @@ risks:
       - internal/dispatch/rank_test.go::TestRankIsTotalAndStable
       - internal/dispatch/rank_test.go::TestNewRankerRejectsUnknownCriterion
       - internal/dispatch/plan_test.go::TestPlanIsIdempotent
+      - internal/dispatch/plan_test.go::TestCapabilityAwareForwardingFlagOffAndOn
       - internal/platform/wiring/dispatch_test.go::TestDispatchLogicVersion
       - internal/platform/pg/opstore/dispatch_integration_test.go::TestDispatchLifecycleIsRecordedAndConsistent
   - id: AIR-004

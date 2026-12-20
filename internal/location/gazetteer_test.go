@@ -182,3 +182,76 @@ func TestParseFileReadsStagesAndFacilities(t *testing.T) {
 		}
 	}
 }
+
+const withMoHRef = `
+version: "moh-ref-1"
+status: placeholder
+dispatch_hubs:
+  - {id: hub_central, hub_code: "EMS-HUB-01", name: {en: "Central Dispatch Hub", lg: "Central Dispatch Hub"}, phone: "+12025550199", active: true}
+wards:
+  - id: w01
+    name: {en: "Test Ward 1", lg: "Test Ward 1"}
+    centre: {lat: 0.3800, lon: 32.5600}
+    dhis2_orgunit_id: "OU_WARD_01"
+    dispatch_hub_id: hub_central
+landmarks:
+  - {id: w01_l1, ward: w01, name: {en: "Market", lg: "Akatale"}, point: {lat: 0.3812, lon: 32.5588}, menu: 1}
+stages:
+  - {id: w01_stage, ward: w01, name: {en: "Stage 1", lg: "Stage 1"}, point: {lat: 0.3805, lon: 32.5595}}
+facilities:
+  - id: hc_cemonc
+    name: {en: "Community Hospital", lg: "Community Hospital"}
+    point: {lat: 0.3790, lon: 32.5610}
+    forwarding_enabled: true
+    phone: "+12025550101"
+    mfl_code: "MFL-001"
+    dhis2_orgunit_id: "OU_FAC_01"
+    facility_level: hc4
+    capabilities: [bemonc, cemonc_9, theatre, blood_transfusion, emergency_unit]
+    operating_hours: "24_7"
+  - id: hc_basic
+    name: {en: "Basic Clinic", lg: "Basic Clinic"}
+    point: {lat: 0.3700, lon: 32.5700}
+`
+
+func TestParseFileMoHReferenceDataAndHubs(t *testing.T) {
+	f, err := ParseFile([]byte(withMoHRef))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.DispatchHubs) != 1 || f.DispatchHubs[0].HubCode != "EMS-HUB-01" || !f.DispatchHubs[0].Active {
+		t.Fatalf("dispatch hubs = %+v", f.DispatchHubs)
+	}
+	hub, ok := f.HubForWard("w01")
+	if !ok || hub.ID != "hub_central" {
+		t.Fatalf("HubForWard(w01) = %+v, %v", hub, ok)
+	}
+	if f.Wards[0].DHIS2OrgUnitID != "OU_WARD_01" || f.Wards[0].DispatchHubID != "hub_central" {
+		t.Fatalf("ward = %+v", f.Wards[0])
+	}
+	fc := f.Facilities[0]
+	if fc.MFLCode != "MFL-001" || fc.DHIS2OrgUnitID != "OU_FAC_01" || fc.Level != FacilityLevelHC4 || fc.OperatingHours != Hours24x7 {
+		t.Fatalf("facility 0 = %+v", fc)
+	}
+	if !fc.HasCapability(CapCEmONC9) || fc.HasCapability(CapNICU) {
+		t.Fatalf("facility 0 capabilities = %v", fc.Capabilities)
+	}
+	basic := f.Facilities[1]
+	if basic.Level != FacilityLevelUnknown || basic.OperatingHours != HoursUnknown || len(basic.Capabilities) != 0 {
+		t.Fatalf("basic defaults = %+v", basic)
+	}
+	for name, doc := range map[string]string{
+		"unknown ward hub":     strings.Replace(withMoHRef, "dispatch_hub_id: hub_central", "dispatch_hub_id: hub_missing", 1),
+		"bad hub phone":        strings.Replace(withMoHRef, `phone: "+12025550199"`, `phone: "912"`, 1),
+		"bad facility level":   strings.Replace(withMoHRef, "facility_level: hc4", "facility_level: clinic_x", 1),
+		"bad capability":       strings.Replace(withMoHRef, "emergency_unit", "teleportation", 1),
+		"duplicate capability": strings.Replace(withMoHRef, "emergency_unit", "bemonc", 1),
+		"bad operating hours":  strings.Replace(withMoHRef, `operating_hours: "24_7"`, `operating_hours: "always"`, 1),
+		"bad mfl code":         strings.Replace(withMoHRef, `mfl_code: "MFL-001"`, `mfl_code: "bad code!"`, 1),
+		"bad dhis2 id":         strings.Replace(withMoHRef, `dhis2_orgunit_id: "OU_WARD_01"`, `dhis2_orgunit_id: "bad id!"`, 1),
+	} {
+		if _, err := ParseFile([]byte(doc)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

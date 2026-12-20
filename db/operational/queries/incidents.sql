@@ -203,12 +203,17 @@ SELECT op.register_responder(sqlc.arg(id)::uuid, sqlc.arg(role)::text, sqlc.arg(
 SELECT op.set_responder_gates(sqlc.arg(id)::uuid, sqlc.narg(certified_at)::timestamptz, sqlc.narg(insured_until)::timestamptz,
     sqlc.arg(kit_ok)::boolean, sqlc.arg(status)::text);
 
+-- name: SetResponderQualifications :exec
+SELECT op.set_responder_qualifications(sqlc.arg(id)::uuid, sqlc.narg(certified_until)::timestamptz,
+    sqlc.arg(skills)::text[], sqlc.arg(scope_of_practice)::text, sqlc.arg(cadre_affiliation)::text);
+
 -- name: SetAvailability :one
 SELECT a.period_from::timestamptz AS period_from, a.period_until::timestamptz AS period_until
 FROM op.set_availability(sqlc.arg(id)::uuid, sqlc.arg(available)::boolean, sqlc.arg(source)::text) AS a(period_from, period_until);
 
 -- name: ListResponders :many
-SELECT r.id, r.role, r.ward, r.stage, r.certified_at, r.insured_until, r.kit_ok, r.research_consent, r.status,
+SELECT r.id, r.role, r.ward, r.stage, r.certified_at, r.certified_until, r.insured_until, r.kit_ok,
+       r.research_consent, r.status, r.skills, r.scope_of_practice, r.cadre_affiliation,
        lower(a.period)::timestamptz AS available_from, upper(a.period)::timestamptz AS available_until
 FROM op.responders r
 LEFT JOIN LATERAL (SELECT period FROM op.availability v WHERE v.responder_id = r.id ORDER BY lower(v.period) DESC LIMIT 1) a ON true

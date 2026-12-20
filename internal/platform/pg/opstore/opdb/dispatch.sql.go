@@ -744,13 +744,15 @@ func (q *Queries) DispatchForwards(ctx context.Context, incidentID pgtype.UUID) 
 }
 
 const dispatchIncident = `-- name: DispatchIncident :one
-SELECT id, state, severity, t2, zone_col, zone_row, ward, location_quality FROM op.incidents WHERE id = $1::uuid
+SELECT id, state, severity, category, age_band, t2, zone_col, zone_row, ward, location_quality FROM op.incidents WHERE id = $1::uuid
 `
 
 type DispatchIncidentRow struct {
 	ID              pgtype.UUID
 	State           string
 	Severity        *string
+	Category        *string
+	AgeBand         *string
 	T2              pgtype.Timestamptz
 	ZoneCol         *int32
 	ZoneRow         *int32
@@ -765,6 +767,8 @@ func (q *Queries) DispatchIncident(ctx context.Context, id pgtype.UUID) (Dispatc
 		&i.ID,
 		&i.State,
 		&i.Severity,
+		&i.Category,
+		&i.AgeBand,
 		&i.T2,
 		&i.ZoneCol,
 		&i.ZoneRow,

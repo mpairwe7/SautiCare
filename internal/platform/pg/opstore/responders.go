@@ -42,6 +42,25 @@ func (s *Store) SetGates(ctx context.Context, id uuid.UUID, g responder.Gates) e
 	return nil
 }
 
+// SetQualifications updates a responder's refresher expiry, skills, scope of
+// practice and cadre affiliation (console role, ADR-0047).
+func (s *Store) SetQualifications(ctx context.Context, id uuid.UUID, q responder.Qualifications) error {
+	if err := q.Validate(); err != nil {
+		return err
+	}
+	skills := q.Skills
+	if skills == nil {
+		skills = []string{}
+	}
+	if err := s.q.SetResponderQualifications(ctx, opdb.SetResponderQualificationsParams{
+		ID: pgID(id), CertifiedUntil: tsArg(q.CertifiedUntil), Skills: skills,
+		ScopeOfPractice: q.ScopeOfPractice, CadreAffiliation: q.CadreAffiliation,
+	}); err != nil {
+		return mapErr(err)
+	}
+	return nil
+}
+
 // SetAvailability switches a responder on (a new 8-hour period on the
 // database clock) or off; source is ussd, ivr or console.
 func (s *Store) SetAvailability(ctx context.Context, id uuid.UUID, available bool, source string) (responder.Period, error) {
@@ -69,9 +88,14 @@ func (s *Store) Responders(ctx context.Context) ([]responder.Responder, error) {
 	}
 	out := make([]responder.Responder, 0, len(rows))
 	for _, r := range rows {
+		var skills []string
+		if len(r.Skills) > 0 {
+			skills = r.Skills
+		}
 		x := responder.Responder{ID: uuid.UUID(r.ID.Bytes), Role: responder.Role(r.Role), Ward: r.Ward, Stage: r.Stage,
-			CertifiedAt: tsOpt(r.CertifiedAt), InsuredUntil: tsOpt(r.InsuredUntil), KitOK: r.KitOk,
-			ResearchConsent: r.ResearchConsent, Status: r.Status}
+			CertifiedAt: tsOpt(r.CertifiedAt), CertifiedUntil: tsOpt(r.CertifiedUntil), InsuredUntil: tsOpt(r.InsuredUntil),
+			KitOK: r.KitOk, ResearchConsent: r.ResearchConsent, Status: r.Status,
+			Skills: skills, ScopeOfPractice: r.ScopeOfPractice, CadreAffiliation: r.CadreAffiliation}
 		if r.AvailableFrom.Valid && r.AvailableUntil.Valid {
 			x.Available = &responder.Period{From: r.AvailableFrom.Time.UTC(), Until: r.AvailableUntil.Time.UTC()}
 		}

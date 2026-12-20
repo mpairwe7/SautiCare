@@ -6,13 +6,15 @@
 #
 # Gated (rule 3.11): frozen during the study window; a correction is a new
 # version plus a deviation record. Load with `sautictl gazetteer load`.
-version: "placeholder-2026-11-14"
+version: "placeholder-2026-12-20"
 status: placeholder
+dispatch_hubs:
+  - {id: hub_central_test, hub_code: "TEST-HUB-01", name: {en: "Test Central Hub", lg: "Test Central Hub"}, phone: "+12025550199", active: true}
 wards:
-  - {id: w01, name: {en: "Test Ward 1", lg: "Test Ward 1"}, centre: {lat: 0.3800, lon: 32.5560}}
-  - {id: w02, name: {en: "Test Ward 2", lg: "Test Ward 2"}, centre: {lat: 0.3880, lon: 32.5620}}
-  - {id: w03, name: {en: "Test Ward 3", lg: "Test Ward 3"}, centre: {lat: 0.3720, lon: 32.5650}}
-  - {id: w04, name: {en: "Test Ward 4", lg: "Test Ward 4"}, centre: {lat: 0.3650, lon: 32.5540}}
+  - {id: w01, name: {en: "Test Ward 1", lg: "Test Ward 1"}, centre: {lat: 0.3800, lon: 32.5560}, dhis2_orgunit_id: "OU_TEST_W01", dispatch_hub_id: hub_central_test}
+  - {id: w02, name: {en: "Test Ward 2", lg: "Test Ward 2"}, centre: {lat: 0.3880, lon: 32.5620}, dhis2_orgunit_id: "OU_TEST_W02", dispatch_hub_id: hub_central_test}
+  - {id: w03, name: {en: "Test Ward 3", lg: "Test Ward 3"}, centre: {lat: 0.3720, lon: 32.5650}, dhis2_orgunit_id: "OU_TEST_W03", dispatch_hub_id: hub_central_test}
+  - {id: w04, name: {en: "Test Ward 4", lg: "Test Ward 4"}, centre: {lat: 0.3650, lon: 32.5540}, dhis2_orgunit_id: "OU_TEST_W04", dispatch_hub_id: hub_central_test}
 landmarks:
   - {id: w01_market, ward: w01, name: {en: "Test Market 1", lg: "Test Market 1"}, point: {lat: 0.3770, lon: 32.5572}, menu: 1}
   - {id: w01_clinic, ward: w01, name: {en: "Test Clinic 1", lg: "Test Clinic 1"}, point: {lat: 0.3785, lon: 32.5548}, menu: 2}
@@ -52,6 +54,6 @@ stages:  # boda-boda stages where transporters wait (synthetic)
 # +256 0..., which is not a number: pii.ParsePhone refuses it (audit V-21).
 # The real public numbers come with the field team's registration of facilities.
 facilities:
-  - {id: hc_test_1, name: {en: "Test Health Centre 1", lg: "Test Health Centre 1"}, point: {lat: 0.3830, lon: 32.5590}, forwarding_enabled: true, phone: "+12025550101"}
-  - {id: hc_test_2, name: {en: "Test Health Centre 2", lg: "Test Health Centre 2"}, point: {lat: 0.3690, lon: 32.5600}, forwarding_enabled: true, phone: "+12025550102"}
-  - {id: hc_test_3, name: {en: "Test Clinic 3", lg: "Test Clinic 3"}, point: {lat: 0.3760, lon: 32.5680}}
+  - {id: hc_test_1, name: {en: "Test Health Centre 1", lg: "Test Health Centre 1"}, point: {lat: 0.3830, lon: 32.5590}, forwarding_enabled: true, phone: "+12025550101", mfl_code: "TEST-MFL-001", dhis2_orgunit_id: "OU_TEST_HC1", facility_level: hc4, capabilities: [bemonc, cemonc_9, theatre, blood_transfusion, emergency_unit, oxygen], operating_hours: "24_7"}
+  - {id: hc_test_2, name: {en: "Test Health Centre 2", lg: "Test Health Centre 2"}, point: {lat: 0.3690, lon: 32.5600}, forwarding_enabled: true, phone: "+12025550102", mfl_code: "TEST-MFL-002", dhis2_orgunit_id: "OU_TEST_HC2", facility_level: gh, capabilities: [bemonc, cemonc_9, nicu, newborn_level2, etat, emergency_unit, oxygen], operating_hours: "24_7"}
+  - {id: hc_test_3, name: {en: "Test Clinic 3", lg: "Test Clinic 3"}, point: {lat: 0.3760, lon: 32.5680}, mfl_code: "TEST-MFL-003", dhis2_orgunit_id: "OU_TEST_HC3", facility_level: hc3, capabilities: [bemonc], operating_hours: daytime}

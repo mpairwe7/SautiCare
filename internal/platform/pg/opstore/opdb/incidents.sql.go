@@ -682,7 +682,8 @@ func (q *Queries) ListOverdueDispatch(ctx context.Context, arg ListOverdueDispat
 }
 
 const listResponders = `-- name: ListResponders :many
-SELECT r.id, r.role, r.ward, r.stage, r.certified_at, r.insured_until, r.kit_ok, r.research_consent, r.status,
+SELECT r.id, r.role, r.ward, r.stage, r.certified_at, r.certified_until, r.insured_until, r.kit_ok,
+       r.research_consent, r.status, r.skills, r.scope_of_practice, r.cadre_affiliation,
        lower(a.period)::timestamptz AS available_from, upper(a.period)::timestamptz AS available_until
 FROM op.responders r
 LEFT JOIN LATERAL (SELECT period FROM op.availability v WHERE v.responder_id = r.id ORDER BY lower(v.period) DESC LIMIT 1) a ON true
@@ -690,17 +691,21 @@ ORDER BY r.id
 `
 
 type ListRespondersRow struct {
-	ID              pgtype.UUID
-	Role            string
-	Ward            string
-	Stage           string
-	CertifiedAt     pgtype.Timestamptz
-	InsuredUntil    pgtype.Timestamptz
-	KitOk           bool
-	ResearchConsent bool
-	Status          string
-	AvailableFrom   pgtype.Timestamptz
-	AvailableUntil  pgtype.Timestamptz
+	ID               pgtype.UUID
+	Role             string
+	Ward             string
+	Stage            string
+	CertifiedAt      pgtype.Timestamptz
+	CertifiedUntil   pgtype.Timestamptz
+	InsuredUntil     pgtype.Timestamptz
+	KitOk            bool
+	ResearchConsent  bool
+	Status           string
+	Skills           []string
+	ScopeOfPractice  string
+	CadreAffiliation string
+	AvailableFrom    pgtype.Timestamptz
+	AvailableUntil   pgtype.Timestamptz
 }
 
 func (q *Queries) ListResponders(ctx context.Context) ([]ListRespondersRow, error) {
@@ -718,10 +723,14 @@ func (q *Queries) ListResponders(ctx context.Context) ([]ListRespondersRow, erro
 			&i.Ward,
 			&i.Stage,
 			&i.CertifiedAt,
+			&i.CertifiedUntil,
 			&i.InsuredUntil,
 			&i.KitOk,
 			&i.ResearchConsent,
 			&i.Status,
+			&i.Skills,
+			&i.ScopeOfPractice,
+			&i.CadreAffiliation,
 			&i.AvailableFrom,
 			&i.AvailableUntil,
 		); err != nil {
@@ -1129,6 +1138,30 @@ func (q *Queries) SetResponderGates(ctx context.Context, arg SetResponderGatesPa
 		arg.InsuredUntil,
 		arg.KitOk,
 		arg.Status,
+	)
+	return err
+}
+
+const setResponderQualifications = `-- name: SetResponderQualifications :exec
+SELECT op.set_responder_qualifications($1::uuid, $2::timestamptz,
+    $3::text[], $4::text, $5::text)
+`
+
+type SetResponderQualificationsParams struct {
+	ID               pgtype.UUID
+	CertifiedUntil   pgtype.Timestamptz
+	Skills           []string
+	ScopeOfPractice  string
+	CadreAffiliation string
+}
+
+func (q *Queries) SetResponderQualifications(ctx context.Context, arg SetResponderQualificationsParams) error {
+	_, err := q.db.Exec(ctx, setResponderQualifications,
+		arg.ID,
+		arg.CertifiedUntil,
+		arg.Skills,
+		arg.ScopeOfPractice,
+		arg.CadreAffiliation,
 	)
 	return err
 }

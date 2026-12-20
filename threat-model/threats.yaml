@@ -655,3 +655,34 @@ threats:
       - governance/tests/test_mergegate.py::test_an_unreviewed_head_refuses_unless_github_reports_it_clean
       - governance/tests/test_mergegate.py::test_an_acceptance_holds_only_for_the_reply_first_read
       - governance/tests/test_mergegate.py::test_the_quiet_window_is_read_again_after_the_writes
+  - id: T-035
+    title: Rare maternal or perinatal death counts re-identify a patient in MoH exports, or unverified incidents inflate RBF claims (ADR-0046, ADR-0048)
+    stride: Information disclosure
+    linddun: Identifying
+    asset: MoH SP II aggregate reports, DHIS2 exports and RBF referral claim packs
+    hard_constraints: [8, 10, 12]
+    mitigations:
+      - Reporting queries use op_readonly and select non-PII coded columns only (never phone numbers, names or free text); internal/reporting and internal/financing are pure packages with zero I/O or store-joining imports (archcheck R4)
+      - Rare maternal and perinatal death cells in 1..(MinCellSize-1) (floor 5) serialize as "<5" with Count omitted from JSON and DHIS2 CSV, and complementary suppression withholds the smallest visible peer cell when a single suppressed child could otherwise be recovered by differencing
+      - RBF referral claim packs include only corroborated arrivals with non-empty audit references, server T7 and a destination facility; all excluded rows are counted explicitly for audit reconciliation
+    verified_by:
+      - internal/reporting/report_test.go::TestBuildReportKPIsDisclosureControlAndDHIS2
+      - internal/reporting/report_test.go::TestUnavailableOutcomesOmittedFromMPDSRAndDHIS2
+      - internal/reporting/report_test.go::TestComplementarySuppressionAndDHIS2EdgeCases
+      - internal/reporting/report_test.go::TestMPDSRRowMembershipIndependentOfOutcomesAndCrossPeriodProtected
+      - internal/platform/pg/opstore/reporting_integration_test.go::TestReportingFactsQuery
+      - internal/financing/financing_test.go::TestBuildRBFClaimPackEnforcesVerificationGates
+      - internal/financing/financing_test.go::TestEvaluateUnitCostsAndFundingSourceAttribution
+  - id: T-036
+    title: A responder with an expired certification is dispatched, or a facility forwarding change bypasses clinical approval (ADR-0047)
+    stride: Elevation of privilege
+    linddun: Non-compliance
+    asset: responder registry eligibility and gated facility forwarding
+    hard_constraints: [3, 11]
+    mitigations:
+      - Migration 0044 enforces certified_until in both op.responder_eligible_now and op.issue_alert with exact Go parity in responder.Responder.Gates; scope_of_practice forbids prohibited "no_medication" phrasing in Go and SQL
+      - capability_aware_forwarding lives in config/gated/flags.yaml under the amendment gate and defaults to false; when enabled, missing facility capabilities fall back safely to nearest forwarding-enabled facility
+    verified_by:
+      - internal/responder/responder_test.go::TestCertificationExpiryAndQualifications
+      - internal/platform/pg/opstore/responder_integration_test.go::TestResponderQualificationsAndExpiryEnforcedInSQL
+      - internal/dispatch/plan_test.go::TestCapabilityAwareForwardingFlagOffAndOn

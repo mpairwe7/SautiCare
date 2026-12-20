@@ -240,7 +240,7 @@ func (e *Engine) plan(ctx context.Context, due Due) (planned, error) {
 // state builds the planner's view: the stored facts, the pool of eligible
 // responders ranked, and the search centres.
 func (e *Engine) state(ctx context.Context, snap Snapshot, suspended bool, now time.Time, refused map[uuid.UUID]bool) (State, Pool, error) {
-	st := State{Severity: snap.Severity, Assigned: snap.Assigned, Alerts: snap.Alerts, Forwards: snap.Forwards,
+	st := State{Severity: snap.Severity, Category: snap.Category, AgeBand: snap.AgeBand, Assigned: snap.Assigned, Alerts: snap.Alerts, Forwards: snap.Forwards,
 		Escalations: snap.Escalations, CallerNotified: snap.CallerNotified, Suspended: suspended}
 	if snap.AcceptedAt != nil {
 		st.AcceptedAt = *snap.AcceptedAt

@@ -135,6 +135,10 @@ type Flags struct {
 	// red classification flags and escalates the incident and leaves it
 	// open, instead of closing it (F-07; ADR-0034).
 	OutOfAreaEscalateAfterDanger bool `yaml:"out_of_area_escalate_after_danger"`
+	// CapabilityAwareForwarding: prefer forwarding-enabled facilities with
+	// matching MoH capabilities (CEmONC, NICU, Emergency Unit) before falling
+	// back to nearest zone distance (ADR-0047).
+	CapabilityAwareForwarding bool `yaml:"capability_aware_forwarding"`
 }
 
 // Screens holds adapter-level caller copy, keyed by language ("en", "lg").

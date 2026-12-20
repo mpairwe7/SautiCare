@@ -16,6 +16,8 @@
 //	sautictl responder available --dsn <op_console DSN> --id <responder id> [--off]                                             (dev/CI only)
 //	sautictl dispatch status --dsn <op_readonly or op_console DSN>
 //	sautictl dispatch suspend|resume --dsn <op_console DSN> --reason <code> --staff <staff subject UUID> [--config config]
+//	sautictl report moh-sp2 --dsn <op_readonly DSN> --fy FY2026/27 [--quarter Q1-Q4] [--format json|csv] [--min-cell 5]
+//	sautictl report financing --dsn <op_readonly DSN> --fy FY2026/27 [--quarter Q1-Q4] [--rates config/cost_rates.yaml] [--format json] [--months 0] [--trained 0]
 package main
 
 import (
@@ -71,6 +73,7 @@ var commands = map[string]command{
 	"responder":          {"add --dsn <op_console DSN> --devkeys-dir D --role R --name N --phone P --ward W --stage S | available --dsn <DSN> --id <id> [--off]", cmdResponder},
 	"incident":           {"split --dsn <op_console DSN> --survivor <id> --member <id> --staff <staff UUID> | escalate-handover --dsn <op_ivr DSN> --call <call ID>", cmdIncident},
 	"escalations":        {"[--dsn <op_readonly DSN>] [--json] (default $SAUTI_DSN)", cmdEscalations},
+	"report":             {"moh-sp2|financing --dsn <op_readonly DSN> --fy FY2026/27 [--quarter Q1-Q4] [--format json|csv]", cmdReport},
 	"triage":             {"keygen --out <file> --key-id dev-<name> | sign --key <file> --key-id <id> --rules <bundle>", cmdTriage},
 }
 

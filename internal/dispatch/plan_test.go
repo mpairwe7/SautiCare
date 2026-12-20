@@ -698,3 +698,58 @@ func TestAMovedResponderCarriesTheAlertToStandDown(t *testing.T) {
 		t.Fatalf("one alert per role, got %+v", acts)
 	}
 }
+
+func TestCapabilityAwareForwardingFlagOffAndOn(t *testing.T) {
+	t2 := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	atForward := t2.Add(time.Duration(amended.MaxRing) * amended.RingInterval)
+	facilities := []location.Facility{
+		{ID: "hc_near_basic", Cell: location.Cell{Col: 1, Row: 0}, ForwardingEnabled: true, Capabilities: []string{location.CapBEmONC}},
+		{ID: "hc_far_cemonc", Cell: location.Cell{Col: 4, Row: 0}, ForwardingEnabled: true, Capabilities: []string{location.CapBEmONC, location.CapCEmONC9, location.CapTheatre, location.CapBloodTransfusion}},
+		{ID: "hc_far_nicu", Cell: location.Cell{Col: 5, Row: 0}, ForwardingEnabled: true, Capabilities: []string{location.CapNICU, location.CapNewbornLevel2}},
+		{ID: "hc_far_ae", Cell: location.Cell{Col: 6, Row: 0}, ForwardingEnabled: true, Capabilities: []string{location.CapEmergencyUnit}},
+	}
+	baseState := State{
+		Severity:     incident.SevRed,
+		Category:     "obstetric",
+		AgeBand:      "age_18_59",
+		DispatchedAt: t2,
+		Cell:         location.Cell{Col: 0, Row: 0},
+		Assigned:     map[responder.Role]uuid.UUID{},
+	}
+
+	actsOff, _ := Plan(baseState, pool{}, facilities, amended, atForward)
+	if !slices.ContainsFunc(actsOff, func(a Action) bool { return a.Kind == ActForward && a.FacilityID == "hc_near_basic" }) {
+		t.Fatalf("flag off: want nearest hc_near_basic, got %+v", actsOff)
+	}
+
+	capParams := amended
+	capParams.CapabilityAwareForwarding = true
+	actsObs, _ := Plan(baseState, pool{}, facilities, capParams, atForward)
+	if !slices.ContainsFunc(actsObs, func(a Action) bool { return a.Kind == ActForward && a.FacilityID == "hc_far_cemonc" }) {
+		t.Fatalf("flag on (obstetric): want hc_far_cemonc, got %+v", actsObs)
+	}
+
+	neoState := baseState
+	neoState.Category = "acute_medical"
+	neoState.AgeBand = "newborn"
+	actsNeo, _ := Plan(neoState, pool{}, facilities, capParams, atForward)
+	if !slices.ContainsFunc(actsNeo, func(a Action) bool { return a.Kind == ActForward && a.FacilityID == "hc_far_nicu" }) {
+		t.Fatalf("flag on (newborn): want hc_far_nicu, got %+v", actsNeo)
+	}
+
+	traumaState := baseState
+	traumaState.Category = "trauma"
+	actsTrauma, _ := Plan(traumaState, pool{}, facilities, capParams, atForward)
+	if !slices.ContainsFunc(actsTrauma, func(a Action) bool { return a.Kind == ActForward && a.FacilityID == "hc_far_ae" }) {
+		t.Fatalf("flag on (trauma): want hc_far_ae, got %+v", actsTrauma)
+	}
+
+	noCapFacilities := []location.Facility{
+		{ID: "hc_only_1", Cell: location.Cell{Col: 3, Row: 0}, ForwardingEnabled: true},
+		{ID: "hc_only_2", Cell: location.Cell{Col: 1, Row: 0}, ForwardingEnabled: true},
+	}
+	actsFallback, _ := Plan(neoState, pool{}, noCapFacilities, capParams, atForward)
+	if !slices.ContainsFunc(actsFallback, func(a Action) bool { return a.Kind == ActForward && a.FacilityID == "hc_only_2" }) {
+		t.Fatalf("fallback without capabilities: want hc_only_2, got %+v", actsFallback)
+	}
+}

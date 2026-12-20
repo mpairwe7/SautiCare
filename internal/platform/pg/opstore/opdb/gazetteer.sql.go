@@ -72,8 +72,51 @@ func (q *Queries) ListAliases(ctx context.Context, version string) ([]ListAliase
 	return items, nil
 }
 
+const listDispatchHubs = `-- name: ListDispatchHubs :many
+SELECT id, hub_code, name_en, name_lg, phone, active FROM op.dispatch_hubs
+WHERE version = $1::text ORDER BY list_order
+`
+
+type ListDispatchHubsRow struct {
+	ID      string
+	HubCode string
+	NameEn  string
+	NameLg  string
+	Phone   string
+	Active  bool
+}
+
+func (q *Queries) ListDispatchHubs(ctx context.Context, version string) ([]ListDispatchHubsRow, error) {
+	rows, err := q.db.Query(ctx, listDispatchHubs, version)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDispatchHubsRow
+	for rows.Next() {
+		var i ListDispatchHubsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.HubCode,
+			&i.NameEn,
+			&i.NameLg,
+			&i.Phone,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFacilities = `-- name: ListFacilities :many
-SELECT id, name_en, name_lg, lat, lon, zone_col, zone_row, phone, forwarding_enabled FROM op.facilities
+SELECT id, name_en, name_lg, lat, lon, zone_col, zone_row, phone, forwarding_enabled,
+       mfl_code, dhis2_orgunit_id, facility_level, capabilities, operating_hours
+FROM op.facilities
 WHERE version = $1::text ORDER BY list_order
 `
 
@@ -87,6 +130,11 @@ type ListFacilitiesRow struct {
 	ZoneRow           int32
 	Phone             string
 	ForwardingEnabled bool
+	MflCode           string
+	Dhis2OrgunitID    string
+	FacilityLevel     string
+	Capabilities      []string
+	OperatingHours    string
 }
 
 func (q *Queries) ListFacilities(ctx context.Context, version string) ([]ListFacilitiesRow, error) {
@@ -108,6 +156,11 @@ func (q *Queries) ListFacilities(ctx context.Context, version string) ([]ListFac
 			&i.ZoneRow,
 			&i.Phone,
 			&i.ForwardingEnabled,
+			&i.MflCode,
+			&i.Dhis2OrgunitID,
+			&i.FacilityLevel,
+			&i.Capabilities,
+			&i.OperatingHours,
 		); err != nil {
 			return nil, err
 		}
@@ -243,16 +296,19 @@ func (q *Queries) ListWardZones(ctx context.Context, version string) ([]ListWard
 }
 
 const listWards = `-- name: ListWards :many
-SELECT id, name_en, name_lg, centre_col, centre_row FROM op.wards
+SELECT id, name_en, name_lg, centre_col, centre_row, dhis2_orgunit_id, coalesce(dispatch_hub_id, '')::text AS dispatch_hub_id
+FROM op.wards
 WHERE version = $1::text ORDER BY menu_order
 `
 
 type ListWardsRow struct {
-	ID        string
-	NameEn    string
-	NameLg    string
-	CentreCol int32
-	CentreRow int32
+	ID             string
+	NameEn         string
+	NameLg         string
+	CentreCol      int32
+	CentreRow      int32
+	Dhis2OrgunitID string
+	DispatchHubID  string
 }
 
 func (q *Queries) ListWards(ctx context.Context, version string) ([]ListWardsRow, error) {
@@ -270,6 +326,8 @@ func (q *Queries) ListWards(ctx context.Context, version string) ([]ListWardsRow
 			&i.NameLg,
 			&i.CentreCol,
 			&i.CentreRow,
+			&i.Dhis2OrgunitID,
+			&i.DispatchHubID,
 		); err != nil {
 			return nil, err
 		}

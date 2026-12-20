@@ -15,12 +15,12 @@
 # Authored and signed by the emergency medicine co-investigators; any change
 # needs a new signature (sautictl triage sign) and, during the study window,
 # an approved amendment. Clinical scenarios: triage-rules/scenarios.yaml.
-version: "tool1-placeholder-0.1"
+version: "tool1-placeholder-0.2"
 protocol_status: pending
 inputs:
   danger: ["yes", "no", "unknown"]
   category: ["trauma", "obstetric", "acute_medical", "poisoning", "other"]
-  age_band: ["under_5", "age_5_17", "age_18_59", "age_60_plus", "unknown"]
+  age_band: ["under_5", "age_5_17", "age_18_59", "age_60_plus", "unknown", "newborn"]
   specific_danger: ["yes", "no"]
 rules:
   - id: red-danger-sign

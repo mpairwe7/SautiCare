@@ -19,6 +19,7 @@ sounds:
     - sauti/en/age_band-age_18_59
     - sauti/en/age_band-age_5_17
     - sauti/en/age_band-age_60_plus
+    - sauti/en/age_band-newborn
     - sauti/en/age_band-under_5
     - sauti/en/age_band-unknown
     - sauti/en/alert-accepted
@@ -149,6 +150,7 @@ sounds:
     - sauti/lg/age_band-age_18_59
     - sauti/lg/age_band-age_5_17
     - sauti/lg/age_band-age_60_plus
+    - sauti/lg/age_band-newborn
     - sauti/lg/age_band-under_5
     - sauti/lg/age_band-unknown
     - sauti/lg/alert-accepted

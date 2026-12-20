@@ -50,9 +50,20 @@ func LoadGazetteer(ctx context.Context, owner Beginner, f location.File, raw []b
 	}
 	batch := &pgx.Batch{}
 	batch.Queue("INSERT INTO op.gazetteer_versions (version, sha256, status) VALUES ($1, $2, $3)", f.Version, digest, f.Status)
+	for i, h := range f.DispatchHubs {
+		batch.Queue(`INSERT INTO op.dispatch_hubs (version, id, list_order, hub_code, name_en, name_lg, phone, active)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			f.Version, h.ID, i+1, h.HubCode, h.Name.EN, h.Name.LG, h.Phone, h.Active)
+	}
 	for i, w := range f.Wards {
-		batch.Queue(`INSERT INTO op.wards (version, id, menu_order, name_en, name_lg, centre_col, centre_row)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`, f.Version, w.ID, i+1, w.Name.EN, w.Name.LG, w.Centre.Col, w.Centre.Row)
+		var hubID *string
+		if w.DispatchHubID != "" {
+			id := w.DispatchHubID
+			hubID = &id
+		}
+		batch.Queue(`INSERT INTO op.wards (version, id, menu_order, name_en, name_lg, centre_col, centre_row, dhis2_orgunit_id, dispatch_hub_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			f.Version, w.ID, i+1, w.Name.EN, w.Name.LG, w.Centre.Col, w.Centre.Row, w.DHIS2OrgUnitID, hubID)
 		for _, z := range w.Zones {
 			batch.Queue("INSERT INTO op.ward_zones (version, ward_id, zone_col, zone_row) VALUES ($1, $2, $3, $4)",
 				f.Version, w.ID, z.Col, z.Row)
@@ -73,9 +84,22 @@ func LoadGazetteer(ctx context.Context, owner Beginner, f location.File, raw []b
 			f.Version, st.ID, i+1, st.WardID, st.Name.EN, st.Name.LG, st.Point.Lat, st.Point.Lon, st.Cell.Col, st.Cell.Row)
 	}
 	for i, fc := range f.Facilities {
-		batch.Queue(`INSERT INTO op.facilities (version, id, list_order, name_en, name_lg, lat, lon, zone_col, zone_row, phone, forwarding_enabled)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-			f.Version, fc.ID, i+1, fc.Name.EN, fc.Name.LG, fc.Point.Lat, fc.Point.Lon, fc.Cell.Col, fc.Cell.Row, fc.Phone, fc.ForwardingEnabled)
+		caps := fc.Capabilities
+		if caps == nil {
+			caps = []string{}
+		}
+		level := string(fc.Level)
+		if level == "" {
+			level = string(location.FacilityLevelUnknown)
+		}
+		hours := string(fc.OperatingHours)
+		if hours == "" {
+			hours = string(location.HoursUnknown)
+		}
+		batch.Queue(`INSERT INTO op.facilities (version, id, list_order, name_en, name_lg, lat, lon, zone_col, zone_row, phone, forwarding_enabled, mfl_code, dhis2_orgunit_id, facility_level, capabilities, operating_hours)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+			f.Version, fc.ID, i+1, fc.Name.EN, fc.Name.LG, fc.Point.Lat, fc.Point.Lon, fc.Cell.Col, fc.Cell.Row,
+			fc.Phone, fc.ForwardingEnabled, fc.MFLCode, fc.DHIS2OrgUnitID, level, caps, hours)
 	}
 	batch.Queue("INSERT INTO op.config_versions (kind, version, fingerprint) VALUES ('gazetteer', $1, $2)", f.Version, "sha256:"+digest)
 	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
@@ -98,6 +122,14 @@ func (s *Store) Snapshot(ctx context.Context) (location.File, error) {
 	}
 	v := cur[0].Version
 	f := location.File{Version: v, Status: cur[0].Status}
+	hubs, err := s.q.ListDispatchHubs(ctx, v)
+	if err != nil {
+		return location.File{}, err
+	}
+	for _, h := range hubs {
+		f.DispatchHubs = append(f.DispatchHubs, location.DispatchHub{ID: h.ID, HubCode: h.HubCode,
+			Name: location.Names{EN: h.NameEn, LG: h.NameLg}, Phone: h.Phone, Active: h.Active})
+	}
 	wards, err := s.q.ListWards(ctx, v)
 	if err != nil {
 		return location.File{}, err
@@ -106,7 +138,8 @@ func (s *Store) Snapshot(ctx context.Context) (location.File, error) {
 	for i, w := range wards {
 		idx[w.ID] = i
 		f.Wards = append(f.Wards, location.Ward{ID: w.ID, Name: location.Names{EN: w.NameEn, LG: w.NameLg},
-			Centre: location.Cell{Col: int(w.CentreCol), Row: int(w.CentreRow)}})
+			Centre:         location.Cell{Col: int(w.CentreCol), Row: int(w.CentreRow)},
+			DHIS2OrgUnitID: w.Dhis2OrgunitID, DispatchHubID: w.DispatchHubID})
 	}
 	zones, err := s.q.ListWardZones(ctx, v)
 	if err != nil {
@@ -148,9 +181,15 @@ func (s *Store) Snapshot(ctx context.Context) (location.File, error) {
 		return location.File{}, err
 	}
 	for _, fc := range facilities {
+		var caps []string
+		if len(fc.Capabilities) > 0 {
+			caps = fc.Capabilities
+		}
 		f.Facilities = append(f.Facilities, location.Facility{ID: fc.ID, Name: location.Names{EN: fc.NameEn, LG: fc.NameLg},
 			Point: location.Point{Lat: fc.Lat, Lon: fc.Lon}, Cell: location.Cell{Col: int(fc.ZoneCol), Row: int(fc.ZoneRow)},
-			Phone: fc.Phone, ForwardingEnabled: fc.ForwardingEnabled})
+			Phone: fc.Phone, ForwardingEnabled: fc.ForwardingEnabled, MFLCode: fc.MflCode, DHIS2OrgUnitID: fc.Dhis2OrgunitID,
+			Level: location.FacilityLevel(fc.FacilityLevel), Capabilities: caps,
+			OperatingHours: location.OperatingHours(fc.OperatingHours)})
 	}
 	return f, nil
 }

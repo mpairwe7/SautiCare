@@ -185,7 +185,7 @@ func TestUSSDFullWalkScenario3(t *testing.T) {
 			classified = &e
 		}
 	}
-	if classified == nil || !strings.HasPrefix(classified.LogicVersion, "tool1-placeholder-0.1+sha256:") {
+	if classified == nil || !strings.HasPrefix(classified.LogicVersion, "tool1-placeholder-0.2+sha256:") {
 		t.Fatalf("classification event = %+v", classified)
 	}
 	if got := c.projection(); got.LastScreen != 8 {
