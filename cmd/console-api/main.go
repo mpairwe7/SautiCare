@@ -6,6 +6,7 @@
 //
 //	SAUTI_ENV                   dev | test | production
 //	SAUTI_OP_DSN                operational store DSN, role op_console
+//	SAUTI_OP_SESSION_DSN        operational store DSN, role op_session (dedicated session & pending-auth store)
 //	SAUTI_OP_READONLY_DSN       optional operational store DSN, role op_readonly (for MoH SP II & financing reports)
 //	SAUTI_HTTP_ADDR             API/web listener (default 127.0.0.1:8081)
 //	SAUTI_ADMIN_ADDR            health and metrics listener (default 127.0.0.1:9104)
@@ -14,11 +15,16 @@
 //	SAUTI_CONSOLE_WEB_DIR       optional static SPA directory (e.g. web/console/dist)
 //	SAUTI_CONSOLE_DEV_AUTH      true to enable /auth/dev-login (refused in production)
 //	SAUTI_CONSOLE_ALLOWED_ORIGINS comma-separated CORS/CSRF allowed origins
+//	SAUTI_TRUSTED_PROXY_CIDRS   comma-separated trusted reverse-proxy CIDRs/IPs for X-Forwarded-For/Proto
 //	SAUTI_CONSOLE_TILE_ORIGIN   optional self-hosted tile/PMTiles origin for CSP connect-src
+//	SAUTI_SESSION_IDLE_TIMEOUT  sliding idle session timeout (default 30m)
+//	SAUTI_STEP_UP_MAX_AGE       max auth_time age for RevealCallerPhone / SuspendDispatch (default 15m in OIDC mode, 0 in dev)
 //	SAUTI_OIDC_ISSUER           OIDC issuer URL (https required in production)
 //	SAUTI_OIDC_CLIENT_ID        OIDC client ID
 //	SAUTI_OIDC_CLIENT_SECRET    optional OIDC confidential client secret
 //	SAUTI_OIDC_REDIRECT_URI     OIDC redirect URI ending in /auth/callback
+//	SAUTI_OIDC_POST_LOGOUT_URI  optional RP-Initiated Logout redirect URI
+//	SAUTI_OIDC_REQUIRE_MFA      true to require AAL2+ MFA AMR/ACR claims on ID tokens
 //	SAUTI_DPOP_ENABLED          true to verify optional RFC 9449 DPoP proofs
 package main
 
@@ -96,6 +102,17 @@ func run(log *slog.Logger) error {
 	defer opPool.Close()
 	store := opstore.New(opPool)
 
+	sessDSN, err := env.Required("SAUTI_OP_SESSION_DSN")
+	if err != nil {
+		return err
+	}
+	sessPool, err := pg.Connect(ctx, sessDSN, "console-api-session", 6)
+	if err != nil {
+		return err
+	}
+	defer sessPool.Close()
+	sessionStore := opstore.New(sessPool)
+
 	var repStore consoleapi.ReportingStore
 	var roPing func(context.Context) error
 	if roDSN := env.Default("SAUTI_OP_READONLY_DSN", ""); roDSN != "" {
@@ -155,12 +172,15 @@ func run(log *slog.Logger) error {
 		}
 		allowHosts := append([]string{issURL.Hostname()}, env.List("SAUTI_OIDC_ALLOWED_HOSTS")...)
 		verifier, err = oidc.NewVerifier(oidc.Config{
-			Issuer:            iss,
-			ClientID:          clientID,
-			ClientSecret:      env.Default("SAUTI_OIDC_CLIENT_SECRET", ""),
-			RedirectURI:       redirectURI,
-			HTTPClient:        egress.NewClient(allowHosts, 10*time.Second),
-			AllowInsecureHTTP: senv != "production",
+			Issuer:                iss,
+			ClientID:              clientID,
+			ClientSecret:          env.Default("SAUTI_OIDC_CLIENT_SECRET", ""),
+			RedirectURI:           redirectURI,
+			PostLogoutRedirectURI: env.Default("SAUTI_OIDC_POST_LOGOUT_URI", ""),
+			RequireMFA:            strings.EqualFold(env.Default("SAUTI_OIDC_REQUIRE_MFA", ""), "true") || senv == "production",
+			AllowedACRs:           env.List("SAUTI_OIDC_ALLOWED_ACRS"),
+			HTTPClient:            egress.NewClient(allowHosts, 10*time.Second),
+			AllowInsecureHTTP:     senv != "production",
 		})
 		if err != nil {
 			return err
@@ -178,6 +198,26 @@ func run(log *slog.Logger) error {
 		return errors.New("console-api: configure SAUTI_OIDC_ISSUER or SAUTI_CONSOLE_DEV_AUTH=true (dev/test only)")
 	}
 
+	trustedProxies := env.List("SAUTI_TRUSTED_PROXY_CIDRS")
+	idleTimeout := 30 * time.Minute
+	if raw := strings.TrimSpace(env.Default("SAUTI_SESSION_IDLE_TIMEOUT", "")); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d <= 0 {
+			return fmt.Errorf("console-api: invalid SAUTI_SESSION_IDLE_TIMEOUT %q", raw)
+		}
+		idleTimeout = d
+	}
+	var stepUpMaxAge time.Duration
+	if raw := strings.TrimSpace(env.Default("SAUTI_STEP_UP_MAX_AGE", "")); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < 0 {
+			return fmt.Errorf("console-api: invalid SAUTI_STEP_UP_MAX_AGE %q", raw)
+		}
+		stepUpMaxAge = d
+	} else if verifier != nil {
+		stepUpMaxAge = 15 * time.Minute
+	}
+
 	webDir := env.Default("SAUTI_CONSOLE_WEB_DIR", "")
 	var dpop *oidc.DPoPVerifier
 	if strings.EqualFold(env.Default("SAUTI_DPOP_ENABLED", "false"), "true") {
@@ -185,31 +225,38 @@ func run(log *slog.Logger) error {
 			return errors.New("console-api: SAUTI_DPOP_ENABLED=true is not supported with the bundled browser console yet (use proof-capable non-browser clients only)")
 		}
 		dpop = oidc.NewDPoPVerifier(60 * time.Second)
+		dpop.TrustForwardedProto = len(trustedProxies) > 0
 	}
 
+	reg := metrics.NewRegistry()
 	handler, err := consoleapi.NewHandler(consoleapi.ServerConfig{
-		Store:          store,
-		ReportingStore: repStore,
-		PhoneOpener:    envCrypto,
-		OIDC:           verifier,
-		DPoP:           dpop,
-		DevAuth:        devAuth,
-		Logger:         log,
-		SecureCookies:  senv == "production",
-		AllowedOrigins: env.List("SAUTI_CONSOLE_ALLOWED_ORIGINS"),
-		TileOrigin:     env.Default("SAUTI_CONSOLE_TILE_ORIGIN", ""),
-		WebDir:         webDir,
-		Gazetteer:      gaz,
-		CostRates:      rates,
-		HasCostRates:   hasRates,
+		Store:              store,
+		SessionStore:       sessionStore,
+		ReportingStore:     repStore,
+		PhoneOpener:        envCrypto,
+		OIDC:               verifier,
+		DPoP:               dpop,
+		DevAuth:            devAuth,
+		Metrics:            reg,
+		Logger:             log,
+		SecureCookies:      senv == "production",
+		AllowedOrigins:     env.List("SAUTI_CONSOLE_ALLOWED_ORIGINS"),
+		TrustedProxyCIDRs:  trustedProxies,
+		TileOrigin:         env.Default("SAUTI_CONSOLE_TILE_ORIGIN", ""),
+		WebDir:             webDir,
+		Gazetteer:          gaz,
+		CostRates:          rates,
+		HasCostRates:       hasRates,
+		SessionIdleTimeout: idleTimeout,
+		StepUpMaxAge:       stepUpMaxAge,
 	})
 	if err != nil {
 		return err
 	}
 
-	reg := metrics.NewRegistry()
 	ready := map[string]health.Check{
-		"op_db": func(c context.Context) error { return opPool.Ping(c) },
+		"op_db":         func(c context.Context) error { return opPool.Ping(c) },
+		"op_session_db": func(c context.Context) error { return sessPool.Ping(c) },
 	}
 	if roPing != nil {
 		ready["op_ro_db"] = roPing
@@ -220,9 +267,13 @@ func run(log *slog.Logger) error {
 
 	httpAddr := env.Default("SAUTI_HTTP_ADDR", "127.0.0.1:8081")
 	adminAddr := env.Default("SAUTI_ADMIN_ADDR", "127.0.0.1:9104")
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
 	apiSrv := &http.Server{
 		Addr:              httpAddr,
 		Handler:           handler,
+		Protocols:         protocols,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

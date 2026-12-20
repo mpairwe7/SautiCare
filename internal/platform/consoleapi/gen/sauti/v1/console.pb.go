@@ -1380,6 +1380,8 @@ type BoardSnapshot struct {
 	TaskCounts                *TaskCounts            `protobuf:"bytes,7,opt,name=task_counts,json=taskCounts,proto3" json:"task_counts,omitempty"`
 	Tool4Status               string                 `protobuf:"bytes,8,opt,name=tool4_status,json=tool4Status,proto3" json:"tool4_status,omitempty"`
 	CapabilityAwareForwarding bool                   `protobuf:"varint,9,opt,name=capability_aware_forwarding,json=capabilityAwareForwarding,proto3" json:"capability_aware_forwarding,omitempty"`
+	TotalActiveCount          int32                  `protobuf:"varint,10,opt,name=total_active_count,json=totalActiveCount,proto3" json:"total_active_count,omitempty"`
+	Truncated                 bool                   `protobuf:"varint,11,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -1473,6 +1475,20 @@ func (x *BoardSnapshot) GetTool4Status() string {
 func (x *BoardSnapshot) GetCapabilityAwareForwarding() bool {
 	if x != nil {
 		return x.CapabilityAwareForwarding
+	}
+	return false
+}
+
+func (x *BoardSnapshot) GetTotalActiveCount() int32 {
+	if x != nil {
+		return x.TotalActiveCount
+	}
+	return 0
+}
+
+func (x *BoardSnapshot) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
 	}
 	return false
 }
@@ -2578,11 +2594,12 @@ func (x *ResumeDispatchRequest) GetReason() string {
 }
 
 type SplitIncidentRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SurvivorId    string                 `protobuf:"bytes,1,opt,name=survivor_id,json=survivorId,proto3" json:"survivor_id,omitempty"`
-	MemberId      string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	SurvivorId       string                 `protobuf:"bytes,1,opt,name=survivor_id,json=survivorId,proto3" json:"survivor_id,omitempty"`
+	MemberId         string                 `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	ExpectedMergeSeq int64                  `protobuf:"varint,3,opt,name=expected_merge_seq,json=expectedMergeSeq,proto3" json:"expected_merge_seq,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SplitIncidentRequest) Reset() {
@@ -2627,6 +2644,13 @@ func (x *SplitIncidentRequest) GetMemberId() string {
 		return x.MemberId
 	}
 	return ""
+}
+
+func (x *SplitIncidentRequest) GetExpectedMergeSeq() int64 {
+	if x != nil {
+		return x.ExpectedMergeSeq
+	}
+	return 0
 }
 
 type SplitIncidentResponse struct {
@@ -4298,24 +4322,26 @@ func (x *ListBreachesRequest) GetLimit() int32 {
 }
 
 type BreachRecord struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	Id                  string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	SummaryCode         string                 `protobuf:"bytes,2,opt,name=summary_code,json=summaryCode,proto3" json:"summary_code,omitempty"`
-	Severity            string                 `protobuf:"bytes,3,opt,name=severity,proto3" json:"severity,omitempty"`
-	Status              string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
-	DetectedAt          *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=detected_at,json=detectedAt,proto3" json:"detected_at,omitempty"`
-	Due_24H             *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=due_24h,json=due24h,proto3" json:"due_24h,omitempty"`
-	Due_48H             *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=due_48h,json=due48h,proto3" json:"due_48h,omitempty"`
-	Due_72H             *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=due_72h,json=due72h,proto3" json:"due_72h,omitempty"`
-	Due_7D              *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=due_7d,json=due7d,proto3" json:"due_7d,omitempty"`
-	ContainedAt         *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=contained_at,json=containedAt,proto3" json:"contained_at,omitempty"`
-	NotifiedAuthorityAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=notified_authority_at,json=notifiedAuthorityAt,proto3" json:"notified_authority_at,omitempty"`
-	NotifiedSubjectsAt  *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=notified_subjects_at,json=notifiedSubjectsAt,proto3" json:"notified_subjects_at,omitempty"`
-	ClosedAt            *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=closed_at,json=closedAt,proto3" json:"closed_at,omitempty"`
-	OwnerStaffId        string                 `protobuf:"bytes,14,opt,name=owner_staff_id,json=ownerStaffId,proto3" json:"owner_staff_id,omitempty"`
-	UpdatedAt           *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	Id                     string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	SummaryCode            string                 `protobuf:"bytes,2,opt,name=summary_code,json=summaryCode,proto3" json:"summary_code,omitempty"`
+	Severity               string                 `protobuf:"bytes,3,opt,name=severity,proto3" json:"severity,omitempty"`
+	Status                 string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	DetectedAt             *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=detected_at,json=detectedAt,proto3" json:"detected_at,omitempty"`
+	Due_24H                *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=due_24h,json=due24h,proto3" json:"due_24h,omitempty"`
+	Due_48H                *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=due_48h,json=due48h,proto3" json:"due_48h,omitempty"`
+	Due_72H                *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=due_72h,json=due72h,proto3" json:"due_72h,omitempty"`
+	Due_7D                 *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=due_7d,json=due7d,proto3" json:"due_7d,omitempty"`
+	ContainedAt            *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=contained_at,json=containedAt,proto3" json:"contained_at,omitempty"`
+	NotifiedAuthorityAt    *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=notified_authority_at,json=notifiedAuthorityAt,proto3" json:"notified_authority_at,omitempty"`
+	NotifiedSubjectsAt     *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=notified_subjects_at,json=notifiedSubjectsAt,proto3" json:"notified_subjects_at,omitempty"`
+	ClosedAt               *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=closed_at,json=closedAt,proto3" json:"closed_at,omitempty"`
+	OwnerStaffId           string                 `protobuf:"bytes,14,opt,name=owner_staff_id,json=ownerStaffId,proto3" json:"owner_staff_id,omitempty"`
+	UpdatedAt              *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	PdpoForm7Ref           string                 `protobuf:"bytes,16,opt,name=pdpo_form7_ref,json=pdpoForm7Ref,proto3" json:"pdpo_form7_ref,omitempty"`
+	SubjectNoticeDirective string                 `protobuf:"bytes,17,opt,name=subject_notice_directive,json=subjectNoticeDirective,proto3" json:"subject_notice_directive,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *BreachRecord) Reset() {
@@ -4453,6 +4479,20 @@ func (x *BreachRecord) GetUpdatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *BreachRecord) GetPdpoForm7Ref() string {
+	if x != nil {
+		return x.PdpoForm7Ref
+	}
+	return ""
+}
+
+func (x *BreachRecord) GetSubjectNoticeDirective() string {
+	if x != nil {
+		return x.SubjectNoticeDirective
+	}
+	return ""
+}
+
 type ListBreachesResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Records       []*BreachRecord        `protobuf:"bytes,1,rep,name=records,proto3" json:"records,omitempty"`
@@ -4550,11 +4590,13 @@ func (x *RecordBreachRequest) GetSeverity() string {
 }
 
 type UpdateBreachStageRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Status        string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	Id                     string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Status                 string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	PdpoForm7Ref           string                 `protobuf:"bytes,3,opt,name=pdpo_form7_ref,json=pdpoForm7Ref,proto3" json:"pdpo_form7_ref,omitempty"`
+	SubjectNoticeDirective string                 `protobuf:"bytes,4,opt,name=subject_notice_directive,json=subjectNoticeDirective,proto3" json:"subject_notice_directive,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UpdateBreachStageRequest) Reset() {
@@ -4597,6 +4639,20 @@ func (x *UpdateBreachStageRequest) GetId() string {
 func (x *UpdateBreachStageRequest) GetStatus() string {
 	if x != nil {
 		return x.Status
+	}
+	return ""
+}
+
+func (x *UpdateBreachStageRequest) GetPdpoForm7Ref() string {
+	if x != nil {
+		return x.PdpoForm7Ref
+	}
+	return ""
+}
+
+func (x *UpdateBreachStageRequest) GetSubjectNoticeDirective() string {
+	if x != nil {
+		return x.SubjectNoticeDirective
 	}
 	return ""
 }
@@ -6206,7 +6262,7 @@ const file_sauti_v1_console_proto_rawDesc = "" +
 	"\tdsrs_open\x18\x04 \x01(\x05R\bdsrsOpen\x12!\n" +
 	"\fdsrs_overdue\x18\x05 \x01(\x05R\vdsrsOverdue\x12#\n" +
 	"\rbreaches_open\x18\x06 \x01(\x05R\fbreachesOpen\x127\n" +
-	"\x17expiring_certifications\x18\a \x01(\x05R\x16expiringCertifications\"\xdf\x03\n" +
+	"\x17expiring_certifications\x18\a \x01(\x05R\x16expiringCertifications\"\xab\x04\n" +
 	"\rBoardSnapshot\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x03R\bsequence\x12=\n" +
 	"\fgenerated_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vgeneratedAt\x128\n" +
@@ -6217,7 +6273,10 @@ const file_sauti_v1_console_proto_rawDesc = "" +
 	"\vtask_counts\x18\a \x01(\v2\x14.sauti.v1.TaskCountsR\n" +
 	"taskCounts\x12!\n" +
 	"\ftool4_status\x18\b \x01(\tR\vtool4Status\x12>\n" +
-	"\x1bcapability_aware_forwarding\x18\t \x01(\bR\x19capabilityAwareForwarding\"5\n" +
+	"\x1bcapability_aware_forwarding\x18\t \x01(\bR\x19capabilityAwareForwarding\x12,\n" +
+	"\x12total_active_count\x18\n" +
+	" \x01(\x05R\x10totalActiveCount\x12\x1c\n" +
+	"\ttruncated\x18\v \x01(\bR\ttruncated\"5\n" +
 	"\x12GetIncidentRequest\x12\x1f\n" +
 	"\vincident_id\x18\x01 \x01(\tR\n" +
 	"incidentId\"\xf8\x01\n" +
@@ -6308,11 +6367,12 @@ const file_sauti_v1_console_proto_rawDesc = "" +
 	"\x16SuspendDispatchRequest\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\"/\n" +
 	"\x15ResumeDispatchRequest\x12\x16\n" +
-	"\x06reason\x18\x01 \x01(\tR\x06reason\"T\n" +
+	"\x06reason\x18\x01 \x01(\tR\x06reason\"\x82\x01\n" +
 	"\x14SplitIncidentRequest\x12\x1f\n" +
 	"\vsurvivor_id\x18\x01 \x01(\tR\n" +
 	"survivorId\x12\x1b\n" +
-	"\tmember_id\x18\x02 \x01(\tR\bmemberId\"-\n" +
+	"\tmember_id\x18\x02 \x01(\tR\bmemberId\x12,\n" +
+	"\x12expected_merge_seq\x18\x03 \x01(\x03R\x10expectedMergeSeq\"-\n" +
 	"\x15SplitIncidentResponse\x12\x14\n" +
 	"\x05split\x18\x01 \x01(\bR\x05split\"Q\n" +
 	"\x1cAcknowledgeEscalationRequest\x12\x1f\n" +
@@ -6458,7 +6518,7 @@ const file_sauti_v1_console_proto_rawDesc = "" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12'\n" +
 	"\x0fresolution_code\x18\x03 \x01(\tR\x0eresolutionCode\"+\n" +
 	"\x13ListBreachesRequest\x12\x14\n" +
-	"\x05limit\x18\x01 \x01(\x05R\x05limit\"\xfb\x05\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\"\xdb\x06\n" +
 	"\fBreachRecord\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fsummary_code\x18\x02 \x01(\tR\vsummaryCode\x12\x1a\n" +
@@ -6477,15 +6537,19 @@ const file_sauti_v1_console_proto_rawDesc = "" +
 	"\tclosed_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\bclosedAt\x12$\n" +
 	"\x0eowner_staff_id\x18\x0e \x01(\tR\fownerStaffId\x129\n" +
 	"\n" +
-	"updated_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"H\n" +
+	"updated_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12$\n" +
+	"\x0epdpo_form7_ref\x18\x10 \x01(\tR\fpdpoForm7Ref\x128\n" +
+	"\x18subject_notice_directive\x18\x11 \x01(\tR\x16subjectNoticeDirective\"H\n" +
 	"\x14ListBreachesResponse\x120\n" +
 	"\arecords\x18\x01 \x03(\v2\x16.sauti.v1.BreachRecordR\arecords\"T\n" +
 	"\x13RecordBreachRequest\x12!\n" +
 	"\fsummary_code\x18\x01 \x01(\tR\vsummaryCode\x12\x1a\n" +
-	"\bseverity\x18\x02 \x01(\tR\bseverity\"B\n" +
+	"\bseverity\x18\x02 \x01(\tR\bseverity\"\xa2\x01\n" +
 	"\x18UpdateBreachStageRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
-	"\x06status\x18\x02 \x01(\tR\x06status\"\x15\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12$\n" +
+	"\x0epdpo_form7_ref\x18\x03 \x01(\tR\fpdpoForm7Ref\x128\n" +
+	"\x18subject_notice_directive\x18\x04 \x01(\tR\x16subjectNoticeDirective\"\x15\n" +
 	"\x13GetGazetteerRequest\"\x9c\x01\n" +
 	"\x0fDispatchHubView\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +

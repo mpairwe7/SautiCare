@@ -56,3 +56,38 @@ groups:
         annotations:
           summary: Always firing. It proves the path from Prometheus to the receiver; its silence means alerting is down.
           runbook: docs/runbooks/alerting-pipeline-down.md
+
+  - name: sauti-console-api
+    rules:
+      - alert: SautiConsoleAPIDown
+        expr: max(up{job="console-api"}) < 1 or absent(up{job="console-api"})
+        for: 2m
+        labels:
+          severity: warn
+        annotations:
+          summary: No healthy console-api instance is scraped; browser dispatch visibility is unavailable (USSD/voice unaffected).
+          runbook: docs/runbooks/console-api-operations.md
+
+      - alert: SautiConsoleAPIErrorBudgetFastBurn
+        expr: |
+          (
+            sum(rate(sauti_console_rpc_errors_total[5m]))
+            /
+            clamp_min(sum(rate(sauti_console_rpc_requests_total[5m])), 0.001)
+          ) > 0.05
+          and sum(increase(sauti_console_rpc_errors_total[5m])) >= 3
+        for: 2m
+        labels:
+          severity: warn
+        annotations:
+          summary: console-api Connect RPC server error rate exceeded 5% over 5 minutes.
+          runbook: docs/runbooks/console-api-operations.md
+
+      - alert: SautiConsolePhoneRevealBurst
+        expr: sum(increase(sauti_console_phone_reveals_total[15m])) > 20
+        for: 1m
+        labels:
+          severity: warn
+        annotations:
+          summary: Audited caller phone reveal volume exceeded 20 attempts in 15 minutes; review reveal_log with DPO.
+          runbook: docs/runbooks/console-api-operations.md

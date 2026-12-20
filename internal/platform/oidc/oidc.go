@@ -48,12 +48,17 @@ func (r Role) Valid() bool { return slices.Contains(validRoles, r) }
 
 // Principal is the authenticated staff identity attached to a request context.
 type Principal struct {
-	StaffID     uuid.UUID
-	Role        Role
-	DisplayName string
-	Subject     string
-	DPoPJKT     string
-	ExpiresAt   time.Time
+	StaffID       uuid.UUID
+	Role          Role
+	DisplayName   string
+	Subject       string
+	SID           string
+	DPoPJKT       string
+	AuthTime      time.Time
+	ACR           string
+	AMR           []string
+	ExpiresAt     time.Time
+	IdleExpiresAt time.Time
 }
 
 type ctxKey struct{}
@@ -120,14 +125,18 @@ type Discovery struct {
 
 // Config configures an OIDC verifier and BFF code-exchange client.
 type Config struct {
-	Issuer       string
-	ClientID     string
-	ClientSecret string
-	RedirectURI  string
-	Scopes       []string
-	HTTPClient   *http.Client
-	ClockSkew    time.Duration
-	JWKSTTL      time.Duration
+	Issuer                string
+	ClientID              string
+	ClientSecret          string
+	RedirectURI           string
+	PostLogoutRedirectURI string
+	Scopes                []string
+	HTTPClient            *http.Client
+	ClockSkew             time.Duration
+	JWKSTTL               time.Duration
+	// RequireMFA enforces at least one strong/MFA AMR or allowed ACR claim on ID tokens (NIST SP 800-63-4 AAL2+).
+	RequireMFA  bool
+	AllowedACRs []string
 	// AllowInsecureHTTP permits http:// URLs; callers must keep it false in production.
 	AllowInsecureHTTP bool
 }
@@ -167,6 +176,15 @@ func NewVerifier(cfg Config) (*Verifier, error) {
 		}
 		if ru.Scheme != "https" && !cfg.AllowInsecureHTTP {
 			return nil, errors.New("oidc: redirect_uri must use https outside dev/test")
+		}
+	}
+	if strings.TrimSpace(cfg.PostLogoutRedirectURI) != "" {
+		pu, err := url.Parse(cfg.PostLogoutRedirectURI)
+		if err != nil || pu.Host == "" {
+			return nil, fmt.Errorf("oidc: invalid post_logout_redirect_uri %q", cfg.PostLogoutRedirectURI)
+		}
+		if pu.Scheme != "https" && !cfg.AllowInsecureHTTP {
+			return nil, errors.New("oidc: post_logout_redirect_uri must use https outside dev/test")
 		}
 	}
 	cfg.Issuer = strings.TrimRight(cfg.Issuer, "/")
@@ -246,7 +264,7 @@ func (v *Verifier) Discover(ctx context.Context) (Discovery, error) {
 }
 
 // AuthorizationURL builds the OIDC Authorization Code + PKCE redirect URL.
-func (v *Verifier) AuthorizationURL(ctx context.Context, state, nonce string, pkce PKCE) (string, error) {
+func (v *Verifier) AuthorizationURL(ctx context.Context, state, nonce string, pkce PKCE, stepUp bool) (string, error) {
 	d, err := v.Discover(ctx)
 	if err != nil {
 		return "", err
@@ -264,6 +282,33 @@ func (v *Verifier) AuthorizationURL(ctx context.Context, state, nonce string, pk
 	q.Set("nonce", nonce)
 	q.Set("code_challenge", pkce.Challenge)
 	q.Set("code_challenge_method", "S256")
+	if stepUp {
+		q.Set("prompt", "login")
+		q.Set("max_age", "0")
+	}
+	u.RawQuery = q.Encode()
+	return u.String(), nil
+}
+
+// EndSessionURL builds an OIDC RP-Initiated Logout URL when the IdP advertises
+// end_session_endpoint. Returns empty string when unsupported.
+func (v *Verifier) EndSessionURL(ctx context.Context) (string, error) {
+	d, err := v.Discover(ctx)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(d.EndSessionEndpoint) == "" {
+		return "", nil
+	}
+	u, err := url.Parse(d.EndSessionEndpoint)
+	if err != nil {
+		return "", err
+	}
+	q := u.Query()
+	q.Set("client_id", v.cfg.ClientID)
+	if strings.TrimSpace(v.cfg.PostLogoutRedirectURI) != "" {
+		q.Set("post_logout_redirect_uri", v.cfg.PostLogoutRedirectURI)
+	}
 	u.RawQuery = q.Encode()
 	return u.String(), nil
 }
@@ -343,23 +388,110 @@ type jwkKey struct {
 }
 
 type jwtClaims struct {
-	Issuer      string          `json:"iss"`
-	Subject     string          `json:"sub"`
-	Audience    json.RawMessage `json:"aud"`
-	ExpiresAt   int64           `json:"exp"`
-	NotBefore   int64           `json:"nbf"`
-	IssuedAt    int64           `json:"iat"`
-	Nonce       string          `json:"nonce"`
-	Name        string          `json:"name"`
-	Preferred   string          `json:"preferred_username"`
-	SautiRole   string          `json:"sauti_role"`
-	RealmAccess struct {
+	Issuer          string          `json:"iss"`
+	Subject         string          `json:"sub"`
+	Audience        json.RawMessage `json:"aud"`
+	AuthorizedParty string          `json:"azp"`
+	ExpiresAt       int64           `json:"exp"`
+	NotBefore       int64           `json:"nbf"`
+	IssuedAt        int64           `json:"iat"`
+	AuthTime        int64           `json:"auth_time"`
+	Nonce           string          `json:"nonce"`
+	SessionID       string          `json:"sid"`
+	ACR             string          `json:"acr"`
+	AMR             []string        `json:"amr"`
+	Name            string          `json:"name"`
+	Preferred       string          `json:"preferred_username"`
+	SautiRole       string          `json:"sauti_role"`
+	RealmAccess     struct {
 		Roles []string `json:"roles"`
 	} `json:"realm_access"`
 }
 
-// VerifyIDToken validates signature, issuer, audience, expiry, optional nonce,
-// and maps the claim set to a Principal with a closed console Role.
+// LogoutToken carries verified OIDC Back-Channel Logout 1.0 revocation targets.
+type LogoutToken struct {
+	Issuer    string
+	Subject   string
+	SID       string
+	JTI       string
+	ExpiresAt time.Time
+}
+
+type logoutClaims struct {
+	Issuer   string                     `json:"iss"`
+	Subject  string                     `json:"sub"`
+	Audience json.RawMessage            `json:"aud"`
+	IssuedAt int64                      `json:"iat"`
+	JTI      string                     `json:"jti"`
+	SID      string                     `json:"sid"`
+	Events   map[string]json.RawMessage `json:"events"`
+}
+
+const backchannelLogoutEvent = "http://schemas.openid.net/event/backchannel-logout"
+const backchannelLogoutWindow = 10 * time.Minute
+
+// VerifyLogoutToken verifies an OIDC Back-Channel Logout 1.0 logout_token JWT.
+func (v *Verifier) VerifyLogoutToken(ctx context.Context, rawJWT string) (LogoutToken, error) {
+	hdr, payload, signingInput, sig, err := splitCompactJWS(rawJWT)
+	if err != nil {
+		return LogoutToken{}, fmt.Errorf("%w: %w", ErrUnauthenticated, err)
+	}
+	if !allowedAlg(hdr.Alg) {
+		return LogoutToken{}, fmt.Errorf("%w: unsupported alg %q", ErrUnauthenticated, hdr.Alg)
+	}
+	pub, err := v.lookupKey(ctx, hdr.Kid)
+	if err != nil {
+		return LogoutToken{}, fmt.Errorf("%w: %w", ErrUnauthenticated, err)
+	}
+	if err := verifySignature(hdr.Alg, pub, signingInput, sig); err != nil {
+		return LogoutToken{}, fmt.Errorf("%w: bad signature", ErrUnauthenticated)
+	}
+	var rawMap map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &rawMap); err != nil {
+		return LogoutToken{}, fmt.Errorf("%w: bad claims", ErrUnauthenticated)
+	}
+	if _, hasNonce := rawMap["nonce"]; hasNonce {
+		return LogoutToken{}, fmt.Errorf("%w: logout_token must not include nonce", ErrUnauthenticated)
+	}
+	var c logoutClaims
+	if err := json.Unmarshal(payload, &c); err != nil {
+		return LogoutToken{}, fmt.Errorf("%w: bad claims", ErrUnauthenticated)
+	}
+	iss := strings.TrimRight(c.Issuer, "/")
+	if iss != v.cfg.Issuer {
+		return LogoutToken{}, fmt.Errorf("%w: issuer mismatch", ErrUnauthenticated)
+	}
+	matched, _ := audienceContains(c.Audience, v.cfg.ClientID)
+	if !matched {
+		return LogoutToken{}, fmt.Errorf("%w: audience mismatch", ErrUnauthenticated)
+	}
+	now := v.now().UTC()
+	iat := time.Unix(c.IssuedAt, 0).UTC()
+	if c.IssuedAt <= 0 || iat.Before(now.Add(-backchannelLogoutWindow)) || iat.After(now.Add(v.cfg.ClockSkew)) {
+		return LogoutToken{}, fmt.Errorf("%w: logout_token iat outside window", ErrUnauthenticated)
+	}
+	evRaw, ok := c.Events[backchannelLogoutEvent]
+	if !ok || strings.TrimSpace(string(evRaw)) == "" || string(evRaw)[0] != '{' {
+		return LogoutToken{}, fmt.Errorf("%w: missing backchannel-logout event claim", ErrUnauthenticated)
+	}
+	jti := strings.TrimSpace(c.JTI)
+	if jti == "" {
+		return LogoutToken{}, fmt.Errorf("%w: logout_token requires jti", ErrUnauthenticated)
+	}
+	if strings.TrimSpace(c.SID) == "" && strings.TrimSpace(c.Subject) == "" {
+		return LogoutToken{}, fmt.Errorf("%w: logout_token requires sid or sub", ErrUnauthenticated)
+	}
+	return LogoutToken{
+		Issuer:    iss,
+		Subject:   strings.TrimSpace(c.Subject),
+		SID:       strings.TrimSpace(c.SID),
+		JTI:       jti,
+		ExpiresAt: iat.Add(backchannelLogoutWindow + v.cfg.ClockSkew),
+	}, nil
+}
+
+// VerifyIDToken validates signature, issuer, audience, azp, expiry, optional nonce,
+// optional MFA/ACR assurance, and maps the claim set to a single closed console Role.
 func (v *Verifier) VerifyIDToken(ctx context.Context, rawJWT, expectedNonce string) (Principal, error) {
 	hdr, payload, signingInput, sig, err := splitCompactJWS(rawJWT)
 	if err != nil {
@@ -382,8 +514,12 @@ func (v *Verifier) VerifyIDToken(ctx context.Context, rawJWT, expectedNonce stri
 	if strings.TrimRight(c.Issuer, "/") != v.cfg.Issuer {
 		return Principal{}, fmt.Errorf("%w: issuer mismatch", ErrUnauthenticated)
 	}
-	if !audienceContains(c.Audience, v.cfg.ClientID) {
+	matched, audCount := audienceContains(c.Audience, v.cfg.ClientID)
+	if !matched {
 		return Principal{}, fmt.Errorf("%w: audience mismatch", ErrUnauthenticated)
+	}
+	if (audCount > 1 || c.AuthorizedParty != "") && c.AuthorizedParty != v.cfg.ClientID {
+		return Principal{}, fmt.Errorf("%w: azp mismatch", ErrUnauthenticated)
 	}
 	now := v.now().UTC()
 	if c.ExpiresAt <= 0 || now.After(time.Unix(c.ExpiresAt, 0).Add(v.cfg.ClockSkew)) {
@@ -397,6 +533,9 @@ func (v *Verifier) VerifyIDToken(ctx context.Context, rawJWT, expectedNonce stri
 	}
 	if strings.TrimSpace(c.Subject) == "" {
 		return Principal{}, fmt.Errorf("%w: missing sub", ErrUnauthenticated)
+	}
+	if v.cfg.RequireMFA && !satisfiesMFA(c.ACR, c.AMR, v.cfg.AllowedACRs) {
+		return Principal{}, fmt.Errorf("%w: MFA assurance required (AAL2+)", ErrUnauthenticated)
 	}
 	role, err := resolveRole(c)
 	if err != nil {
@@ -412,13 +551,40 @@ func (v *Verifier) VerifyIDToken(ctx context.Context, rawJWT, expectedNonce stri
 	if r := []rune(display); len(r) > 128 {
 		display = string(r[:128])
 	}
+	var authTime time.Time
+	if c.AuthTime > 0 {
+		authTime = time.Unix(c.AuthTime, 0).UTC()
+	}
 	return Principal{
 		StaffID:     subjectUUID(v.cfg.Issuer, c.Subject),
 		Role:        role,
 		DisplayName: display,
 		Subject:     c.Subject,
+		SID:         strings.TrimSpace(c.SessionID),
+		AuthTime:    authTime,
+		ACR:         strings.TrimSpace(c.ACR),
+		AMR:         c.AMR,
 		ExpiresAt:   time.Unix(c.ExpiresAt, 0).UTC(),
 	}, nil
+}
+
+func satisfiesMFA(acr string, amr []string, allowedACRs []string) bool {
+	if len(allowedACRs) > 0 && slices.Contains(allowedACRs, strings.TrimSpace(acr)) {
+		return true
+	}
+	hasPWD := false
+	hasSecond := false
+	for _, m := range amr {
+		switch strings.ToLower(strings.TrimSpace(m)) {
+		case "mfa", "hwk", "otp", "totp", "webauthn", "fido":
+			return true
+		case "pwd":
+			hasPWD = true
+		case "sms", "tel", "fpt", "face", "iris", "swk", "geo":
+			hasSecond = true
+		}
+	}
+	return hasPWD && hasSecond
 }
 
 func (v *Verifier) lookupKey(ctx context.Context, kid string) (crypto.PublicKey, error) {
@@ -643,19 +809,19 @@ func verifySignature(alg string, pub crypto.PublicKey, signingInput, sig []byte)
 	}
 }
 
-func audienceContains(raw json.RawMessage, want string) bool {
+func audienceContains(raw json.RawMessage, want string) (bool, int) {
 	if len(raw) == 0 {
-		return false
+		return false, 0
 	}
 	var single string
 	if json.Unmarshal(raw, &single) == nil {
-		return single == want
+		return single == want, 1
 	}
 	var list []string
 	if json.Unmarshal(raw, &list) == nil {
-		return slices.Contains(list, want)
+		return slices.Contains(list, want), len(list)
 	}
-	return false
+	return false, 0
 }
 
 func resolveRole(c jwtClaims) (Role, error) {
@@ -665,10 +831,17 @@ func resolveRole(c jwtClaims) (Role, error) {
 		}
 		return "", fmt.Errorf("unknown sauti_role %q", c.SautiRole)
 	}
+	var matched []Role
 	for _, want := range validRoles {
 		if slices.Contains(c.RealmAccess.Roles, string(want)) {
-			return want, nil
+			matched = append(matched, want)
 		}
+	}
+	if len(matched) == 1 {
+		return matched[0], nil
+	}
+	if len(matched) > 1 {
+		return "", fmt.Errorf("ambiguous console roles %v; assign exactly one role", matched)
 	}
 	return "", errors.New("no valid console role claim")
 }
@@ -728,6 +901,7 @@ func (d *DevAuthenticator) Principal(role Role) (Principal, error) {
 	if !ok {
 		return Principal{}, fmt.Errorf("oidc: unknown dev role %q", role)
 	}
+	p.AuthTime = time.Now().UTC()
 	p.ExpiresAt = time.Now().UTC().Add(12 * time.Hour)
 	return p, nil
 }

@@ -38,12 +38,17 @@ func sendWithDeadline(ctx context.Context, send func(*v1.WatchBoardResponse) err
 	return send(resp)
 }
 
-// WatchBoard streams consistent board snapshots immediately on connect,
-// whenever the operational cursor changes, and on keep-alive ticks.
+// WatchBoard streams consistent, role-filtered board snapshots via the shared
+// single-flight BoardHub while enforcing passive session/idle checks and
+// per-write deadlines without proxy buffering.
 func (s *Service) WatchBoard(ctx context.Context, req *v1.WatchBoardRequest, stream sautiv1connect.ConsoleServiceWatchBoardServerStream) error {
 	p, err := requirePrincipal(ctx)
 	if err != nil {
 		return err
+	}
+	if info, ok := connect.CallInfoForServerContext(ctx); ok {
+		info.ResponseHeader().Set("X-Accel-Buffering", "no")
+		info.ResponseHeader().Set("Cache-Control", "no-store")
 	}
 	sessHash, hasHash := sessionHashFromContext(ctx)
 	if !p.ExpiresAt.IsZero() {
@@ -51,69 +56,67 @@ func (s *Service) WatchBoard(ctx context.Context, req *v1.WatchBoardRequest, str
 		ctx, cancel = context.WithDeadline(ctx, p.ExpiresAt)
 		defer cancel()
 	}
-	if s.activeStreams.Add(1) > int64(s.cfg.MaxConcurrentStreams) {
+	curActive := s.activeStreams.Add(1)
+	if curActive > int64(s.cfg.MaxConcurrentStreams) {
 		s.activeStreams.Add(-1)
 		return connect.NewError(connect.CodeResourceExhausted, "too many active board streams")
 	}
-	defer s.activeStreams.Add(-1)
-
-	snap, cursor, err := s.buildSnapshot(ctx, req.GetIncludeTerminal())
-	if err != nil {
-		if ctx.Err() != nil {
-			if expErr := streamContextExitErr(p); expErr != nil {
-				return expErr
-			}
+	if s.metrics != nil {
+		s.metrics.activeStreams.Set(float64(curActive))
+	}
+	defer func() {
+		left := s.activeStreams.Add(-1)
+		if s.metrics != nil {
+			s.metrics.activeStreams.Set(float64(left))
 		}
-		return mapConnectErr(err)
-	}
-	if err := sendWithDeadline(ctx, stream.Send, &v1.WatchBoardResponse{Snapshot: snap}); err != nil {
-		return err
-	}
-	lastToken := cursor.Token()
-	lastSend := time.Now()
+	}()
 
-	ticker := time.NewTicker(s.cfg.StreamPollInterval)
-	defer ticker.Stop()
+	frames, unsub := s.hub.subscribe(req.GetIncludeTerminal())
+	defer unsub()
+
+	checkTick := time.NewTicker(s.cfg.SessionCheckInterval)
+	defer checkTick.Stop()
+
+	var lastGen uint64
 	for {
 		select {
 		case <-ctx.Done():
 			return streamContextExitErr(p)
-		case now := <-ticker.C:
-			if hasHash {
-				sess, ok, err := s.cfg.Store.ConsoleLookupSession(ctx, sessHash)
+		case <-checkTick.C:
+			if hasHash && s.cfg.SessionStore != nil {
+				sess, ok, err := s.cfg.SessionStore.ConsoleLookupSession(ctx, sessHash, false, 0)
 				if err != nil {
 					if ctx.Err() != nil {
 						return streamContextExitErr(p)
 					}
 					return mapConnectErr(err)
 				}
-				if !ok || !oidc.Role(sess.Role).Valid() || !sess.ExpiresAt.After(time.Now().UTC()) {
+				now := time.Now().UTC()
+				if !ok || !oidc.Role(sess.Role).Valid() || !sess.ExpiresAt.After(now) || (!sess.IdleExpiresAt.IsZero() && !sess.IdleExpiresAt.After(now)) {
 					return connect.NewError(connect.CodeUnauthenticated, "session expired or revoked")
 				}
 			}
-			cur, err := s.cfg.Store.ConsoleBoardCursor(ctx)
-			if err != nil {
+		case frame := <-frames:
+			if frame.err != nil {
 				if ctx.Err() != nil {
-					return streamContextExitErr(p)
+					if expErr := streamContextExitErr(p); expErr != nil {
+						return expErr
+					}
+					return nil
 				}
-				return mapConnectErr(err)
+				return mapConnectErr(frame.err)
 			}
-			tok := cur.Token()
-			if tok == lastToken && now.Sub(lastSend) < s.cfg.StreamKeepAlive {
+			if frame.snap == nil {
 				continue
 			}
-			nextSnap, nextCur, err := s.buildSnapshot(ctx, req.GetIncludeTerminal())
-			if err != nil {
-				if ctx.Err() != nil {
-					return streamContextExitErr(p)
-				}
-				return mapConnectErr(err)
+			if frame.gen != 0 && frame.gen == lastGen {
+				continue
 			}
-			if err := sendWithDeadline(ctx, stream.Send, &v1.WatchBoardResponse{Snapshot: nextSnap}); err != nil {
+			filtered := snapshotForRole(frame.snap, p.Role)
+			if err := sendWithDeadline(ctx, stream.Send, &v1.WatchBoardResponse{Snapshot: filtered}); err != nil {
 				return err
 			}
-			lastToken = nextCur.Token()
-			lastSend = time.Now()
+			lastGen = frame.gen
 		}
 	}
 }

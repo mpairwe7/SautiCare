@@ -115,18 +115,23 @@ func (d *DPoPVerifier) VerifyProof(proof string, req *http.Request, expectedJKT,
 	return jkt, nil
 }
 
+const maxSeenJTI = 8192
+
 func (d *DPoPVerifier) recordJTI(key string, now, expiresAt time.Time) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if len(d.seen) > 4096 {
+	if exp, exists := d.seen[key]; exists && !now.After(exp) {
+		return false
+	}
+	if len(d.seen) >= maxSeenJTI {
 		for k, exp := range d.seen {
 			if now.After(exp) {
 				delete(d.seen, k)
 			}
 		}
-	}
-	if exp, exists := d.seen[key]; exists && !now.After(exp) {
-		return false
+		if len(d.seen) >= maxSeenJTI {
+			return false
+		}
 	}
 	d.seen[key] = expiresAt
 	return true
