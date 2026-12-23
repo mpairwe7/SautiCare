@@ -222,6 +222,9 @@ func (r Rails) Validate() error {
 	if r.DirectMoMo.PayoutFeeUGX < 0 {
 		return errors.New("payment: direct MoMo payout fee cannot be negative")
 	}
+	if len(r.EgressHosts) > 0 {
+		return errors.New("payment: egress allowlist stays empty until contracts and the DPO sign it")
+	}
 	if !r.TelcoDeductionWritten && r.Telco.WrittenAirtimeFailBps == r.Telco.SMSLinkFailBps {
 		return errors.New("payment: telco SMS+link fail must stay distinct from a written airtime mandate")
 	}

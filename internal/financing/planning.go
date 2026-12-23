@@ -31,6 +31,7 @@ type PaymentPlanning struct {
 	HybridMandateShareBps    int64  `yaml:"-"`
 	HybridPINShareBps        int64  `yaml:"-"`
 	TelcoDeductionWritten    bool   `yaml:"telco_deduction_written"`
+	EgressHosts              []string
 }
 
 type planningFile struct {
@@ -111,6 +112,7 @@ func ParsePaymentPlanning(data []byte) (PaymentPlanning, error) {
 		HybridMandateShareBps:    f.Hybrid.MandateShareBps,
 		HybridPINShareBps:        f.Hybrid.PINShareBps,
 		TelcoDeductionWritten:    f.TelcoDeductionWritten,
+		EgressHosts:              f.EgressHosts,
 	}
 	if err := p.Validate(); err != nil {
 		return PaymentPlanning{}, err
@@ -138,6 +140,9 @@ func (p PaymentPlanning) Validate() error {
 	}
 	if p.IRAClassification == "" || p.IRAClassification == "insurance" {
 		return errors.New("financing: IRA classification is a legal gate")
+	}
+	if len(p.EgressHosts) > 0 {
+		return errors.New("financing: payment egress allowlist stays empty until contracts and the DPO sign it")
 	}
 	return nil
 }

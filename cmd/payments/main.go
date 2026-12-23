@@ -42,6 +42,9 @@ func run() error {
 	if rails.CollectionRuntime {
 		return errors.New("payments: collection runtime is off; callers are never charged")
 	}
+	if len(rails.EgressHosts) > 0 {
+		return errors.New("payments: egress allowlist stays empty until contracts and the DPO sign it")
+	}
 	eng := payment.NewLabEngine()
 	eng.Rails = rails
 

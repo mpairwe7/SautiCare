@@ -18,8 +18,11 @@ func TestPaymentPlanningAssumptionsStayOffRuntime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.CollectionRuntime || p.SautiServiceVATBps != 1800 || p.URAPrivateRuling != "pending" {
+	if p.CollectionRuntime || p.SautiServiceVATBps != 1800 || p.SautiServiceVATUpsideBps != 0 || p.URAPrivateRuling != "pending" {
 		t.Fatalf("planning = %+v", p)
+	}
+	if p.MandateCompletionBps != 6500 || len(p.EgressHosts) != 0 || p.FlutterwaveFeeBps != 300 || p.PesapalFeeBps != 350 {
+		t.Fatalf("planning figures drifted: %+v", p)
 	}
 	if p.BlendedCollectionFeeBps() < 180 || p.BlendedCollectionFeeBps() > 200 {
 		t.Fatalf("blended fee bps = %d", p.BlendedCollectionFeeBps())

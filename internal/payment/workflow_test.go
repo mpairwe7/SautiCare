@@ -19,11 +19,14 @@ func TestLabDefaultsMatchRepositoryFile(t *testing.T) {
 	if got.Flutterwave.FeeBps != want.Flutterwave.FeeBps || got.Pesapal.FeeBps != want.Pesapal.FeeBps {
 		t.Fatalf("fee defaults drifted: file=%+v code=%+v", got, want)
 	}
-	if got.SautiServiceVATBps != 1800 || got.CollectionRuntime || got.TelcoDeductionWritten {
+	if got.SautiServiceVATBps != 1800 || got.SautiServiceVATUpsideBps != 0 || got.CollectionRuntime || got.TelcoDeductionWritten {
 		t.Fatalf("planning gates = %+v", got)
 	}
 	if got.Aggregator.AutoDebit || got.Aggregator.PINFailBps < 3000 || got.Telco.SMSLinkFailBps < 4000 {
 		t.Fatalf("unsafe planning defaults: %+v", got)
+	}
+	if got.Mandate.CompletionBps != 6500 || len(got.EgressHosts) != 0 {
+		t.Fatalf("mandate/egress defaults = %+v", got)
 	}
 }
 
@@ -313,5 +316,10 @@ func TestRailsRejectSilentZeroVATAndFakeAutoDebit(t *testing.T) {
 	r.Aggregator.PINFailBps = 600
 	if err := r.Validate(); err == nil {
 		t.Fatal("6% PIN fail accepted")
+	}
+	r = LabDefaults()
+	r.EgressHosts = []string{"api.flutterwave.com"}
+	if err := r.Validate(); err == nil {
+		t.Fatal("non-empty payment egress allowlist accepted")
 	}
 }
