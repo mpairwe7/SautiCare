@@ -11,9 +11,12 @@ func TestPrometheusExposition(t *testing.T) {
 	r := NewRegistry()
 	c := r.Counter("sauti_outbox_relayed_total", "Outbox rows delivered to the audit ledger.")
 	g := r.Gauge("sauti_outbox_lag_seconds", "Age of the oldest undelivered outbox row.")
+	h := r.HistogramBuckets("sauti_http_request_duration_seconds", "HTTP request duration in seconds.", []float64{0.1, 1})
 	c.Add(2)
 	c.Add(3)
 	g.Set(1.5)
+	h.Observe(0.05)
+	h.Observe(0.5)
 	rec := httptest.NewRecorder()
 	r.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	body := rec.Body.String()
@@ -23,6 +26,11 @@ func TestPrometheusExposition(t *testing.T) {
 		"sauti_outbox_relayed_total 5",
 		"# TYPE sauti_outbox_lag_seconds gauge",
 		"sauti_outbox_lag_seconds 1.5",
+		"# TYPE sauti_http_request_duration_seconds histogram",
+		`sauti_http_request_duration_seconds_bucket{le="0.1"} 1`,
+		`sauti_http_request_duration_seconds_bucket{le="1"} 2`,
+		`sauti_http_request_duration_seconds_bucket{le="+Inf"} 2`,
+		"sauti_http_request_duration_seconds_count 2",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("exposition missing %q:\n%s", want, body)

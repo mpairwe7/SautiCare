@@ -91,3 +91,109 @@ groups:
         annotations:
           summary: Audited caller phone reveal volume exceeded 20 attempts in 15 minutes; review reveal_log with DPO.
           runbook: docs/runbooks/console-api-operations.md
+
+      - alert: SautiConsoleAPILatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(sauti_http_request_duration_seconds_bucket{job="console-api"}[5m]))) > 2
+        for: 5m
+        labels:
+          severity: warn
+        annotations:
+          summary: console-api HTTP request latency p95 exceeded 2 seconds over 5 minutes.
+          runbook: docs/runbooks/console-api-operations.md
+
+  - name: sauti-intake
+    rules:
+      - alert: SautiUSSDVoiceFallbackHigh
+        expr: |
+          (
+            sum(rate(sauti_ussd_voice_fallback_total[5m]))
+            /
+            clamp_min(sum(rate(sauti_ussd_callbacks_total[5m])), 0.001)
+          ) > 0.05
+          and sum(increase(sauti_ussd_voice_fallback_total[5m])) >= 3
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: USSD callbacks are falling back to the voice line above 5 percent; intake may be failing callers.
+          runbook: docs/runbooks/intake-gateway-errors.md
+
+      - alert: SautiUSSDLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(sauti_ussd_callback_duration_seconds_bucket[5m]))) > 0.8
+        for: 5m
+        labels:
+          severity: warn
+        annotations:
+          summary: USSD callback latency p95 exceeded the 800 millisecond budget.
+          runbook: docs/runbooks/intake-gateway-errors.md
+
+  - name: sauti-dispatch-freshness
+    rules:
+      - alert: SautiDispatchPassStale
+        expr: max(sauti_dispatch_last_pass_age_seconds) > 120
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: The dispatch leader has not completed a successful pass within the stall limit.
+          runbook: docs/runbooks/dispatch-worker-down.md
+
+      - alert: SautiDispatchOverdueHigh
+        expr: max(sauti_dispatch_oldest_overdue_seconds) > 120
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: A dispatch wake is more than 2 minutes overdue.
+          runbook: docs/runbooks/dispatch-worker-down.md
+
+  - name: sauti-audit-pipeline
+    rules:
+      - alert: SautiOutboxRelayLag
+        expr: max(sauti_outbox_lag_seconds) > 60
+        for: 5m
+        labels:
+          severity: warn
+        annotations:
+          summary: Audit outbox lag exceeded 60 seconds; dispatch is unaffected.
+          runbook: docs/runbooks/outbox-relay-lag.md
+
+      - alert: SautiOutboxLeaderMissing
+        expr: sum(sauti_outbox_leader) != 1 or absent(sauti_outbox_leader)
+        for: 2m
+        labels:
+          severity: warn
+        annotations:
+          summary: outbox-relay has no leader, or more than one, so audit lag cannot be trusted.
+          runbook: docs/runbooks/outbox-relay-lag.md
+
+      - alert: SautiOutboxPoison
+        expr: sum(increase(sauti_outbox_poison_total[15m])) >= 1
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: outbox-relay recorded a poison row that violates the audit payload contract.
+          runbook: docs/runbooks/outbox-poison-row.md
+
+      - alert: SautiAuditChainDiverged
+        expr: max(sauti_audit_chain_diverged) >= 1
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: The audit ledger no longer matches the last witnessed checkpoint.
+          runbook: docs/runbooks/audit-ledger-verification-failure.md
+
+  - name: sauti-ivr
+    rules:
+      - alert: SautiIVRHandoverLost
+        expr: sum(increase(sauti_ivr_handover_escalation_lost_total[15m])) >= 1
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: A voice hand-over escalation was still refused after retries and needs operator recovery.
+          runbook: docs/runbooks/ivr-controller-down.md

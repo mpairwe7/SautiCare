@@ -1,0 +1,16 @@
+# Development and testing ASR pins (ADR-0052). Ungated: this file is not a
+# protocol parameter and does not enter the dispatch fingerprint.
+# Production identity remains Sunbird asr-whisper-large-v3-salt.
+role: dev-test-only
+engine: whisper.cpp
+format: ggml-q5_1
+repo_id: ggerganov/whisper.cpp
+revision: "5359861c739e955e79d9a303bcbc70fb988958b1"
+filename: ggml-tiny-q5_1.bin
+sha256: "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7"
+size_bytes: 32152673
+listen: "127.0.0.1:8178"
+local_files_only: true
+cloud_fallback: false
+production_model: Sunbird/asr-whisper-large-v3-salt
+production_revision: "0f597078d4a057f164403aac9e79943703013346"

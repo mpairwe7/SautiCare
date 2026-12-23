@@ -91,10 +91,21 @@ risks:
       Flagged off for the study (decision 10). If enabled after an ethics
       amendment: landmark only, read back for keypad confirmation, two failures
       fall back to the keypad menu, never decides severity or dispatch, audio
-      processed in memory and discarded.
+      processed in memory and discarded. Matching stays inside the caller ward
+      gazetteer. Development uses a labeled whisper.cpp GGUF, not a silent swap
+      of the SALT identity (ADR-0052, ADR-0053). Live caller capture stays
+      blocked while speech_assist is false and while the ethics gate is closed.
     verified_by:
       - internal/config/config_test.go::TestLoadRepoConfigDefaults
-      - "planned:P2 speech-assist read-back and fallback tests"
+      - internal/assist/assist_test.go::TestFlagOffNeverCallsInner
+      - internal/platform/wiring/assist_test.go::TestBuildSpeechAssistFlagOffIsInert
+      - internal/assist/session_test.go::TestOfferReadsBackGazetteerMatch
+      - internal/assist/session_test.go::TestTwoFailuresFallBackToKeypad
+      - internal/assist/session_test.go::TestUnmatchedTranscriptNeverDispatchesFreeText
+      - internal/assist/session_test.go::TestASRDownFallsToKeypad
+      - internal/assist/session_test.go::TestLiveCaptureBlockedWhileEthicsClosed
+      - internal/assist/capture_test.go::TestLiveCaptureRefusedWithoutEthics
+      - internal/location/wardmatch_test.go::TestMatchInWardStaysInsideCallerWard
   - id: AIR-005
     title: Personal data reaches a foreign AI, speech or cloud service
     nist_function: GOVERN
@@ -106,6 +117,7 @@ risks:
     verified_by:
       - internal/platform/egress/egress_test.go::TestEgressDeniesUnlistedHost
       - internal/platform/egress/egress_test.go::TestEgressDeniesRedirectToUnlistedHost
+      - internal/platform/asr/client_test.go::TestNewClientRefusesNonLoopbackAndReservedPorts
       - "planned:P0 nftables default-deny drill"
   - id: AIR-006
     title: An automated step fails silently instead of reaching a human
@@ -177,7 +189,25 @@ aibom_inventory:
     status: flagged-off
     flag: speech_assist
     data_residency: UG
-    description: Self-hosted on a GPU server in Uganda; landmark capture only (section 11.3).
+    description: >-
+      Production identity: self-hosted on a GPU server in Uganda; landmark
+      capture only (section 11.3). Revision pin
+      0f597078d4a057f164403aac9e79943703013346. No official GGUF. SSRA-CX
+      faster-whisper-51-african-languages is a different artifact and is not
+      this inventory entry (ADR-0052).
+  - bom-ref: whisper-cpp-tiny-q5-1-dev
+    type: machine-learning-model
+    name: whisper.cpp ggml-tiny-q5_1 DEV/TEST ASR (not SALT)
+    version: "5359861c739e955e79d9a303bcbc70fb988958b1"
+    supplier: OpenAI Whisper weights, whisper.cpp quantization
+    status: planned
+    data_residency: UG
+    description: >-
+      Development and testing only: ggerganov/whisper.cpp
+      ggml-tiny-q5_1.bin SHA-256
+      818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7,
+      served on loopback for synthetic audio. Not the production model card
+      identity and not approved for live callers (ADR-0052).
   - bom-ref: dqn-dispatch
     type: machine-learning-model
     name: Reinforcement-learning dispatcher (deep Q-network)

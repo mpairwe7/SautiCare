@@ -15,7 +15,8 @@
 | `POST` | `/auth/backchannel-logout` | Verifies OIDC Back-Channel Logout 1.0 `logout_token` JWT and revokes matching sessions by `sid` or `sub` |
 | `GET` | `/auth/session` | Returns current principal (`auth_time`, `idle_expires_at`; `401` if unauthenticated) |
 | `POST` | `/api/v1/csp-report` | Unauthenticated CSP / Trusted Types violation telemetry collector (redacted, bounded body) |
-| `GET` | `/api/v1/reports/moh-sp2.csv` | Authenticated 6-column DHIS2 CSV export (`fy`, `quarter`, `min_cell_size >= 5`) |
+| `GET` | `/api/v1/reports/moh-sp2.csv` | Authenticated 6-column DHIS2 CSV export (`fy`, `quarter`, `min_cell_size >= 5`); `readonly_observer` is refused |
+| `GET` | `/api/v1/ops/snapshot` | Authenticated observed-only console counters for the Reliability tab. `readonly_observer` receives process counters without `security` |
 
 ## Security invariants
 
@@ -37,7 +38,9 @@
 
 | Capability | coordinator | dpo | pi | medical_director | readonly_observer |
 |---|:---:|:---:|:---:|:---:|:---:|
-| Board, stream, incident, tasks, responders, gazetteer, control log, reports, financing | yes | yes | yes | yes | yes |
+| Board, stream, incident, tasks, responders, gazetteer, control log | yes | yes | yes | yes | yes |
+| Reports, financing, DHIS2 CSV | yes | yes | yes | yes | no |
+| Reliability snapshot (`GET /api/v1/ops/snapshot`) | yes | yes | yes | yes | yes, without security counters |
 | `ListRevealLog` | yes | yes | yes | yes | no |
 | `RevealCallerPhone` | yes | yes | no | no | no |
 | Dispatch suspend/resume, split, ack escalation, responder mutations | yes | no | no | yes | no |

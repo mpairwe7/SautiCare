@@ -4,8 +4,8 @@
 |---|---|
 | Owner | Platform operations / On-call engineer |
 | Severity | SEV-2 (dispatch continues on USSD and voice if console is down) |
-| Alert / trigger | `SautiConsoleAPIDown`, `SautiConsoleAPIErrorBudgetFastBurn`, `SautiConsolePhoneRevealBurst`, or `/readyz` failure |
-| Last reviewed: | 2026-12-20 |
+| Alert / trigger | `SautiConsoleAPIDown`, `SautiConsoleAPIErrorBudgetFastBurn`, `SautiConsoleAPILatencyHigh`, `SautiConsolePhoneRevealBurst`, or `/readyz` failure |
+| Last reviewed: | 2026-12-23 |
 | Last drilled | not yet drilled |
 
 ## Summary
@@ -14,7 +14,9 @@ Operational procedure for diagnosing and restoring `cmd/console-api`, `op_sessio
 ## Triggers and detection
 - `SautiConsoleAPIDown`: no healthy `console-api` metrics scrape target is up for 2 minutes (`up{job="console-api"} < 1` or absent). For database readiness failures, probe `GET http://<admin-addr>/readyz` (returns `503` on `op_db` or `op_session_db`).
 - `SautiConsoleAPIErrorBudgetFastBurn`: Connect RPC server error rate exceeded 5% over 5 minutes (`sauti_console_rpc_errors_total` / `sauti_console_rpc_requests_total`).
+- `SautiConsoleAPILatencyHigh`: console-api HTTP p95 (`sauti_http_request_duration_seconds`) exceeded 2 seconds over 5 minutes. `WatchBoard` streams and static assets are excluded from that histogram.
 - `SautiConsolePhoneRevealBurst`: audited caller phone reveal attempts (`sauti_console_phone_reveals_total`) exceeded 20 in 15 minutes; requires immediate DPO review of `op.reveal_log`.
+- Reliability tab (`GET /api/v1/ops/snapshot`): observed console counters only. `readonly_observer` sees dispatch freshness, not study reports or security counters. No caller number appears in metrics or this snapshot.
 - Coordinators report stalled `WatchBoard` streams or inability to sign in via `/auth/login` or RFC 9470 step-up re-authentication prompts.
 - Reporting tab displays `Reporting store is unavailable` (`SAUTI_OP_READONLY_DSN` unset or unreachable).
 
@@ -22,9 +24,9 @@ Operational procedure for diagnosing and restoring `cmd/console-api`, `op_sessio
 Coordinators lose browser visibility, audited phone reveal, and M5 task/report UI while the console is unavailable. Core USSD/IVR intake and automated dispatch are unaffected (Rule 14).
 
 ## Diagnosis
-1. Check `curl -sf http://127.0.0.1:9104/livez`, `/readyz`, and `/metrics` (verify `sauti_console_active_streams`, `sauti_console_rpc_errors_total`, `sauti_console_auth_failures_total`, `sauti_console_phone_reveals_total`).
+1. Check `curl -sf http://127.0.0.1:9104/livez`, `/readyz`, and `/metrics` (verify `sauti_console_active_streams`, `sauti_console_rpc_errors_total`, `sauti_console_auth_failures_total`, `sauti_console_phone_reveals_total`, `sauti_http_request_duration_seconds`, `sauti_http_errors_total`).
 2. Verify both `op_console` (`SAUTI_OP_DSN`) and `op_session` (`SAUTI_OP_SESSION_DSN`) PostgreSQL connectivity (plus optional `op_readonly`).
-3. Inspect structured JSON logs (redacted by `internal/platform/logging`) for OIDC discovery errors, expired JWKS, `SAUTI_TRUSTED_PROXY_CIDRS` mismatches, back-channel logout revocations, or rate-limit rejections.
+3. Inspect structured JSON logs (redacted by `internal/platform/logging`) for OIDC discovery errors, expired JWKS, `SAUTI_TRUSTED_PROXY_CIDRS` mismatches, back-channel logout revocations, or rate-limit rejections. Logs carry `trace_id`, `span_id` and `request_id` from W3C Trace Context; they must not carry a caller number or a callback path token.
 4. Confirm `SAUTI_CONSOLE_DEV_AUTH` is unset or `false` outside `dev`/`test`, and confirm the reverse proxy disables buffering (`proxy_buffering off; gzip off;`) on `/sauti.v1.ConsoleService/WatchBoard` per `deploy/console-api/nginx-console.conf`.
 
 ## Mitigation

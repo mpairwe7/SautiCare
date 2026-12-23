@@ -54,6 +54,7 @@ import (
 	"sautihealth.com/sauti/internal/platform/health"
 	"sautihealth.com/sauti/internal/platform/logging"
 	"sautihealth.com/sauti/internal/platform/metrics"
+	"sautihealth.com/sauti/internal/platform/obshttp"
 	"sautihealth.com/sauti/internal/platform/oidc"
 	"sautihealth.com/sauti/internal/platform/pg"
 	"sautihealth.com/sauti/internal/platform/pg/opstore"
@@ -272,7 +273,7 @@ func run(log *slog.Logger) error {
 	protocols.SetUnencryptedHTTP2(true)
 	apiSrv := &http.Server{
 		Addr:              httpAddr,
-		Handler:           handler,
+		Handler:           obshttp.Wrap(handler, obshttp.Options{Registry: reg, Service: "console-api"}),
 		Protocols:         protocols,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,

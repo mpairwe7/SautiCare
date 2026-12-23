@@ -21,6 +21,7 @@ var Allowed = map[string][]string{
 	"consent":   {},
 	"dsr":       {"incident"},
 	"followup":  {"consent", "incident"},
+	"assist":    {},
 }
 
 // netImports may be used only by adapters, processes, tests and tools (R3).

@@ -12,7 +12,7 @@ Processes read deployment settings from the environment (12-factor), so a later 
 | `SAUTI_OP_DSN` | intake-gw (`op_intake`), outbox-relay (`op_relay`), dispatch-worker (`op_dispatch`) | operational store DSN, least-privileged role | — (required) |
 | `SAUTI_DSN` | sautictl escalations | the `op_readonly` DSN when `--dsn` is not given | — |
 | `SAUTI_AUDIT_DSN` | outbox-relay (`audit_appender`) | audit store DSN | — (required) |
-| `SAUTI_HTTP_ADDR` | intake-gw / outbox-relay | callback listener / health and metrics listener | `:8080` / `127.0.0.1:9101` |
+| `SAUTI_HTTP_ADDR` | intake-gw / outbox-relay / console-api | callback listener / health and metrics listener / console API and optional SPA | `:8080` / `127.0.0.1:9101` / `127.0.0.1:8081` |
 | `SAUTI_ADMIN_ADDR` | intake-gw / ivr-controller / dispatch-worker | health and metrics listener | `127.0.0.1:9100` / `127.0.0.1:9101` / `127.0.0.1:9102` |
 | `SAUTI_ARI_URL` | ivr-controller | Asterisk HTTP server carrying ARI; loopback only | `http://127.0.0.1:8088` |
 | `SAUTI_ARI_USER` | ivr-controller | ARI user | `sauti` |
@@ -43,6 +43,7 @@ Processes read deployment settings from the environment (12-factor), so a later 
 | `SAUTI_OP_SESSION_DSN` | console-api (`op_session`) | operational store DSN for dedicated session and HA OIDC pending-auth role (`0046`) | — (required for `console-api`) |
 | `SAUTI_OP_READONLY_DSN` | console-api | optional `op_readonly` DSN enabling MoH SP II and UGX financing reports | — |
 | `SAUTI_CONSOLE_WEB_DIR` | console-api | optional built SPA directory (`web/console/dist`) served alongside the API | — |
+| `SAUTI_CONSOLE_API_URL` | Vite dev server (`web/console`) | origin the SPA proxies `/auth`, `/api` and Connect RPC to; override when console-api is not on `:8081` | `http://127.0.0.1:8081` |
 | `SAUTI_CONSOLE_DEV_AUTH` | console-api | `true` enables `/auth/dev-login` in `dev`/`test` only (refused in `production`) | `false` |
 | `SAUTI_CONSOLE_ALLOWED_ORIGINS` | console-api | comma-separated CSRF/Origin allowlist beyond same-origin `Host` | — |
 | `SAUTI_CONSOLE_TILE_ORIGIN` | console-api | optional self-hosted PMTiles/tile origin added to CSP `connect-src` | — |
@@ -57,3 +58,10 @@ Processes read deployment settings from the environment (12-factor), so a later 
 | `SAUTI_OIDC_REQUIRE_MFA` | console-api | `true` enforces NIST SP 800-63-4 MFA/ACR claims (`amr` or `SAUTI_OIDC_ALLOWED_ACRS`) on ID tokens | `false` |
 | `SAUTI_OIDC_ALLOWED_ACRS` | console-api | comma-separated accepted OIDC `acr` values when `SAUTI_OIDC_REQUIRE_MFA=true` | — |
 | `SAUTI_DPOP_ENABLED` | console-api | `true` enables RFC 9449 DPoP proof verification and session JKT binding | `false` |
+| `SAUTI_ASR_URL` | ivr-controller (read at start-up) | loopback DEV/TEST sidecar URL; ignored while `speech_assist` is false; reserved ports 8081, 8082, 8003, 18001 and 8090 are refused | `http://127.0.0.1:8178` |
+| `SAUTI_ASR_LISTEN` | asr-sidecar | loopback listen address | `127.0.0.1:8178` |
+| `SAUTI_ASR_MODEL_PATH` | asr-sidecar | local pinned ggml/GGUF file; runtime never downloads | `var/asr-models/ggml-tiny-q5_1.bin` |
+| `SAUTI_ASR_MODEL_SHA256` | asr-sidecar | expected SHA-256 of the local file | pin in `internal/platform/asr/pins.go` |
+| `SAUTI_ASR_WHISPER_BIN` | asr-sidecar | whisper.cpp CLI used when `SAUTI_ASR_ENGINE=whisper` | `whisper-cli` |
+| `SAUTI_ASR_ENGINE` | asr-sidecar | `whisper` or `stub` (stub is DEV/TEST wiring only) | `whisper` |
+| `SAUTI_ASR_TIMEOUT` | asr-sidecar | per-request timeout; independent of the 3 s ARI operation budget. Warm-up uses at least the default 8 s budget when this value is shorter | `8s` |

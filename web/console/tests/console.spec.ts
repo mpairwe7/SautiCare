@@ -4,6 +4,11 @@ import { expect, test } from "@playwright/test";
 test("coordinator console end-to-end flows, multi-role RBAC, DPPA §23 breach closure, and WCAG 2.2 AA audit", async ({
   page,
 }) => {
+  const runStamp = `${Date.now()}`;
+  const subjectRef = `SUBJ-E2E-${runStamp}`;
+  const breachCode = `BR-E2E-${runStamp}`;
+  const form7Ref = `PDPO-F7-${runStamp}`;
+
   const externalRequests: string[] = [];
   page.on("request", (req) => {
     const url = req.url();
@@ -59,22 +64,26 @@ test("coordinator console end-to-end flows, multi-role RBAC, DPPA §23 breach cl
     await expect(drawer).toBeHidden();
   }
 
-  await page.getByLabel(/Opaque subject ref/i).fill("SUBJ-E2E-001");
+  await page.getByLabel(/Opaque subject ref/i).fill(subjectRef);
   await page.getByRole("button", { name: "Open DSR" }).click();
-  await expect(page.getByText(/SUBJ-E2E-001/)).toBeVisible();
+  await expect(page.getByText(subjectRef)).toBeVisible();
 
-  await page.getByLabel(/Coded summary/i).fill("BR-E2E-001");
+  await page.getByLabel(/Coded summary/i).fill(breachCode);
   await page.getByRole("button", { name: "Log breach" }).click();
-  await expect(page.getByText(/BR-E2E-001/)).toBeVisible();
-  await page.getByLabel("PDPO Form 7 ref for BR-E2E-001").fill("PDPO-F7-E2E");
-  await page.getByRole("button", { name: "Advance to contained" }).click();
-  await expect(page.getByRole("button", { name: "Advance to notified_authority" })).toBeVisible();
-  await page.getByRole("button", { name: "Advance to notified_authority" }).click();
-  const closeDirect = page.getByRole("button", { name: "Close (PDPO no subject notice)" });
+  const breachCard = page.locator("div.rounded-lg.border").filter({ hasText: breachCode });
+  await expect(breachCard).toBeVisible();
+  await expect(breachCard.getByText(breachCode)).toBeVisible();
+  await breachCard.getByLabel(`PDPO Form 7 ref for ${breachCode}`).fill(form7Ref);
+  await breachCard.getByRole("button", { name: "Advance to contained" }).click();
+  await expect(
+    breachCard.getByRole("button", { name: "Advance to notified_authority" }),
+  ).toBeVisible();
+  await breachCard.getByRole("button", { name: "Advance to notified_authority" }).click();
+  const closeDirect = breachCard.getByRole("button", { name: "Close (PDPO no subject notice)" });
   await expect(closeDirect).toBeVisible();
   await closeDirect.click();
-  await expect(page.getByText("Form 7: PDPO-F7-E2E")).toBeVisible();
-  await expect(page.getByText("directed_no_notify")).toBeVisible();
+  await expect(breachCard.getByText(`Form 7: ${form7Ref}`)).toBeVisible();
+  await expect(breachCard.getByText("directed_no_notify")).toBeVisible();
   await page.screenshot({ path: "test-results/03-tasks.png", fullPage: true });
 
   await page.getByRole("button", { name: "Responders" }).click();
@@ -83,6 +92,10 @@ test("coordinator console end-to-end flows, multi-role RBAC, DPPA §23 breach cl
   await page.getByRole("button", { name: "Audit & Control" }).click();
   await expect(page.getByRole("heading", { name: /Dispatch control/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /Suspend dispatch/i })).toBeVisible();
+
+  await page.getByRole("button", { name: "Reliability" }).click();
+  await expect(page.getByRole("heading", { name: "Operational reliability" })).toBeVisible();
+  await expect(page.getByText(/No modelled health impact/i)).toBeVisible();
 
   await page.getByRole("button", { name: "MoH & Financing" }).click();
   await expect(page.getByRole("heading", { name: /MoH Strategic Plan II/i })).toBeVisible();
@@ -100,6 +113,13 @@ test("coordinator console end-to-end flows, multi-role RBAC, DPPA §23 breach cl
   await page.getByRole("button", { name: /Tasks & Tool 4/i }).click();
   await expect(page.getByRole("button", { name: "Open DSR" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Log breach" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Reliability" }).click();
+  await expect(page.getByRole("heading", { name: "Operational reliability" })).toBeVisible();
+  await expect(
+    page.getByText(/restricted to Coordinator, DPO, PI, and Medical Director/i),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "MoH & Financing" })).toHaveCount(0);
 
   expect(externalRequests).toEqual([]);
 });

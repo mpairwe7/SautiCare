@@ -4,8 +4,8 @@
 |---|---|
 | Owner | Platform engineering on call, with the Data Protection Officer |
 | Severity | SEV-1 (possible integrity breach) |
-| Alert / trigger | `sautictl verify-ledger` exits non-zero (nightly job, restore drill, or manual run) |
-| Last reviewed: | 2026-11-13 |
+| Alert / trigger | `SautiAuditChainDiverged`; `sautictl verify-ledger` exits non-zero (nightly job, restore drill, or manual run) |
+| Last reviewed: | 2026-12-23 |
 | Last drilled | Not yet drilled (M0, development only) |
 
 ## Summary
@@ -14,6 +14,7 @@ The hash-chained audit ledger (ADR-0005) no longer verifies: an entry's hash doe
 
 ## Triggers and detection
 
+* `SautiAuditChainDiverged`: `max(sauti_audit_chain_diverged) >= 1` for 1 minute.
 * Nightly `sautictl verify-ledger --dsn <audit_reader> --pubkey-file <published key> --witness-dir <witness copy>` (P0 schedule).
 * `sauti_audit_chain_diverged` = 1 on outbox-relay: the checkpointer refused to sign. It returns to 0 on the next successful checkpoint.
 * outbox-relay exits a leadership term with "refusing to checkpoint" when the witness store does not verify at takeover. During a term, the relay reads the witness again before every checkpoint; a note that does not parse or verify logs `audit checkpoint failed` with `witness note` and no checkpoint is signed until it is resolved.

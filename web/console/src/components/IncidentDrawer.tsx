@@ -50,7 +50,7 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
   }, [incidentId]);
 
   const query = useQuery({
-    queryKey: ["incident", incidentId],
+    queryKey: ["incident", incidentId, role],
     queryFn: async () => {
       if (!incidentId) return null;
       const res = await consoleClient.getIncident({ incidentId });
@@ -127,22 +127,22 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
       className="ml-auto mr-0 my-0 h-dvh max-h-none w-full max-w-xl border-0 border-l border-line-strong bg-panel p-0 text-ink shadow-2xl backdrop:bg-brand/30"
     >
       {incidentId ? (
-        <div className="flex h-full flex-col">
-          <div className="flex items-start justify-between border-b border-line px-5 py-4">
-            <div>
-              <div className="flex items-center gap-2">
+        <div className="flex h-full min-w-0 flex-col">
+          <div className="console-card flex items-start justify-between gap-3 border-b border-line">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-base font-bold text-ink tabular-nums">
                   {inc?.reference ?? "Loading…"}
                 </span>
                 {inc ? (
                   <span
-                    className={`rounded-full border px-2 py-0.5 text-xs font-bold ${meta.className}`}
+                    className={`rounded-full border px-2 py-1 text-sm font-bold ${meta.className}`}
                   >
                     {meta.label}
                   </span>
                 ) : null}
               </div>
-              <p className="mt-0.5 text-xs text-muted">
+              <p className="mt-1 text-base text-muted">
                 {inc
                   ? `${inc.state} · ${inc.channel} · v${inc.version.toString()}`
                   : "Fetching incident trail"}
@@ -152,17 +152,17 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
               type="button"
               onClick={onClose}
               aria-label="Close incident details"
-              className="rounded-md p-1.5 text-muted hover:bg-canvas hover:text-ink"
+              className="console-icon-btn rounded-md text-muted hover:bg-canvas hover:text-ink"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
 
-          <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          <div className="console-card flex-1 space-y-5 overflow-y-auto">
             {query.isLoading ? (
-              <p className="text-sm text-muted">Loading incident detail…</p>
+              <p className="text-base text-muted">Loading incident detail…</p>
             ) : query.isError ? (
-              <p role="alert" className="text-sm text-t-red">
+              <p role="alert" className="text-base text-t-red">
                 Unable to load incident details.
               </p>
             ) : inc ? (
@@ -172,7 +172,7 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
                     <button
                       type="button"
                       onClick={() => setRevealOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-t-red/40 bg-red-tint px-3 py-1.5 text-xs font-bold text-t-red hover:border-t-red"
+                      className="inline-flex items-center gap-2 rounded-lg border border-t-red/40 bg-red-tint px-3 py-2 text-base font-bold text-t-red hover:border-t-red"
                     >
                       <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                       Reveal caller phone
@@ -183,7 +183,7 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
                       type="button"
                       onClick={() => ackMut.mutate(latestEscSeq)}
                       disabled={ackMut.isPending}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-lime disabled:opacity-50"
+                      className="inline-flex items-center gap-2 rounded-lg bg-brand px-3 py-2 text-base font-bold text-lime disabled:opacity-50"
                     >
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
                       Acknowledge through #{latestEscSeq.toString()}
@@ -192,7 +192,7 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
                 </div>
 
                 {escSummaries.length > 0 ? (
-                  <p className="rounded-lg border border-t-yellow/30 bg-amber-tint px-3 py-2 text-xs text-t-yellow">
+                  <p className="rounded-lg border border-t-yellow/30 bg-amber-tint px-3 py-2 text-base text-t-yellow">
                     <strong className="font-bold">Recorded escalation reasons:</strong>{" "}
                     {escSummaries.join(", ")}
                   </p>
@@ -201,13 +201,13 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
                 {actionMsg ? (
                   <p
                     role="status"
-                    className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-ink"
+                    className="rounded-lg border border-line bg-canvas px-3 py-2 text-base text-ink"
                   >
                     {actionMsg}
                   </p>
                 ) : null}
 
-                <dl className="grid grid-cols-2 gap-3 rounded-lg border border-line bg-canvas/60 p-3 text-xs">
+                <dl className="grid grid-cols-1 gap-3 rounded-lg border border-line bg-canvas/60 p-3 text-base min-[24.375rem]:grid-cols-2">
                   <div>
                     <dt className="text-muted">Category</dt>
                     <dd className="font-semibold text-ink">{inc.category || "—"}</dd>
@@ -235,10 +235,10 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
                 </dl>
 
                 <section>
-                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">
+                  <h3 className="mb-2 text-sm font-bold uppercase text-muted">
                     Timestamps (T1–T7, EAT)
                   </h3>
-                  <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
+                  <div className="grid grid-cols-1 gap-2 text-base tabular-nums min-[24.375rem]:grid-cols-2">
                     {[
                       { label: "T1 Opened", ts: inc.t1 },
                       { label: "T2 Dispatched", ts: inc.t2 },
@@ -248,8 +248,8 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
                       { label: "T6 Departed", ts: inc.t6 },
                       { label: "T7 At facility", ts: inc.t7 },
                     ].map((item) => (
-                      <div key={item.label} className="rounded border border-line px-2.5 py-1.5">
-                        <span className="block text-[11px] text-muted">{item.label}</span>
+                      <div key={item.label} className="rounded border border-line px-3 py-2">
+                        <span className="block text-sm font-semibold text-muted">{item.label}</span>
                         <span className="font-semibold text-ink">{formatEAT(item.ts)}</span>
                       </div>
                     ))}
@@ -258,28 +258,28 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
 
                 {detail.alerts.length > 0 ? (
                   <section>
-                    <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">
+                    <h3 className="mb-2 text-sm font-bold uppercase text-muted">
                       Responder alerts ({detail.alerts.length})
                     </h3>
                     <div className="overflow-x-auto rounded-lg border border-line">
-                      <table className="w-full text-left text-xs">
+                      <table className="w-full min-w-[20rem] text-left text-base">
                         <thead className="bg-canvas text-muted">
                           <tr>
-                            <th className="px-2.5 py-1.5 font-semibold">Role</th>
-                            <th className="px-2.5 py-1.5 font-semibold">Ring/Wave</th>
-                            <th className="px-2.5 py-1.5 font-semibold">Outcome</th>
-                            <th className="px-2.5 py-1.5 font-semibold">Reason</th>
+                            <th className="px-3 py-2 font-semibold">Role</th>
+                            <th className="px-3 py-2 font-semibold">Ring/Wave</th>
+                            <th className="px-3 py-2 font-semibold">Outcome</th>
+                            <th className="px-3 py-2 font-semibold">Reason</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-line tabular-nums">
                           {detail.alerts.map((a) => (
                             <tr key={a.id}>
-                              <td className="px-2.5 py-1.5 font-medium">{a.role}</td>
-                              <td className="px-2.5 py-1.5">
+                              <td className="px-3 py-2 font-medium">{a.role}</td>
+                              <td className="px-3 py-2">
                                 {a.ring}/{a.wave}
                               </td>
-                              <td className="px-2.5 py-1.5">{a.outcome}</td>
-                              <td className="px-2.5 py-1.5 text-muted">{a.declineReason || "—"}</td>
+                              <td className="px-3 py-2">{a.outcome}</td>
+                              <td className="px-3 py-2 text-muted">{a.declineReason || "—"}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -290,14 +290,14 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
 
                 {detail.assignments.length > 0 ? (
                   <section>
-                    <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">
+                    <h3 className="mb-2 text-sm font-bold uppercase text-muted">
                       Assignments ({detail.assignments.length})
                     </h3>
-                    <div className="space-y-1 text-xs tabular-nums">
+                    <div className="space-y-2 text-base tabular-nums">
                       {detail.assignments.map((as) => (
                         <div
                           key={`${as.role}-${as.responderId}`}
-                          className="flex items-center justify-between rounded border border-line px-2.5 py-1.5"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded border border-line px-3 py-2"
                         >
                           <span className="font-semibold text-ink uppercase">
                             {as.role} ·{" "}
@@ -315,14 +315,14 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
 
                 {detail.forwards.length > 0 ? (
                   <section>
-                    <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">
+                    <h3 className="mb-2 text-sm font-bold uppercase text-muted">
                       Facility forwards ({detail.forwards.length})
                     </h3>
-                    <div className="space-y-1 text-xs tabular-nums">
+                    <div className="space-y-2 text-base tabular-nums">
                       {detail.forwards.map((fw) => (
                         <div
                           key={`${fw.facilityId}-${fw.gazetteerVersion}`}
-                          className="flex items-center justify-between rounded border border-line px-2.5 py-1.5"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded border border-line px-3 py-2"
                         >
                           <span className="font-mono font-semibold text-ink">{fw.facilityId}</span>
                           <span className="text-muted">
@@ -340,7 +340,7 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
 
                 {canControlDispatch(role) && inc.absorbedCount > 0 ? (
                   <section className="rounded-lg border border-line bg-canvas p-3">
-                    <h3 className="text-xs font-bold text-ink">Split wrongly merged call</h3>
+                    <h3 className="text-base font-bold text-ink">Split wrongly merged call</h3>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <input
                         type="text"
@@ -348,7 +348,7 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
                         onChange={(e) => setMemberId(e.target.value)}
                         placeholder="Member incident UUID"
                         aria-label="Member incident UUID"
-                        className="min-w-[180px] flex-1 rounded-md border border-line-strong bg-panel px-2.5 py-1.5 text-xs font-mono"
+                        className="min-w-0 w-full flex-1 rounded-md border border-line-strong bg-panel px-3 py-2 text-base font-mono sm:min-w-[11rem]"
                       />
                       <input
                         type="number"
@@ -357,13 +357,13 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
                         onChange={(e) => setExpectedMergeSeq(e.target.value)}
                         placeholder="Merge seq (opt)"
                         aria-label="Expected merge sequence (optional)"
-                        className="w-32 rounded-md border border-line-strong bg-panel px-2.5 py-1.5 text-xs font-mono tabular-nums"
+                        className="w-full rounded-md border border-line-strong bg-panel px-3 py-2 text-base font-mono tabular-nums sm:w-36"
                       />
                       <button
                         type="button"
                         disabled={!memberId.trim() || splitMut.isPending}
                         onClick={() => splitMut.mutate()}
-                        className="inline-flex items-center gap-1 rounded-md border border-line-strong bg-panel px-3 py-1.5 text-xs font-semibold hover:bg-lime-tint disabled:opacity-50"
+                        className="inline-flex items-center gap-2 rounded-md border border-line-strong bg-panel px-3 py-2 text-base font-semibold hover:bg-lime-tint disabled:opacity-50"
                       >
                         <Split className="h-3.5 w-3.5" aria-hidden="true" />
                         Split
@@ -373,22 +373,22 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
                 ) : null}
 
                 <section>
-                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">
+                  <h3 className="mb-2 text-sm font-bold uppercase text-muted">
                     Append-only event timeline ({detail.events.length})
                   </h3>
-                  <ol className="space-y-1.5 text-xs">
+                  <ol className="space-y-2 text-base">
                     {detail.events.map((ev) => (
                       <li
                         key={ev.seq.toString()}
                         className="rounded-md border border-line px-3 py-2"
                       >
-                        <div className="flex items-center justify-between gap-2 tabular-nums">
+                        <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
                           <span className="font-mono font-bold text-ink">
                             #{ev.seq.toString()} {ev.type}
                           </span>
                           <span className="text-muted">{formatEAT(ev.recordedAt)}</span>
                         </div>
-                        <div className="mt-0.5 text-[11px] text-muted">
+                        <div className="mt-1 text-sm font-medium text-muted">
                           Actor: {ev.actorKind} {ev.logicVersion ? `· ${ev.logicVersion}` : ""}
                           {ev.type === "incident.escalated"
                             ? ` · ${parseEscalationSummary(ev.payloadJson)}`

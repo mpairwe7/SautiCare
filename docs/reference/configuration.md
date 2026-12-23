@@ -34,7 +34,8 @@ Behavioural configuration is versioned YAML in Git, loaded by `internal/config/l
 | | `ranking_order` | `zone_distance, response_history, least_recently_dispatched` | decision 4 **open**: safe default |
 | | `ranking_version` | `default-2026-11-12` | stamped on incidents (M2) |
 | | `escalation.backup_after_calls` | `3` (PENDING the PI) | tier 2 (ADR-0029 rule 8, ADR-0034): after this many unanswered rings of one escalation, the backup line `SAUTI_COORDINATOR_BACKUP_DIAL` rings as well; at least 1 |
-| `config/gated/flags.yaml` | `android_app`, `caller_link`, `speech_assist`, `app_api` | all `false` | decision 10 |
+| `config/gated/flags.yaml` | `android_app`, `caller_link`, `speech_assist`, `app_api` | all `false` | decision 10; speech assist stays off until an ethics amendment ([ADR-0052](../adr/ADR-0052-dev-test-gguf-asr-and-production-speech-stack.md), [ADR-0053](../adr/ADR-0053-speech-assist-air004-controls-and-gated-capture.md), [ADR-0054](../adr/ADR-0054-dev-cpu-asr-inference-benchmark.md)) |
+| `config/asr-dev.yaml` (ungated) | DEV/TEST whisper.cpp pin: repo, revision, filename, SHA-256, loopback listen | `ggml-tiny-q5_1.bin` | ADR-0052: not the production SALT identity; not in the fingerprint |
 | | `out_of_area_escalate_after_danger` | `false` (protocol flag, PENDING the PI and the amendment gate) | F-07, ADR-0034: on, "Somewhere else" after a danger yes or a red classification flags and escalates the incident (`out_of_area_after_danger`) and leaves it open instead of closing it |
 | | `capability_aware_forwarding` | `false` (protocol flag, PENDING the Medical Director and PI) | ADR-0047: on, facility forwarding ranks forwarding-enabled facilities by MoH clinical capability match (CEmONC, NICU, Emergency Unit) before Chebyshev distance, falling back to nearest |
 | `config/gated/screens.yaml` | `internal_error` (`en`, `lg`) | names the free voice line; Luganda `PENDING-TRANSLATION` | blocks production |

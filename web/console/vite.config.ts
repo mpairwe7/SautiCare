@@ -30,11 +30,37 @@ export default defineConfig({
     },
   },
   server: {
+    host: "127.0.0.1",
     port: 5173,
-    proxy: {
-      "/sauti.v1.ConsoleService": "http://127.0.0.1:8081",
-      "/auth": "http://127.0.0.1:8081",
-      "/api": "http://127.0.0.1:8081",
-    },
+    proxy: consoleApiProxy(),
   },
 });
+
+function consoleApiOrigin(): string {
+  const raw = process.env.SAUTI_CONSOLE_API_URL?.trim();
+  if (!raw) {
+    return "http://127.0.0.1:8081";
+  }
+  return raw.replace(/\/$/, "");
+}
+
+function consoleApiProxy() {
+  const target = consoleApiOrigin();
+  const proxy = {
+    target,
+    changeOrigin: true,
+    configure(proxyServer: {
+      on: (event: string, listener: (...args: unknown[]) => void) => void;
+    }) {
+      proxyServer.on("proxyReq", (proxyReq) => {
+        const req = proxyReq as { setHeader: (name: string, value: string) => void };
+        req.setHeader("origin", target);
+      });
+    },
+  };
+  return {
+    "/sauti.v1.ConsoleService": proxy,
+    "/auth": proxy,
+    "/api": proxy,
+  };
+}

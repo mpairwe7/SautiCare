@@ -11,7 +11,8 @@ Sauti processes health data about people in emergencies, including children, so 
 | Linkage vault | reason-gated resolution, every attempt logged | V8, V16 | ISP §5.1, §5.5 |
 | Encryption at rest | AES-256-GCM with row-bound AAD; per-period keys; dev keys refuse production | V11, V14 | ISP §5.3; RMRP §4 |
 | Tamper evidence | SHA-256 chain, append-only triggers, ML-DSA-65 checkpoints, witness | V16 | ISP §5.5 |
-| No PII in telemetry | masking types; structural log redaction; audit stores hashes only | V16 | ISP §5.6 |
+| No PII in telemetry | masking types; structural log redaction; audit stores hashes only; HTTP/USSD/ASR metrics use unlabeled counters and histograms; correlation IDs are trace/request IDs, never a caller number | V16 | ISP §5.6 |
+| Least privilege on study reports | `readonly_observer` may read the board and Reliability freshness; MoH/financing reports and console security counters stay with coordinator, DPO, PI and medical director | V8 | ISP §5.1 |
 | Authoritative time | database-set timestamps | V16 | ISP §5.2 |
 | Input handling at the edge | form parsing limits, constant-time token, service-code allowlist, fuzzing | V1, V2, V4 | — |
 | Supply chain | SHA-pinned actions, digest-pinned images, checksum-verified tools, SBOM, govulncheck, OSV, gitleaks | V15 | Build Prompt §17 |

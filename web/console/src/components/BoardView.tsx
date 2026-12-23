@@ -75,6 +75,8 @@ export function BoardView({
     }
     return Array.from(set).sort();
   }, [incidents]);
+  const filtersActive =
+    sevFilter !== "all" || categoryFilter !== "all" || escalatedOnly || searchQuery.trim() !== "";
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = incidents.filter((i) => {
@@ -107,48 +109,44 @@ export function BoardView({
   }, [activeIncidents]);
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <section
         aria-label="Operational summary"
-        className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"
+        className="grid grid-cols-1 gap-3 min-[24.375rem]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
       >
-        <div className="rounded-xl border border-line bg-panel px-4 py-3">
-          <div className="text-xs font-medium text-muted">Active incidents</div>
-          <div className="mt-1 text-2xl font-extrabold text-ink tabular-nums">
+        <div className="console-card min-w-0 rounded-xl border border-line bg-panel">
+          <div className="text-sm font-semibold text-muted">Active incidents</div>
+          <div className="mt-1 text-2xl font-bold text-ink tabular-nums">
             {snapshot?.truncated && snapshot.totalActiveCount > 0
               ? snapshot.totalActiveCount
               : activeIncidents.length}
           </div>
         </div>
-        <div className="rounded-xl border border-line bg-panel px-4 py-3">
-          <div className="text-xs font-medium text-t-red">Red (immediate)</div>
-          <div className="mt-1 text-2xl font-extrabold text-t-red tabular-nums">{counts.red}</div>
+        <div className="console-card min-w-0 rounded-xl border border-line bg-panel">
+          <div className="text-sm font-semibold text-t-red">Red (immediate)</div>
+          <div className="mt-1 text-2xl font-bold text-t-red tabular-nums">{counts.red}</div>
         </div>
-        <div className="rounded-xl border border-line bg-panel px-4 py-3">
-          <div className="text-xs font-medium text-t-yellow">Yellow (urgent)</div>
-          <div className="mt-1 text-2xl font-extrabold text-t-yellow tabular-nums">
-            {counts.yellow}
-          </div>
+        <div className="console-card min-w-0 rounded-xl border border-line bg-panel">
+          <div className="text-sm font-semibold text-t-yellow">Yellow (urgent)</div>
+          <div className="mt-1 text-2xl font-bold text-t-yellow tabular-nums">{counts.yellow}</div>
         </div>
-        <div className="rounded-xl border border-line bg-panel px-4 py-3">
-          <div className="text-xs font-medium text-t-green">Green (routine)</div>
-          <div className="mt-1 text-2xl font-extrabold text-t-green tabular-nums">
-            {counts.green}
-          </div>
+        <div className="console-card min-w-0 rounded-xl border border-line bg-panel">
+          <div className="text-sm font-semibold text-t-green">Green (routine)</div>
+          <div className="mt-1 text-2xl font-bold text-t-green tabular-nums">{counts.green}</div>
         </div>
-        <div className="rounded-xl border border-line bg-panel px-4 py-3">
-          <div className="text-xs font-medium text-muted">Responders ready</div>
-          <div className="mt-1 text-2xl font-extrabold text-ink tabular-nums">
+        <div className="console-card min-w-0 rounded-xl border border-line bg-panel">
+          <div className="text-sm font-semibold text-muted">Responders ready</div>
+          <div className="mt-1 text-2xl font-bold text-ink tabular-nums">
             {snapshot?.surge?.available ?? 0}
           </div>
         </div>
-        <div className="rounded-xl border border-line bg-panel px-4 py-3">
-          <div className="text-xs font-medium text-muted">Clinical gates</div>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            <span className="rounded-full bg-amber-tint px-2 py-0.5 text-[11px] font-bold text-t-yellow">
+        <div className="console-card min-w-0 rounded-xl border border-line bg-panel">
+          <div className="text-sm font-semibold text-muted">Clinical gates</div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <span className="rounded-full bg-amber-tint px-2 py-1 text-sm font-bold text-t-yellow">
               Tool 4: {snapshot?.tool4Status ?? "pending"}
             </span>
-            <span className="rounded-full bg-canvas px-2 py-0.5 text-[11px] font-semibold text-muted">
+            <span className="rounded-full bg-canvas px-2 py-1 text-sm font-semibold text-muted">
               Cap fwd: {snapshot?.capabilityAwareForwarding ? "on" : "off"}
             </span>
           </div>
@@ -158,14 +156,14 @@ export function BoardView({
       {(snapshot?.escalations.length ?? 0) > 0 ? (
         <section
           aria-label="Unacknowledged escalations"
-          className="rounded-xl border border-t-red/30 bg-red-tint/70 p-4"
+          className="console-card rounded-xl border border-t-red/30 bg-red-tint/70"
         >
-          <div className="mb-2.5 flex items-center gap-2 text-sm font-bold text-t-red">
+          <div className="mb-3 flex items-center gap-2 text-base font-bold text-t-red">
             <AlertTriangle className="h-4 w-4" aria-hidden="true" />
             <span>Unacknowledged escalations ({snapshot?.escalations.length})</span>
           </div>
           {ackErr ? (
-            <p role="alert" className="mb-2 text-xs font-semibold text-t-red">
+            <p role="alert" className="mb-2 text-base font-semibold text-t-red">
               {ackErr}
             </p>
           ) : null}
@@ -173,17 +171,17 @@ export function BoardView({
             {snapshot?.escalations.map((esc) => (
               <div
                 key={`${esc.incidentId}-${esc.seq.toString()}`}
-                className="flex items-center justify-between gap-3 rounded-lg border border-t-red/20 bg-panel px-3 py-2.5"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-t-red/20 bg-panel px-3 py-3"
               >
-                <div>
+                <div className="min-w-0">
                   <button
                     type="button"
                     onClick={() => setSelectedId(esc.incidentId)}
-                    className="font-mono text-sm font-bold text-ink underline-offset-2 hover:underline tabular-nums"
+                    className="font-mono text-base font-bold text-ink underline-offset-2 hover:underline tabular-nums"
                   >
                     {esc.reference}
                   </button>
-                  <p className="text-xs text-muted">
+                  <p className="text-sm font-medium text-muted">
                     {esc.reasons.join(", ")} · {formatElapsed(esc.oldestAt, nowMs)} ago ·{" "}
                     {esc.calls} calls
                   </p>
@@ -193,7 +191,7 @@ export function BoardView({
                     type="button"
                     disabled={ackMut.isPending}
                     onClick={() => ackMut.mutate({ incidentId: esc.incidentId, seq: esc.seq })}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand px-2.5 py-1.5 text-xs font-bold text-lime disabled:opacity-50"
+                    className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-brand px-3 py-2 text-base font-bold text-lime disabled:opacity-50"
                   >
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
                     Acknowledge
@@ -208,7 +206,7 @@ export function BoardView({
       {snapshot?.truncated ? (
         <div
           role="status"
-          className="rounded-xl border border-t-yellow/30 bg-amber-tint px-4 py-2.5 text-xs font-semibold text-t-yellow"
+          className="rounded-xl border border-t-yellow/30 bg-amber-tint px-4 py-3 text-base font-semibold text-t-yellow"
         >
           Queue truncated to first {incidents.length} records ({snapshot.totalActiveCount} active
           incidents total).{" "}
@@ -219,10 +217,10 @@ export function BoardView({
         </div>
       ) : null}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid min-w-0 gap-5">
         <section
           aria-label="Incident queue"
-          className="overflow-hidden rounded-xl border border-line bg-panel"
+          className="min-w-0 overflow-hidden rounded-xl border border-line bg-panel"
         >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
             <fieldset
@@ -237,7 +235,7 @@ export function BoardView({
                     type="button"
                     onClick={() => setSevFilter(f)}
                     aria-pressed={active}
-                    className={`rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wide transition-colors ${
+                    className={`rounded-full border px-3 py-2 text-sm font-bold uppercase tracking-wide transition-colors ${
                       active
                         ? "border-brand bg-brand text-lime"
                         : "border-line bg-canvas text-muted hover:text-ink"
@@ -256,13 +254,13 @@ export function BoardView({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search ref, ward, landmark…"
                 aria-label="Search incidents"
-                className="w-44 rounded-lg border border-line-strong bg-canvas px-2.5 py-1 text-xs text-ink"
+                className="w-full min-w-[10rem] rounded-lg border border-line-strong bg-canvas px-3 py-2 text-base text-ink sm:w-56"
               />
               <select
                 aria-label="Filter by category"
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="rounded-lg border border-line-strong bg-canvas px-2 py-1 text-xs font-semibold text-ink"
+                className="rounded-lg border border-line-strong bg-canvas px-3 py-2 text-base font-semibold text-ink"
               >
                 <option value="all">All categories</option>
                 {categories.map((c) => (
@@ -277,7 +275,7 @@ export function BoardView({
                 onChange={(e) =>
                   setSortBy(e.target.value as (typeof SORT_OPTIONS)[number]["value"])
                 }
-                className="rounded-lg border border-line-strong bg-canvas px-2 py-1 text-xs font-semibold text-ink"
+                className="rounded-lg border border-line-strong bg-canvas px-3 py-2 text-base font-semibold text-ink"
               >
                 {SORT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -285,7 +283,7 @@ export function BoardView({
                   </option>
                 ))}
               </select>
-              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
+              <label className="inline-flex items-center gap-2 text-base font-medium text-muted">
                 <input
                   type="checkbox"
                   checked={escalatedOnly}
@@ -293,7 +291,7 @@ export function BoardView({
                 />
                 Escalated
               </label>
-              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
+              <label className="inline-flex items-center gap-2 text-base font-medium text-muted">
                 <input
                   type="checkbox"
                   checked={includeTerminal}
@@ -304,7 +302,7 @@ export function BoardView({
               <button
                 type="button"
                 onClick={() => void onRefresh()}
-                className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-panel px-2.5 py-1 text-xs font-semibold text-ink hover:bg-canvas"
+                className="inline-flex items-center gap-2 rounded-lg border border-line-strong bg-panel px-3 py-2 text-base font-semibold text-ink hover:bg-canvas"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 Refresh
@@ -312,27 +310,29 @@ export function BoardView({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
-              <thead className="border-b border-line bg-canvas/70 text-xs uppercase tracking-wide text-muted">
-                <tr>
-                  <th className="px-4 py-2.5 font-semibold">Reference</th>
-                  <th className="px-3 py-2.5 font-semibold">Severity</th>
-                  <th className="px-3 py-2.5 font-semibold">State</th>
-                  <th className="px-3 py-2.5 font-semibold">Category</th>
-                  <th className="px-3 py-2.5 font-semibold">Ward / Landmark</th>
-                  <th className="px-3 py-2.5 font-semibold">Elapsed</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {filtered.length === 0 ? (
+          {snapshot == null ? (
+            <p className="px-4 py-10 text-center text-base text-muted">Loading incident queue…</p>
+          ) : filtered.length === 0 ? (
+            <p className="px-4 py-10 text-center text-base text-muted">
+              {incidents.length === 0 && !filtersActive
+                ? "No incidents yet."
+                : "No incidents match the current filter."}
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[42rem] text-left text-base">
+                <thead className="border-b border-line bg-canvas/70 text-sm font-semibold text-muted">
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted">
-                      No incidents match the current filter.
-                    </td>
+                    <th className="px-4 py-3 font-semibold">Reference</th>
+                    <th className="px-3 py-3 font-semibold">Severity</th>
+                    <th className="px-3 py-3 font-semibold">State</th>
+                    <th className="px-3 py-3 font-semibold">Category</th>
+                    <th className="px-3 py-3 font-semibold">Ward / Landmark</th>
+                    <th className="px-3 py-3 font-semibold">Elapsed</th>
                   </tr>
-                ) : (
-                  filtered.map((inc) => {
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {filtered.map((inc) => {
                     const meta = severityMeta(inc.severity);
                     return (
                       <tr key={inc.id} className="transition-colors hover:bg-lime-tint/35">
@@ -345,44 +345,44 @@ export function BoardView({
                             {inc.reference}
                           </button>
                           {inc.absorbedCount > 0 ? (
-                            <span className="ml-1.5 rounded bg-canvas px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                            <span className="ml-1.5 rounded bg-canvas px-1.5 py-0.5 text-sm font-semibold text-muted">
                               +{inc.absorbedCount}
                             </span>
                           ) : null}
                         </td>
                         <td className="px-3 py-3">
                           <span
-                            className={`inline-block rounded-full border px-2 py-0.5 text-xs font-bold ${meta.className}`}
+                            className={`inline-block rounded-full border px-2 py-1 text-sm font-bold ${meta.className}`}
                           >
                             {meta.label}
                           </span>
                         </td>
-                        <td className="px-3 py-3 text-xs font-medium text-ink">
+                        <td className="px-3 py-3 text-base font-medium text-ink">
                           {inc.state}
                           {inc.escalated ? (
                             <span className="ml-1.5 text-t-red font-bold">Escalated</span>
                           ) : null}
                         </td>
-                        <td className="px-3 py-3 text-xs text-muted">
+                        <td className="px-3 py-3 text-base text-muted">
                           {inc.category || "—"}
                           {inc.ageBand ? ` · ${inc.ageBand}` : ""}
                         </td>
-                        <td className="px-3 py-3 text-xs text-ink">
+                        <td className="px-3 py-3 text-base text-ink">
                           {inc.ward || "—"}
                           {inc.landmark ? (
                             <span className="block text-muted">{inc.landmark}</span>
                           ) : null}
                         </td>
-                        <td className="px-3 py-3 text-xs font-semibold text-ink tabular-nums">
+                        <td className="px-3 py-3 text-base font-semibold text-ink tabular-nums">
                           {formatElapsed(inc.t2 ?? inc.t1, nowMs)}
                         </td>
                       </tr>
                     );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
 
         <FacilityMap

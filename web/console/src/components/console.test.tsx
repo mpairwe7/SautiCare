@@ -10,6 +10,7 @@ import {
   BoardSnapshotSchema,
   BreachRecordSchema,
   DispatchControlStateSchema,
+  GetGazetteerResponseSchema,
   IncidentDetailSchema,
   IncidentSummarySchema,
   ListTasksResponseSchema,
@@ -18,13 +19,17 @@ import {
 } from "../gen/sauti/v1/console_pb";
 import type { ConsoleRole } from "../lib/auth";
 import { AuditView } from "./AuditView";
+import { BoardView } from "./BoardView";
+import { FacilityMap } from "./FacilityMap";
 import { IncidentDrawer } from "./IncidentDrawer";
+import { ObservabilityView } from "./ObservabilityView";
 import { RevealDialog } from "./RevealDialog";
 import { TasksView } from "./TasksView";
 
 const mocks = vi.hoisted(() => ({
   revealCallerPhone: vi.fn(),
   getIncident: vi.fn(),
+  getGazetteer: vi.fn(),
   listTasks: vi.fn(),
   updateBreachStage: vi.fn(),
   listControlLog: vi.fn(),
@@ -37,6 +42,7 @@ vi.mock("../lib/client", () => ({
   consoleClient: {
     revealCallerPhone: mocks.revealCallerPhone,
     getIncident: mocks.getIncident,
+    getGazetteer: mocks.getGazetteer,
     listTasks: mocks.listTasks,
     updateBreachStage: mocks.updateBreachStage,
     listControlLog: mocks.listControlLog,
@@ -310,5 +316,148 @@ describe("Console component safety & workflow guarantees", () => {
 
     const ssoLink = container.querySelector<HTMLAnchorElement>('a[href="/auth/login?step_up=1"]');
     expect(ssoLink?.textContent).toContain("Re-authenticate via SSO");
+  });
+
+  it("BoardView distinguishes an empty queue from a filter miss", async () => {
+    mocks.getGazetteer.mockResolvedValue(create(GetGazetteerResponseSchema, {}));
+    const empty = create(BoardSnapshotSchema, { incidents: [] });
+    const coordRole: ConsoleRole = "coordinator";
+    await act(async () => {
+      root.render(
+        withQuery(
+          <BoardView
+            snapshot={empty}
+            role={coordRole}
+            includeTerminal={false}
+            onToggleTerminal={() => {}}
+            onRefresh={async () => {}}
+          />,
+        ),
+      );
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("No incidents yet.");
+    expect(container.textContent).not.toContain("No incidents match the current filter.");
+
+    const search = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Search incidents"]',
+    );
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(search, "no-such-ref");
+      search?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(container.textContent).toContain("No incidents match the current filter.");
+  });
+
+  it("TasksView hides queues the signed-in role cannot list", async () => {
+    mocks.listTasks.mockResolvedValue(
+      create(ListTasksResponseSchema, {
+        followUps: [],
+        dsrs: [],
+        breaches: [],
+      }),
+    );
+    const observerRole: ConsoleRole = "readonly_observer";
+    await act(async () => {
+      root.render(withQuery(<TasksView role={observerRole} onMutated={() => {}} />));
+    });
+    await flush();
+    expect(container.textContent).toContain("Location callbacks needed");
+    expect(container.textContent).not.toContain("Tool 4 follow-up queue");
+    expect(container.textContent).not.toContain("Data-Subject Requests");
+    expect(container.textContent).not.toContain("Breach register");
+
+    const piRole: ConsoleRole = "pi";
+    await act(async () => {
+      root.render(withQuery(<TasksView role={piRole} onMutated={() => {}} />));
+    });
+    await flush();
+    expect(container.textContent).toContain("Tool 4 follow-up queue");
+    expect(container.textContent).toContain("Data-Subject Requests");
+    expect(container.textContent).not.toContain("Breach register");
+    expect(container.textContent).not.toContain("Open DSR");
+    expect(container.textContent).not.toContain("Log breach");
+  });
+
+  it("FacilityMap says when no gazetteer is loaded", async () => {
+    await act(async () => {
+      root.render(
+        <FacilityMap
+          gazetteer={create(GetGazetteerResponseSchema, {})}
+          incidents={[]}
+          onSelectIncident={() => {}}
+        />,
+      );
+    });
+    expect(container.textContent).toContain("No gazetteer loaded");
+    expect(container.textContent).not.toContain("Gazetteer ()");
+  });
+
+  it("FacilityMap renders ward and facility names at the 16px floor", async () => {
+    const gazetteer = create(GetGazetteerResponseSchema, {
+      version: "placeholder-test",
+      status: "placeholder",
+      wards: [{ id: "w1", nameEn: "Test Ward 1", centreCol: 2, centreRow: 3 }],
+      facilities: [
+        {
+          id: "f1",
+          nameEn: "Test Clinic 3",
+          zoneCol: 4,
+          zoneRow: 5,
+          lon: 32.58,
+          lat: 0.35,
+          forwardingEnabled: true,
+        },
+      ],
+    });
+    await act(async () => {
+      root.render(<FacilityMap gazetteer={gazetteer} incidents={[]} onSelectIncident={() => {}} />);
+    });
+    expect(container.textContent).toContain("Wards and facilities");
+    expect(container.textContent).toContain("Test Ward 1");
+    expect(container.textContent).toContain("Test Clinic 3");
+    expect(container.querySelector("svg text")).toBeNull();
+    const names = container.querySelector("h3 + ul");
+    expect(names?.className).toContain("text-base");
+  });
+
+  it("ObservabilityView hides security counters from readonly_observer", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        observed_only: true,
+        modelled_health_impact: false,
+        audit_pipeline_separate: true,
+        console: {
+          rpc_requests: 4,
+          rpc_errors: 0,
+          http_requests: 4,
+          http_errors: 0,
+          active_streams: 1,
+          http_inflight: 0,
+        },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const snap = create(BoardSnapshotSchema, {
+      control: create(DispatchControlStateSchema, { suspended: false }),
+      escalations: [],
+    });
+    const observerRole: ConsoleRole = "readonly_observer";
+    await act(async () => {
+      root.render(
+        withQuery(<ObservabilityView snapshot={snap} role={observerRole} streamStatus="live" />),
+      );
+      await Promise.resolve();
+    });
+    await flush();
+    expect(container.textContent).toContain("Operational reliability");
+    expect(container.textContent).toContain("No modelled health impact");
+    expect(container.textContent).toContain(
+      "restricted to Coordinator, DPO, PI, and Medical Director",
+    );
+    expect(container.textContent).not.toContain("Phone reveal attempts");
+    vi.unstubAllGlobals();
   });
 });

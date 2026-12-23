@@ -38,12 +38,13 @@ var emailAddr = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]
 
 // NewHandler returns a JSON slog handler that redacts number-like runs in
 // messages, string values, error values and nested structures, and blanks
-// values of keys that name personal data.
+// values of keys that name personal data. Records logged with a context that
+// carries correlation IDs include trace_id, span_id and request_id.
 func NewHandler(w io.Writer, level slog.Leveler) slog.Handler {
-	return slog.NewJSONHandler(w, &slog.HandlerOptions{
+	return contextHandler{slog.NewJSONHandler(w, &slog.HandlerOptions{
 		Level:       level,
 		ReplaceAttr: replaceAttr,
-	})
+	})}
 }
 
 // RedactString masks every digit run of minDigits or more digits.

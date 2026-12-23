@@ -4,8 +4,8 @@
 |---|---|
 | Owner | Platform engineering on call, with the study coordinator |
 | Severity | SEV-1 if callers cannot report; otherwise SEV-2 |
-| Alert / trigger | intake-gw logs `ussd intake failed`; `/readyz` fails; synthetic USSD monitor fails (M7); HTTP 404/403 spikes on the callback route |
-| Last reviewed: | 2026-11-12 |
+| Alert / trigger | `SautiUSSDVoiceFallbackHigh`, `SautiUSSDLatencyHigh`, intake-gw logs `ussd intake failed`; `/readyz` fails; synthetic USSD monitor fails (M7); HTTP 404/403 spikes on the callback route |
+| Last reviewed: | 2026-12-23 |
 | Last drilled | Not yet drilled (M0, development only) |
 
 ## Summary
@@ -14,8 +14,11 @@ intake-gw answers Africa's Talking USSD callbacks. On any internal error it stil
 
 ## Triggers and detection
 
-* Log lines `ussd intake failed` (the session correlation value only, valid within one process lifetime; never the session ID, the number or the input).
+* `SautiUSSDVoiceFallbackHigh`: more than 5 percent of USSD callbacks (`sauti_ussd_voice_fallback_total` / `sauti_ussd_callbacks_total`) answered with the free voice line, and at least 3 fallbacks in 5 minutes, for 2 minutes.
+* `SautiUSSDLatencyHigh`: USSD callback p95 (`sauti_ussd_callback_duration_seconds`) exceeded the 800 millisecond budget for 5 minutes.
+* Log lines `ussd intake failed` (the session correlation value only, valid within one process lifetime; never the session ID, the number or the input). Request logs carry `trace_id` / `request_id` and never a caller number.
 * `curl -s 127.0.0.1:9100/readyz` reports `operational_db: fail`.
+* `curl -s 127.0.0.1:9100/metrics` shows `sauti_ussd_callbacks_total`, `sauti_ussd_voice_fallback_total` and `sauti_http_requests_total`. Those series have no phone-number or path-token labels.
 * Synthetic monitors on MTN and Airtel every 5 minutes (M7).
 
 ## Impact

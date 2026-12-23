@@ -51,6 +51,7 @@ type relayMetrics struct {
 	poison   *metrics.Counter
 	checkpts *metrics.Counter
 	diverged *metrics.Gauge
+	leader   *metrics.Gauge
 }
 
 func newRelayMetrics(reg *metrics.Registry) relayMetrics {
@@ -60,6 +61,7 @@ func newRelayMetrics(reg *metrics.Registry) relayMetrics {
 		poison:   reg.Counter("sauti_outbox_poison_total", "Outbox rows that violated the audit payload contract."),
 		checkpts: reg.Counter("sauti_audit_checkpoints_total", "Signed audit checkpoints written."),
 		diverged: reg.Gauge("sauti_audit_chain_diverged", "1 when the ledger no longer matches the last witnessed checkpoint."),
+		leader:   reg.Gauge("sauti_outbox_leader", "1 while this instance holds the relay leader lock."),
 	}
 }
 
@@ -165,6 +167,8 @@ func run(log *slog.Logger) error {
 
 	log.Info("outbox-relay waiting for leadership", "env", senv, "config", cfg.Fingerprint)
 	return pg.RunAsLeader(ctx, opPool, leaderKey, 5*time.Second, func(lctx context.Context) error {
+		m.leader.Set(1)
+		defer m.leader.Set(0)
 		log.Info("outbox-relay is the active leader")
 		// Anchor on the last witnessed checkpoint so the relay never signs a
 		// head whose history was rewritten or truncated (review finding C1).
