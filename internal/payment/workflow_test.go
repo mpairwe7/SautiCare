@@ -382,6 +382,16 @@ func TestExistingReferenceRejectsChangedPayment(t *testing.T) {
 	if !ok || got.PartyID != "synthetic-a" || got.AmountUGX != 5000 {
 		t.Fatalf("stored payment mutated: %+v", got)
 	}
+	if _, _, err := eng.Execute(Request{
+		Reference: "PAY-A", Direction: DirectionPayout, Network: NetworkAirtel,
+		PartyID: "synthetic-a", AmountUGX: 5000,
+	}); err == nil {
+		t.Fatal("changed network accepted for stored reference")
+	}
+	got, _ = eng.Ledger.Get("PAY-A")
+	if got.Network != NetworkMTN {
+		t.Fatalf("stored network mutated: %+v", got)
+	}
 }
 
 type queryFailOnce struct {

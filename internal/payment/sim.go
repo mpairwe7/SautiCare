@@ -89,7 +89,7 @@ func (s *Simulator) Submit(req Request) (Status, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if existing, ok := s.byRef[req.Reference]; ok {
-		if existing.PartyID != req.PartyID || existing.AmountUGX != req.AmountUGX || (req.Direction != "" && existing.Direction != req.Direction) {
+		if existing.PartyID != req.PartyID || existing.AmountUGX != req.AmountUGX || (req.Direction != "" && existing.Direction != req.Direction) || (existing.Network != "" && req.Network != "" && existing.Network != req.Network) {
 			return "", fmt.Errorf("payment: reference %q does not match the stored payment", req.Reference)
 		}
 		switch existing.Status {
