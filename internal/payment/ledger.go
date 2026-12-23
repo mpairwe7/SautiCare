@@ -62,8 +62,12 @@ func (m *MemoryLedger) Get(ref string) (Record, bool) {
 func (m *MemoryLedger) Update(rec Record) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.byRef[rec.Reference]; !ok {
+	cur, ok := m.byRef[rec.Reference]
+	if !ok {
 		return fmt.Errorf("payment: unknown reference %q", rec.Reference)
+	}
+	if cur.Status == StatusSucceeded && rec.Status != StatusSucceeded {
+		return fmt.Errorf("payment: succeeded reference %q is terminal", rec.Reference)
 	}
 	m.byRef[rec.Reference] = rec
 	return nil

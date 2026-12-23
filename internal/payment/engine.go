@@ -3,6 +3,7 @@ package payment
 import (
 	"errors"
 	"fmt"
+	"sync"
 )
 
 // Provider is a payment rail adapter. Lab uses the simulator. Production
@@ -21,6 +22,7 @@ type Discrepancy struct {
 
 // Engine runs persist-before-call, retries and reconciliation.
 type Engine struct {
+	mu        sync.Mutex
 	Rails     Rails
 	Ledger    Ledger
 	Provider  Provider
@@ -51,6 +53,8 @@ func (e *Engine) selectCtx(req Request) SelectContext {
 // Execute stores the reference, then calls the provider once. A later
 // timeout or unknown result is settled by Query, never by a new reference.
 func (e *Engine) Execute(req Request) (Record, AuditEvent, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	if err := ValidateRequest(req); err != nil {
 		return Record{}, AuditEvent{}, err
 	}
@@ -63,6 +67,9 @@ func (e *Engine) Execute(req Request) (Record, AuditEvent, error) {
 	}
 	req.Workflow = wf
 	if existing, ok := e.Ledger.Get(req.Reference); ok {
+		if err := sameInstruction(existing, req); err != nil {
+			return existing, AuditFrom(existing), err
+		}
 		return e.settleExisting(existing, req)
 	}
 	rec := Record{
@@ -94,8 +101,8 @@ func (e *Engine) settleExisting(existing Record, req Request) (Record, AuditEven
 				return e.submit(existing, req)
 			}
 			if err != nil {
-				existing.Status = StatusUnknown
-				_ = e.Ledger.Update(existing)
+				// Keep pending with Attempts==0 so a later recovery can still
+				// query by reference and submit once if the provider has no record.
 				return existing, AuditFrom(existing), err
 			}
 			existing.Status = st
@@ -168,7 +175,23 @@ func (e *Engine) query(rec Record) (Record, AuditEvent, error) {
 
 // Reconcile queries every open reference. It never issues a second
 // disbursement for the same reference.
+func sameInstruction(rec Record, req Request) error {
+	dir := req.Direction
+	if dir == "" {
+		dir = DirectionPayout
+	}
+	if rec.PartyID != req.PartyID || rec.AmountUGX != req.AmountUGX || rec.Direction != dir {
+		return fmt.Errorf("payment: reference %q does not match the stored payment", rec.Reference)
+	}
+	if rec.Workflow != "" && req.Workflow != "" && rec.Workflow != req.Workflow {
+		return fmt.Errorf("payment: reference %q does not match the stored rail", rec.Reference)
+	}
+	return nil
+}
+
 func (e *Engine) Reconcile() ([]Discrepancy, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	var out []Discrepancy
 	for _, rec := range e.Ledger.Open() {
 		st, err := e.Provider.Query(rec.Reference)

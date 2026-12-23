@@ -52,3 +52,18 @@ func TestUnknownDisburseIsNotResent(t *testing.T) {
 		t.Fatalf("unknown payout re-sent: submits=%d", sim.SubmitCalls)
 	}
 }
+
+func TestDisburseReturnsStoredPayout(t *testing.T) {
+	sim := NewSimulator()
+	first, err := sim.Disburse(Payout{Reference: "PAY-1", ResponderID: "r1", AmountUGX: 5000})
+	if err != nil || first.Status != StatusSucceeded {
+		t.Fatalf("first disburse: %+v %v", first, err)
+	}
+	if _, err := sim.Disburse(Payout{Reference: "PAY-1", ResponderID: "r2", AmountUGX: 10000}); err == nil {
+		t.Fatal("mismatched redisburse accepted")
+	}
+	got, err := sim.StatusQuery("PAY-1")
+	if err != nil || got.ResponderID != "r1" || got.AmountUGX != 5000 {
+		t.Fatalf("stored payout = %+v %v", got, err)
+	}
+}

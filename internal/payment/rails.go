@@ -189,11 +189,14 @@ func (r Rails) Validate() error {
 	if r.Status != "placeholder" && r.Status != "approved" {
 		return fmt.Errorf("payment: rails status %q must be placeholder or approved", r.Status)
 	}
-	if r.VATOnProviderFeeBps != 1800 && r.URAPrivateRuling == "pending" {
+	if r.URAPrivateRuling == "" {
+		return errors.New("payment: URA private ruling state is required")
+	}
+	if rulingPending(r.URAPrivateRuling) && r.VATOnProviderFeeBps != 1800 {
 		return errors.New("payment: VAT on provider fees stays 18% until a URA ruling")
 	}
-	if r.SautiServiceVATBps == 0 && r.URAPrivateRuling == "pending" {
-		return errors.New("payment: Sauti service VAT must not be assumed 0% before a URA ruling")
+	if rulingPending(r.URAPrivateRuling) && r.SautiServiceVATBps != 1800 {
+		return errors.New("payment: Sauti service VAT stays 18% until a URA ruling")
 	}
 	if r.SautiServiceVATBps < 0 || r.SautiServiceVATUpsideBps < 0 || r.VATOnProviderFeeBps < 0 {
 		return errors.New("payment: VAT rates cannot be negative")
@@ -216,6 +219,19 @@ func (r Rails) Validate() error {
 	if r.Telco.SMSLinkFailBps < 4000 {
 		return errors.New("payment: SMS+payment-link fail is at least 40%")
 	}
+	for _, bps := range []int64{
+		r.VATOnProviderFeeBps, r.SautiServiceVATBps, r.SautiServiceVATUpsideBps,
+		r.DirectMoMo.CollectionFeeBps, r.DirectMoMo.PromptFailBps,
+		r.Flutterwave.FeeBps, r.Pesapal.FeeBps,
+		r.Aggregator.PINFailBps, r.Aggregator.PINFailLowBps, r.Aggregator.PINFailHighBps,
+		r.Mandate.CompletionBps, r.Mandate.FeeBps, r.Mandate.CollectFailBps,
+		r.Telco.SMSLinkFailBps, r.Telco.WrittenAirtimeFailBps, r.Telco.WrittenChurnBps,
+		r.Hybrid.MandateShareBps, r.Hybrid.PINShareBps,
+	} {
+		if bps < 0 || bps > 10000 {
+			return errors.New("payment: planning rates must stay between 0 and 100%")
+		}
+	}
 	if r.Hybrid.MandateShareBps+r.Hybrid.PINShareBps != 10000 {
 		return errors.New("payment: hybrid shares must sum to 100%")
 	}
@@ -229,6 +245,10 @@ func (r Rails) Validate() error {
 		return errors.New("payment: telco SMS+link fail must stay distinct from a written airtime mandate")
 	}
 	return nil
+}
+
+func rulingPending(state string) bool {
+	return state == "" || state == "pending"
 }
 
 // SelectContext is the selector input: money direction and provider class.

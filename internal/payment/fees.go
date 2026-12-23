@@ -97,10 +97,34 @@ func QuoteWorkflow(amount int64, wf WorkflowKind, rails Rails) (FeeQuote, error)
 	case WorkflowAggregatorPIN:
 		return QuotePercentFee(amount, rails.Flutterwave.FeeBps, rails.VATOnProviderFeeBps, wf)
 	case WorkflowMandateTelco:
-		return QuotePercentFee(amount, rails.Mandate.FeeBps, rails.VATOnProviderFeeBps, wf)
+		return QuoteInclusiveFee(amount, rails.Mandate.FeeBps, rails.VATOnProviderFeeBps, wf)
 	default:
 		return FeeQuote{}, fmt.Errorf("payment: unknown workflow %q", wf)
 	}
+}
+
+// QuoteInclusiveFee treats feeBps as a VAT-inclusive planning rate and splits
+// the gross fee into net fee and VAT. Mandate 118 bps is this kind of rate.
+func QuoteInclusiveFee(amount, grossBps, vatBps int64, wf WorkflowKind) (FeeQuote, error) {
+	if amount <= 0 {
+		return FeeQuote{}, fmt.Errorf("payment: amount must be positive")
+	}
+	if grossBps < 0 || vatBps < 0 {
+		return FeeQuote{}, fmt.Errorf("payment: fee and VAT cannot be negative")
+	}
+	gross, err := applyBps(amount, grossBps)
+	if err != nil {
+		return FeeQuote{}, err
+	}
+	if vatBps == 0 {
+		return FeeQuote{AmountUGX: amount, FeeUGX: gross, TotalCostUGX: gross, EffectiveBps: grossBps, Workflow: wf}, nil
+	}
+	prod, err := checkedMul(gross, bpsDenom)
+	if err != nil {
+		return FeeQuote{}, err
+	}
+	fee := prod / (bpsDenom + vatBps)
+	return FeeQuote{AmountUGX: amount, FeeUGX: fee, VATUGX: gross - fee, TotalCostUGX: gross, EffectiveBps: grossBps, Workflow: wf}, nil
 }
 
 // QuotePesapal returns the Pesapal-class planning quote (higher than Flutterwave).
@@ -166,8 +190,8 @@ func ServiceVAT(amount int64, rails Rails) (int64, error) {
 		return 0, fmt.Errorf("payment: amount cannot be negative")
 	}
 	bps := rails.SautiServiceVATBps
-	if rails.URAPrivateRuling == "pending" && bps == 0 {
-		return 0, fmt.Errorf("payment: Sauti service VAT must not be assumed 0%% before a URA ruling")
+	if rulingPending(rails.URAPrivateRuling) && bps != 1800 {
+		return 0, fmt.Errorf("payment: Sauti service VAT stays 18%% until a URA ruling")
 	}
 	return applyBps(amount, bps)
 }

@@ -75,7 +75,10 @@ func (s *Simulator) Disburse(p Payout) (Payout, error) {
 	if err != nil {
 		return Payout{}, err
 	}
-	return Payout{Reference: p.Reference, ResponderID: p.ResponderID, AmountUGX: p.AmountUGX, Status: st, Attempts: 1}, nil
+	s.mu.Lock()
+	rec := s.byRef[p.Reference]
+	s.mu.Unlock()
+	return Payout{Reference: rec.Reference, ResponderID: rec.PartyID, AmountUGX: rec.AmountUGX, Status: st, Attempts: rec.Attempts}, nil
 }
 
 // Submit records the attempt and returns a rail-specific lab result.
@@ -86,6 +89,9 @@ func (s *Simulator) Submit(req Request) (Status, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if existing, ok := s.byRef[req.Reference]; ok {
+		if existing.PartyID != req.PartyID || existing.AmountUGX != req.AmountUGX || (req.Direction != "" && existing.Direction != req.Direction) {
+			return "", fmt.Errorf("payment: reference %q does not match the stored payment", req.Reference)
+		}
 		switch existing.Status {
 		case StatusSucceeded, StatusUnknown, StatusPending:
 			// Spec §7 item 3: a timeout or unknown result is queried by
@@ -106,7 +112,12 @@ func (s *Simulator) Submit(req Request) (Status, error) {
 		case WorkflowMandateTelco:
 			// A real mandate may debit. Without one, SMS+link stays failed
 			// unless a test forces success. Auto-debit is never faked.
-			if s.forceMandateIncomplete || !req.MandateActive || s.forceSMSLinkFail {
+			if req.MandateActive {
+				if s.forceMandateIncomplete {
+					st = StatusFailed
+				}
+			} else if s.forceSMSLinkFail || !req.MandateActive {
+				// No real mandate: SMS+payment-link fails. Auto-debit is never faked.
 				st = StatusFailed
 			}
 		}

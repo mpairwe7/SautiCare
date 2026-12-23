@@ -1,6 +1,6 @@
 # internal/payment
 
-The payment bounded context: payout status including *unknown*, the 5/30/60 minute retry schedule, three payment rails, persist-before-call, nightly reconciliation, and a lab simulator. Live MTN MoMo and Airtel Money are not called from this package.
+The payment bounded context: payout status including *unknown*, the 5/30/60 minute retry schedule, three payment rails, persist-before-call, callable reconciliation, and a lab simulator. Reconciliation is not scheduled; a nightly run remains to be implemented. Live MTN MoMo and Airtel Money are not called from this package.
 
 - **Milestone:** M4 Payments (`docs/superpowers/plans/2026-11-12-phased-roadmap.md`, phase 5; spec §11, M4).
 - **Owner:** the repository owner (`*` in `.github/CODEOWNERS`).

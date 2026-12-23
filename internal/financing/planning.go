@@ -126,10 +126,17 @@ func (p PaymentPlanning) Validate() error {
 	if p.CollectionRuntime {
 		return errors.New("financing: collection runtime is off; callers are never charged")
 	}
-	if p.SautiServiceVATBps == 0 && p.URAPrivateRuling == "pending" {
+	ruling := p.URAPrivateRuling
+	if ruling == "" {
+		ruling = "pending"
+	}
+	if p.VATOnProviderFeeBps != 1800 && ruling == "pending" {
+		return errors.New("financing: VAT on provider fees stays 18% until a URA ruling")
+	}
+	if p.SautiServiceVATBps == 0 && ruling == "pending" {
 		return errors.New("financing: do not assume 0% VAT before a URA ruling")
 	}
-	if p.SautiServiceVATBps != 1800 && p.URAPrivateRuling == "pending" {
+	if p.SautiServiceVATBps != 1800 && ruling == "pending" {
 		return errors.New("financing: base-case VAT is 18% until a URA ruling")
 	}
 	if p.PINFailBps < 3000 || p.PINFailBps > 4000 {
@@ -143,6 +150,9 @@ func (p PaymentPlanning) Validate() error {
 	}
 	if len(p.EgressHosts) > 0 {
 		return errors.New("financing: payment egress allowlist stays empty until contracts and the DPO sign it")
+	}
+	if p.HybridMandateShareBps < 0 || p.HybridPINShareBps < 0 || p.HybridMandateShareBps+p.HybridPINShareBps != 10000 {
+		return errors.New("financing: hybrid shares must sum to 100%")
 	}
 	return nil
 }

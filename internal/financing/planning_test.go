@@ -50,4 +50,15 @@ func TestPaymentPlanningAssumptionsStayOffRuntime(t *testing.T) {
 	if ev.CallerFeeUGX != 0 {
 		t.Fatalf("planning assumptions changed caller fee to %d", ev.CallerFeeUGX)
 	}
+
+	p.VATOnProviderFeeBps = 900
+	if err := p.Validate(); err == nil {
+		t.Fatal("9% provider VAT accepted while URA ruling is pending")
+	}
+	p.VATOnProviderFeeBps = 1800
+	p.HybridMandateShareBps = 7500
+	p.HybridPINShareBps = 3000
+	if err := p.Validate(); err == nil {
+		t.Fatal("hybrid shares totalling 105% accepted")
+	}
 }

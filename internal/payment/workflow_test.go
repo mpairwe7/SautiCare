@@ -205,6 +205,14 @@ func TestMandateDropOffAndSMSLinkNoFakeDebit(t *testing.T) {
 	if err != nil || ok.Status != StatusSucceeded {
 		t.Fatalf("active mandate: %+v %v", ok, err)
 	}
+	eng.Provider.(*Simulator).ForceSMSLinkFail(true)
+	still, _, err := eng.Execute(Request{
+		Reference: "COL-MAN-3", Direction: DirectionCollection, Capability: CapMandateTelco,
+		PartyID: "synthetic-payer", AmountUGX: 20000, LabCollection: true, MandateActive: true,
+	})
+	if err != nil || still.Status != StatusSucceeded {
+		t.Fatalf("SMS-link fail leaked onto active mandate: %+v %v", still, err)
+	}
 	if TelcoFailBps(eng.Rails) < 4000 {
 		t.Fatalf("telco fail without written deduction = %d", TelcoFailBps(eng.Rails))
 	}
@@ -224,6 +232,10 @@ func TestFeeVATMathAndHybridPlanning(t *testing.T) {
 	if err != nil || direct.FeeUGX != 1000 || direct.VATUGX != 180 {
 		t.Fatalf("direct fee = %+v %v", direct, err)
 	}
+	man, err := QuoteWorkflow(100000, WorkflowMandateTelco, rails)
+	if err != nil || man.TotalCostUGX != 1180 || man.EffectiveBps != 118 || man.FeeUGX != 1000 || man.VATUGX != 180 {
+		t.Fatalf("mandate inclusive fee = %+v %v", man, err)
+	}
 	vat, err := ServiceVAT(100000, rails)
 	if err != nil || vat != 18000 {
 		t.Fatalf("service VAT = %d %v", vat, err)
@@ -232,6 +244,11 @@ func TestFeeVATMathAndHybridPlanning(t *testing.T) {
 	zero.SautiServiceVATBps = 0
 	if _, err := ServiceVAT(100000, zero); err == nil {
 		t.Fatal("0% service VAT accepted while URA ruling is pending")
+	}
+	partial := rails
+	partial.SautiServiceVATBps = 900
+	if _, err := ServiceVAT(100000, partial); err == nil {
+		t.Fatal("9% service VAT accepted while URA ruling is pending")
 	}
 	blend, err := PlanHybrid(rails)
 	if err != nil || !blend.PlanningOnly {
@@ -321,5 +338,95 @@ func TestRailsRejectSilentZeroVATAndFakeAutoDebit(t *testing.T) {
 	r.EgressHosts = []string{"api.flutterwave.com"}
 	if err := r.Validate(); err == nil {
 		t.Fatal("non-empty payment egress allowlist accepted")
+	}
+	r = LabDefaults()
+	r.SautiServiceVATBps = 900
+	if err := r.Validate(); err == nil {
+		t.Fatal("9% service VAT accepted while URA ruling is pending")
+	}
+	r = LabDefaults()
+	r.URAPrivateRuling = ""
+	if err := r.Validate(); err == nil {
+		t.Fatal("missing URA ruling accepted")
+	}
+	r = LabDefaults()
+	r.Telco.SMSLinkFailBps = 14000
+	if err := r.Validate(); err == nil {
+		t.Fatal("140% SMS-link fail accepted")
+	}
+	r = LabDefaults()
+	r.Mandate.CollectFailBps = 20000
+	if err := r.Validate(); err == nil {
+		t.Fatal("200% mandate collect fail accepted")
+	}
+}
+
+func TestExistingReferenceRejectsChangedPayment(t *testing.T) {
+	eng := NewLabEngine()
+	sim := eng.Provider.(*Simulator)
+	sim.Force(StatusFailed)
+	if _, _, err := eng.Execute(Request{
+		Reference: "PAY-A", Direction: DirectionPayout, Network: NetworkMTN,
+		PartyID: "synthetic-a", AmountUGX: 5000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sim.Force("")
+	if _, _, err := eng.Execute(Request{
+		Reference: "PAY-A", Direction: DirectionPayout, Network: NetworkMTN,
+		PartyID: "synthetic-b", AmountUGX: 10000,
+	}); err == nil {
+		t.Fatal("changed party/amount accepted for stored reference")
+	}
+	got, ok := eng.Ledger.Get("PAY-A")
+	if !ok || got.PartyID != "synthetic-a" || got.AmountUGX != 5000 {
+		t.Fatalf("stored payment mutated: %+v", got)
+	}
+}
+
+type queryFailOnce struct {
+	inner *Simulator
+	fail  bool
+}
+
+func (q *queryFailOnce) Submit(req Request) (Status, error) { return q.inner.Submit(req) }
+func (q *queryFailOnce) Query(ref string) (Status, error) {
+	if q.fail {
+		q.fail = false
+		return "", errors.New("transient query")
+	}
+	return q.inner.Query(ref)
+}
+
+func TestPendingQueryErrorKeepsFirstSubmitPath(t *testing.T) {
+	led := NewMemoryLedger()
+	sim := NewSimulator()
+	prov := &queryFailOnce{inner: sim, fail: true}
+	eng := &Engine{Rails: LabDefaults(), Ledger: led, Provider: prov, LabDirect: true}
+	if err := led.Persist(Record{
+		Reference: "PAY-PEND", Direction: DirectionPayout, Workflow: WorkflowDirectMoMo,
+		PartyID: "synthetic-vht", AmountUGX: 5000, Status: StatusPending,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := eng.Execute(Request{
+		Reference: "PAY-PEND", Direction: DirectionPayout, Network: NetworkMTN,
+		PartyID: "synthetic-vht", AmountUGX: 5000,
+	}); err == nil {
+		t.Fatal("transient query error accepted")
+	}
+	got, _ := led.Get("PAY-PEND")
+	if got.Status != StatusPending || got.Attempts != 0 {
+		t.Fatalf("pending recovery lost first-submit path: %+v", got)
+	}
+	rec, _, err := eng.Execute(Request{
+		Reference: "PAY-PEND", Direction: DirectionPayout, Network: NetworkMTN,
+		PartyID: "synthetic-vht", AmountUGX: 5000,
+	})
+	if err != nil || rec.Status != StatusSucceeded {
+		t.Fatalf("recovery after transient query: %+v %v", rec, err)
+	}
+	if sim.SubmitCalls != 1 {
+		t.Fatalf("submits=%d, want 1", sim.SubmitCalls)
 	}
 }
