@@ -56,5 +56,6 @@ Each record has the mandatory sections *Context and Problem Statement*, *Decisio
 | [ADR-0056](ADR-0056-record-register-privacy-clocks-and-production-refusals.md) | DPO record-category register, DPPA s.23 `due_immediate`, s.27 reconsideration, and production dial/OIDC refusals | Accepted | 2026-12-23 |
 | [ADR-0057](ADR-0057-lab-payments-pseudonymiser-and-retention.md) | Lab payment, pseudonymiser and retention simulators; production refuses without OpenBao and live providers | Accepted | 2026-12-23 |
 | [ADR-0058](ADR-0058-field-verification-expectations-and-remaining-software-gates.md) | USSD field verification, pending clinical expectations, lab OIDC/IVR/drill paths, and remaining fail-closed software gates | Accepted | 2026-12-24 |
+| [ADR-0059](ADR-0059-payment-rails-payouts-and-planning-assumptions.md) | Three payment rails (direct MoMo, aggregator PIN, mandate/telco); payout-first runtime; collection and VAT/IRA figures stay planning assumptions | Accepted | 2026-12-24 |
 
 ADR-0030 to ADR-0038 are reserved by the M3 and UX-hardening plans (`docs/superpowers/plans/`).

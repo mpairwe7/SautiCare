@@ -44,6 +44,7 @@ Behavioural configuration is versioned YAML in Git, loaded by `internal/config/l
 | `config/platform.yaml` (ungated) | `checkpoint_interval` | `5m` | Build Prompt §4 |
 | | `outbox_batch_size` / `relay_poll_interval` | `100` / `1s` | tuning |
 | `config/cost_rates.yaml` (ungated) | UGX unit rates (`ugx_per_usd`, telecom, payouts, hosting, training) | published/proposal Uganda rates (`4480` UGX/USD) | ADR-0048: observed-only HTA unit-cost evaluation (`sautictl report financing`); never charged to callers |
+| `config/payment_rails.yaml` (ungated) | Payment-rail fees, VAT, PIN/mandate/telco failure bands | placeholder pending contracts, URA ruling and IRA opinion | ADR-0059: lab/planning defaults; collection runtime off; 18% VAT base case; not dispatch revenue constants |
 
 `Bundle.ProductionReady()` refuses to start with `SAUTI_ENV=production` while `protocol_status` or the Tool 1 catalogue's `status` is not `approved`, or while any screen contains `XXX`, `PENDING-TOOL1` or `PENDING-TRANSLATION`. `wiring.BuildIntake` also refuses a placeholder gazetteer, a pending or `dev-`signed triage bundle and an empty `approved_sha256`, and `wiring.BuildDispatch` (dispatch-worker) refuses a placeholder gazetteer: its synthetic facilities' numbers reach nobody. `config.Load` fails on any file under `config/gated/` it does not use.
 

@@ -36,3 +36,19 @@ func TestSimulatorUnknownSettledByReference(t *testing.T) {
 		t.Fatalf("idempotent disburse: %+v %v", again, err)
 	}
 }
+
+func TestUnknownDisburseIsNotResent(t *testing.T) {
+	sim := NewSimulator()
+	sim.Force(StatusUnknown)
+	p, err := sim.Disburse(Payout{Reference: "PAY-UNK-R", ResponderID: "r1", AmountUGX: 10000})
+	if err != nil || p.Status != StatusUnknown {
+		t.Fatalf("disburse unknown: %+v %v", p, err)
+	}
+	again, err := sim.Disburse(Payout{Reference: "PAY-UNK-R", ResponderID: "r1", AmountUGX: 10000})
+	if err != nil || again.Status != StatusUnknown {
+		t.Fatalf("unknown re-disburse: %+v %v", again, err)
+	}
+	if sim.SubmitCalls != 1 {
+		t.Fatalf("unknown payout re-sent: submits=%d", sim.SubmitCalls)
+	}
+}

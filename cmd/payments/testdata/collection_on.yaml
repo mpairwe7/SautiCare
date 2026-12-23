@@ -1,0 +1,37 @@
+status: placeholder
+disclaimer: "test fixture: collection runtime must be refused"
+collection_runtime: true
+direct_momo_payout_contracted: false
+direct_momo_collection_contracted: false
+telco_deduction_written: false
+vat_on_provider_fee_bps: 1800
+sauti_service_vat_bps: 1800
+sauti_service_vat_upside_bps: 0
+ura_private_ruling: pending
+ira_classification: pending_legal_gate
+direct_momo:
+  payout_fee_ugx: 1000
+  collection_fee_bps: 0
+  prompt_fail_bps: 0
+flutterwave:
+  fee_bps: 300
+pesapal:
+  fee_bps: 350
+aggregator:
+  pin_fail_bps: 3500
+  pin_fail_low_bps: 3000
+  pin_fail_high_bps: 4000
+  reminder_then_pin: true
+  auto_debit: false
+mandate:
+  completion_bps: 6500
+  fee_bps: 118
+  collect_fail_bps: 1100
+telco:
+  sms_link_fail_bps: 4000
+  written_airtime_fail_bps: 600
+  written_churn_bps: 550
+hybrid:
+  mandate_share_bps: 7000
+  pin_share_bps: 3000
+egress_hosts: []

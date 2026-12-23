@@ -1,0 +1,56 @@
+# Ungated payment-rail and planning assumptions (ADR-0059).
+# These figures are laboratory/planning defaults pending merchant contracts,
+# a URA private ruling and an IRA opinion. They are not dispatch runtime
+# constants and they are not live provider tariffs.
+status: placeholder
+disclaimer: "Planning assumptions pending MTN/Airtel/aggregator/mandate contracts, a URA private ruling on VAT, and an IRA opinion. Not live tariffs. Callers are never charged."
+
+# Dispatch never collects from callers. Collection rails exist so a later
+# financing product can reuse them; runtime collection stays off.
+collection_runtime: false
+
+# Direct Uganda MoMo merchant access is not assumed open to small merchants
+# without a written contract. Lab/dev still simulates the rail.
+direct_momo_payout_contracted: false
+direct_momo_collection_contracted: false
+telco_deduction_written: false
+
+vat_on_provider_fee_bps: 1800
+sauti_service_vat_bps: 1800
+sauti_service_vat_upside_bps: 0
+ura_private_ruling: pending
+ira_classification: pending_legal_gate
+
+direct_momo:
+  payout_fee_ugx: 1000
+  collection_fee_bps: 0
+  prompt_fail_bps: 0
+
+flutterwave:
+  fee_bps: 300
+pesapal:
+  fee_bps: 350
+
+aggregator:
+  pin_fail_bps: 3500
+  pin_fail_low_bps: 3000
+  pin_fail_high_bps: 4000
+  reminder_then_pin: true
+  auto_debit: false
+
+mandate:
+  completion_bps: 6500
+  fee_bps: 118
+  collect_fail_bps: 1100
+
+telco:
+  sms_link_fail_bps: 4000
+  written_airtime_fail_bps: 600
+  written_churn_bps: 550
+
+hybrid:
+  mandate_share_bps: 7000
+  pin_share_bps: 3000
+
+# Empty until contracts and the DPO sign the egress list. Lab contacts none.
+egress_hosts: []

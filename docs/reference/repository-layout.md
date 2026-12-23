@@ -24,14 +24,14 @@ The test fails when a present or planned path is not a directory, or when a top-
 | `cmd/` IVR controller | `cmd/ivr-controller/` | present | Asterisk ARI: prompts and bridging. The reference also gives it consent recordings; here it cannot record by design ([ADR-0023](../adr/ADR-0023-ivr-through-in-house-ari-client.md)), and where consented interview audio is captured is not yet scheduled |
 | Not in the reference | `cmd/asr-sidecar/` | deviation | Loopback DEV/TEST ASR sidecar ([ADR-0052](../adr/ADR-0052-dev-test-gguf-asr-and-production-speech-stack.md)); refuses production |
 | Not in the reference | `cmd/asr-eval/` | deviation | Synthetic/dev ASR wiring harness ([ADR-0053](../adr/ADR-0053-speech-assist-air004-controls-and-gated-capture.md)); not a clinical WER study |
-| `cmd/` payments | `cmd/payments/` | present | Lab simulator; production refuses without OpenBao and live MoMo/Airtel credentials |
+| `cmd/` payments | `cmd/payments/` | present | Lab simulator and three payment rails; production refuses without OpenBao and live MoMo/Airtel credentials ([ADR-0059](../adr/ADR-0059-payment-rails-payouts-and-planning-assumptions.md)) |
 | `cmd/` pseudonymiser | `cmd/pseudonymiser/` | present | Lab consented export; production refuses without OpenBao. The only process allowed to link the operational and analytic stores (archcheck R4) |
 | `cmd/` retention agent | `cmd/retention-agent/` | present | Lab retention evaluation; production crypto-shredding refuses without OpenBao and the DPO control group |
 | `internal/` incident | `internal/incident/` | present | State machine and Damm-checked reference ([ADR-0007](../adr/ADR-0007-incident-reference.md)) |
 | `internal/` triage | `internal/triage/` | present | Rule engine and logic versions ([ADR-0019](../adr/ADR-0019-signed-triage-decision-table.md)) |
 | `internal/` responder | `internal/responder/` | present | |
 | `internal/` dispatch | `internal/dispatch/` | present | |
-| `internal/` payment | `internal/payment/` | present | Payout taxonomy, unknown-status query and lab simulator |
+| `internal/` payment | `internal/payment/` | present | Payout taxonomy, three rails, persist-before-call, unknown-status query and lab simulator ([ADR-0059](../adr/ADR-0059-payment-rails-payouts-and-planning-assumptions.md)) |
 | `internal/` consent | `internal/consent/` | present | Consent vocabulary, export/interview gates, terminal withdrawal (M5; M6 gates export on it) |
 | `internal/` data-subject requests | `internal/dsr/` | present | DSR 14-day clock (R13), s.27 reconsideration, breach `due_immediate` (DPPA s.23) and R12 24h/48h/72h/7d timers |
 | `internal/` audit | `internal/audit/` | present | Hash-chained ledger and signed checkpoints ([ADR-0005](../adr/ADR-0005-audit-ledger-checkpoints.md)) |
