@@ -186,7 +186,7 @@ func sameInstruction(rec Record, req Request) error {
 	if rec.Workflow != "" && req.Workflow != "" && rec.Workflow != req.Workflow {
 		return fmt.Errorf("payment: reference %q does not match the stored rail", rec.Reference)
 	}
-	if rec.Network != "" && req.Network != "" && rec.Network != req.Network {
+	if rec.Network != req.Network {
 		return fmt.Errorf("payment: reference %q does not match the stored network", rec.Reference)
 	}
 	return nil

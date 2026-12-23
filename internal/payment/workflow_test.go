@@ -103,7 +103,7 @@ func TestPendingCrashBeforeSubmitQueriesThenSendsOnce(t *testing.T) {
 	eng := &Engine{Rails: LabDefaults(), Ledger: led, Provider: sim, LabDirect: true}
 	if err := led.Persist(Record{
 		Reference: "PAY-CRASH-1", Direction: DirectionPayout, Workflow: WorkflowDirectMoMo,
-		PartyID: "synthetic-vht", AmountUGX: 5000, Status: StatusPending,
+		Network: NetworkMTN, PartyID: "synthetic-vht", AmountUGX: 5000, Status: StatusPending,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestPendingCrashBeforeSubmitQueriesThenSendsOnce(t *testing.T) {
 	eng = &Engine{Rails: LabDefaults(), Ledger: led, Provider: sim, LabDirect: true}
 	if err := led.Persist(Record{
 		Reference: "PAY-CRASH-2", Direction: DirectionPayout, Workflow: WorkflowDirectMoMo,
-		PartyID: "synthetic-vht", AmountUGX: 5000, Status: StatusPending,
+		Network: NetworkMTN, PartyID: "synthetic-vht", AmountUGX: 5000, Status: StatusPending,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -392,6 +392,16 @@ func TestExistingReferenceRejectsChangedPayment(t *testing.T) {
 	if got.Network != NetworkMTN {
 		t.Fatalf("stored network mutated: %+v", got)
 	}
+	if _, _, err := eng.Execute(Request{
+		Reference: "PAY-A", Direction: DirectionPayout,
+		PartyID: "synthetic-a", AmountUGX: 5000,
+	}); err == nil {
+		t.Fatal("empty network retry accepted for stored MTN reference")
+	}
+	got, _ = eng.Ledger.Get("PAY-A")
+	if got.Network != NetworkMTN {
+		t.Fatalf("empty retry mutated stored network: %+v", got)
+	}
 }
 
 type queryFailOnce struct {
@@ -415,7 +425,7 @@ func TestPendingQueryErrorKeepsFirstSubmitPath(t *testing.T) {
 	eng := &Engine{Rails: LabDefaults(), Ledger: led, Provider: prov, LabDirect: true}
 	if err := led.Persist(Record{
 		Reference: "PAY-PEND", Direction: DirectionPayout, Workflow: WorkflowDirectMoMo,
-		PartyID: "synthetic-vht", AmountUGX: 5000, Status: StatusPending,
+		Network: NetworkMTN, PartyID: "synthetic-vht", AmountUGX: 5000, Status: StatusPending,
 	}); err != nil {
 		t.Fatal(err)
 	}
