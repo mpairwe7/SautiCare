@@ -19,3 +19,16 @@ func TestLandmarkEvalScoresSyntheticCases(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReadCasesFileRejectsTraversal(t *testing.T) {
+	t.Chdir("../..")
+	if _, err := readCasesFile("../landmarks.yaml"); err == nil {
+		t.Fatal("expected traversal path to be refused")
+	}
+	if _, err := readCasesFile("/etc/passwd"); err == nil {
+		t.Fatal("expected absolute path to be refused")
+	}
+	if _, err := readCasesFile("tests/eval/landmarks.yaml"); err != nil {
+		t.Fatal(err)
+	}
+}

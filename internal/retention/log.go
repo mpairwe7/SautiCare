@@ -9,7 +9,7 @@ import (
 
 // AppendLog writes coded destruction-log rows. It never writes personal data.
 // Production crypto-shredding must not call this without OpenBao.
-func AppendLog(path string, entries []LogEntry) error {
+func AppendLog(path string, entries []LogEntry) (err error) {
 	if strings.TrimSpace(path) == "" {
 		return fmt.Errorf("retention: destruction log path is required")
 	}
@@ -17,7 +17,11 @@ func AppendLog(path string, entries []LogEntry) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}()
 	for _, e := range entries {
 		if strings.TrimSpace(e.ID) == "" {
 			return fmt.Errorf("retention: destruction log id is required")

@@ -6,7 +6,9 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
@@ -48,7 +50,7 @@ func run() error {
 	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
 		casesPath = os.Args[1]
 	}
-	raw, err := os.ReadFile(casesPath)
+	raw, err := readCasesFile(casesPath)
 	if err != nil {
 		return err
 	}
@@ -72,4 +74,24 @@ func run() error {
 	fmt.Println("independent landmark accuracy harness; not a clinical WER; speech_assist stays false")
 	fmt.Println("production identity remains Sunbird asr-whisper-large-v3-salt @ 0f597078d4a057f164403aac9e79943703013346")
 	return nil
+}
+
+// readCasesFile reads a relative cases path confined to the working
+// directory. Absolute paths and traversal outside that root are refused.
+func readCasesFile(path string) ([]byte, error) {
+	clean := filepath.Clean(path)
+	if filepath.IsAbs(clean) {
+		return nil, fmt.Errorf("landmark-eval: cases path must be relative to the working directory")
+	}
+	root, err := os.OpenRoot(".")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	f, err := root.Open(clean)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(f)
 }
