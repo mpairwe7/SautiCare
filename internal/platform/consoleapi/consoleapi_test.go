@@ -400,6 +400,22 @@ func TestConsoleAPISecurityRBACRevealAndStream(t *testing.T) {
 			t.Fatalf("expected PermissionDenied for SuspendDispatch, got %v", err)
 		}
 	}
+	if _, err := obsClient.ListRevealLog(context.Background(), &v1.ListRevealLogRequest{Limit: 10}); err == nil {
+		t.Fatal("readonly_observer must not list reveal log")
+	} else {
+		var ce *connect.Error
+		if !errors.As(err, &ce) || ce.Code() != connect.CodePermissionDenied {
+			t.Fatalf("expected PermissionDenied for ListRevealLog, got %v", err)
+		}
+	}
+	if _, err := obsClient.ListFollowUps(context.Background(), &v1.ListFollowUpsRequest{}); err == nil {
+		t.Fatal("readonly_observer must not list follow-ups")
+	} else {
+		var ce *connect.Error
+		if !errors.As(err, &ce) || ce.Code() != connect.CodePermissionDenied {
+			t.Fatalf("expected PermissionDenied for ListFollowUps, got %v", err)
+		}
+	}
 	obsTasks, err := obsClient.ListTasks(context.Background(), &v1.ListTasksRequest{})
 	if err != nil {
 		t.Fatalf("readonly_observer ListTasks failed: %v", err)
@@ -416,6 +432,37 @@ func TestConsoleAPISecurityRBACRevealAndStream(t *testing.T) {
 		obsSnap.GetSnapshot().GetTaskCounts().GetBreachesOpen() != 0 {
 		t.Fatalf("readonly_observer leaked unauthorized task counts: %+v", obsSnap.GetSnapshot().GetTaskCounts())
 	}
+	if _, err := obsClient.GetMoHReport(context.Background(), &v1.GetMoHReportRequest{FiscalYear: "FY2026/27"}); err == nil {
+		t.Fatal("readonly_observer must not read MoH study reports")
+	} else {
+		var ce *connect.Error
+		if !errors.As(err, &ce) || ce.Code() != connect.CodePermissionDenied {
+			t.Fatalf("expected PermissionDenied for GetMoHReport, got %v", err)
+		}
+	}
+	obsOps, err := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/ops/snapshot", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obsOps.AddCookie(obsCookie)
+	obsOpsResp, err := http.DefaultClient.Do(obsOps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = obsOpsResp.Body.Close() }()
+	if obsOpsResp.StatusCode != http.StatusOK {
+		t.Fatalf("observer ops snapshot status %d", obsOpsResp.StatusCode)
+	}
+	var obsOpsBody map[string]any
+	if err := json.NewDecoder(obsOpsResp.Body).Decode(&obsOpsBody); err != nil {
+		t.Fatal(err)
+	}
+	if _, leaked := obsOpsBody["security"]; leaked {
+		t.Fatal("readonly_observer ops snapshot leaked security counters")
+	}
+	if obsOpsBody["modelled_health_impact"] != false || obsOpsBody["observed_only"] != true {
+		t.Fatalf("ops snapshot must stay observed-only: %+v", obsOpsBody)
+	}
 	piCookie := loginCookie(t, srv.URL, "pi")
 	piClient := sautiv1connect.NewConsoleServiceClient(connect.NewClient(
 		connecthttp.NewTransport(&http.Client{Transport: cookieRT{cookie: piCookie}}, srv.URL, connecthttp.WithProtoJSON()),
@@ -427,6 +474,24 @@ func TestConsoleAPISecurityRBACRevealAndStream(t *testing.T) {
 	piSnap, err := piClient.GetBoardSnapshot(context.Background(), &v1.GetBoardSnapshotRequest{})
 	if err != nil || piSnap.GetSnapshot().GetTaskCounts().GetBreachesOpen() != 0 || piSnap.GetSnapshot().GetTaskCounts().GetFollowUpsPending() != 2 {
 		t.Fatalf("pi BoardSnapshot task counts mismatch: %+v err=%v", piSnap.GetSnapshot().GetTaskCounts(), err)
+	}
+	if _, err := piClient.ListBreaches(context.Background(), &v1.ListBreachesRequest{}); err == nil {
+		t.Fatal("pi must not list breaches")
+	} else {
+		var ce *connect.Error
+		if !errors.As(err, &ce) || ce.Code() != connect.CodePermissionDenied {
+			t.Fatalf("expected PermissionDenied for pi ListBreaches, got %v", err)
+		}
+	}
+	if _, err := piClient.RevealCallerPhone(context.Background(), &v1.RevealCallerPhoneRequest{
+		IncidentId: st.incID.String(), Reason: v1.RevealReason_REVEAL_REASON_CALLBACK,
+	}); err == nil {
+		t.Fatal("pi must not reveal phone")
+	} else {
+		var ce *connect.Error
+		if !errors.As(err, &ce) || ce.Code() != connect.CodePermissionDenied {
+			t.Fatalf("expected PermissionDenied for pi RevealCallerPhone, got %v", err)
+		}
 	}
 
 	coordCookie := loginCookie(t, srv.URL, "coordinator")
@@ -513,6 +578,23 @@ func TestConsoleAPISecurityRBACRevealAndStream(t *testing.T) {
 	repRes, err := coordClient2.GetMoHReport(context.Background(), &v1.GetMoHReportRequest{FiscalYear: "FY2026/27"})
 	if err != nil || !repRes.GetObservedOnly() || repRes.GetOutcomesAvailable() {
 		t.Fatalf("GetMoHReport unexpected: %+v err=%v", repRes, err)
+	}
+	coordOps, err := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/ops/snapshot", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coordOps.AddCookie(coordCookie2)
+	coordOpsResp, err := http.DefaultClient.Do(coordOps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = coordOpsResp.Body.Close() }()
+	var coordOpsBody map[string]any
+	if err := json.NewDecoder(coordOpsResp.Body).Decode(&coordOpsBody); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := coordOpsBody["security"]; !ok {
+		t.Fatalf("coordinator ops snapshot missing security counters: %+v", coordOpsBody)
 	}
 	csvReq, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/reports/moh-sp2.csv?fy=FY2026/27", nil)
 	csvReq.AddCookie(coordCookie2)
@@ -959,5 +1041,61 @@ func TestStepUpAuthTrustedProxiesAndBackchannelLogout(t *testing.T) {
 	rUntrusted.Header.Set("X-Forwarded-For", "198.51.100.1")
 	if got := clientIP(rUntrusted, nets); got != "203.0.113.77" {
 		t.Fatalf("untrusted remote spoofed clientIP = %q, want 203.0.113.77", got)
+	}
+}
+
+func TestSessionReportsOIDCAvailability(t *testing.T) {
+	da, err := oidc.NewDevAuthenticator("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHandler(ServerConfig{
+		Store:   newFakeStore(),
+		DevAuth: da,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/auth/session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 unauthenticated session, got %d", resp.StatusCode)
+	}
+	var body map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body["authenticated"] != false {
+		t.Fatalf("authenticated = %v, want false", body["authenticated"])
+	}
+	if body["dev_auth"] != true {
+		t.Fatalf("dev_auth = %v, want true", body["dev_auth"])
+	}
+	if body["oidc"] != false {
+		t.Fatalf("oidc = %v, want false when OIDC is not configured", body["oidc"])
+	}
+
+	loginReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/auth/dev-login", strings.NewReader(`{"role":"coordinator"}`))
+	loginReq.Header.Set("Content-Type", "application/json")
+	loginResp, err := http.DefaultClient.Do(loginReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = loginResp.Body.Close() }()
+	if loginResp.StatusCode != http.StatusOK {
+		t.Fatalf("dev-login status %d", loginResp.StatusCode)
+	}
+	var loginBody map[string]any
+	if err := json.NewDecoder(loginResp.Body).Decode(&loginBody); err != nil {
+		t.Fatal(err)
+	}
+	if loginBody["oidc"] != false {
+		t.Fatalf("dev-login oidc = %v, want false", loginBody["oidc"])
 	}
 }

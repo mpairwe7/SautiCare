@@ -4,8 +4,8 @@
 |---|---|
 | Owner | technical operator on call |
 | Severity | SEV-1 (responders are not being alerted) |
-| Alert / trigger | the pages `SautiDispatchLeaderMissing` (no leader, or two, for 1 minute) and `SautiDispatchOverdueUnreadable` (an instance cannot read the overdue wakes for 2 minutes); `/readyz` on dispatch-worker (127.0.0.1:9102) failing; no process holding advisory lock 7347004; incidents in `dispatching` with no alert more than 60 s after T2; repeated `dispatch pass failed` log lines; `dispatch_error` escalations |
-| Last reviewed: | 2026-11-14 |
+| Alert / trigger | the pages `SautiDispatchLeaderMissing` (no leader, or two, for 1 minute), `SautiDispatchOverdueUnreadable` (an instance cannot read the overdue wakes for 2 minutes), `SautiDispatchPassStale` (no successful pass for 2 minutes) and `SautiDispatchOverdueHigh` (a wake more than 2 minutes overdue); `/readyz` on dispatch-worker (127.0.0.1:9102) failing; no process holding advisory lock 7347004; incidents in `dispatching` with no alert more than 60 s after T2; repeated `dispatch pass failed` log lines; `dispatch_error` escalations |
+| Last reviewed: | 2026-12-23 |
 | Last drilled | not yet drilled |
 
 ## Summary
@@ -23,6 +23,8 @@ dispatch-worker decides who is alerted and records it ([ADR-0024](../adr/ADR-002
 - `/readyz` check `dispatch_loop` failing on the leader (no successful pass for two minutes); metrics `sauti_dispatch_last_pass_age_seconds` and `sauti_dispatch_oldest_overdue_seconds` growing, `sauti_dispatch_pass_failures_total` rising.
 - `SautiDispatchLeaderMissing` (`build/prometheus/sauti-rules.yml`): `sum(sauti_dispatch_leader) != 1 or absent(sauti_dispatch_leader)` for 1 minute. `sauti_dispatch_leader` is 1 on the instance whose leader term is running and 0 on a standby, so the sum is 0 with no leader, 2 with two, and absent when no dispatch-worker is scraped. `sauti_dispatch_last_pass_age_seconds` cannot tell: it is 0 on a standby.
 - `SautiDispatchOverdueUnreadable`: `min(sauti_dispatch_overdue_read_ok) < 1` for 2 minutes. Each instance reads the overdue wakes every 5 seconds. After a failed read, `sauti_dispatch_overdue_read_ok` is 0, `sauti_dispatch_oldest_overdue_seconds` keeps its last value, and the log shows `overdue dispatch not read`. The overdue age is stale, so use the backlog query instead.
+- `SautiDispatchPassStale`: `max(sauti_dispatch_last_pass_age_seconds) > 120` for 1 minute. The leader has not completed a successful pass inside the stall limit.
+- `SautiDispatchOverdueHigh`: `max(sauti_dispatch_oldest_overdue_seconds) > 120` for 2 minutes. Pair this with `SautiDispatchOverdueUnreadable`: a high overdue age is trusted only while the last read succeeded.
 
 ## Impact
 **The dispatch path is affected.** Callers still get their incident number (intake is separate), but no VHT or transporter is alerted, no health centre is called, and the caller is not told help is on the way. Escalations already raised stay visible to coordinators.

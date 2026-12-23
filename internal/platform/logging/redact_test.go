@@ -73,3 +73,16 @@ func TestRedactionCoversFloatsAndEmail(t *testing.T) {
 		t.Fatalf("ordinary float damaged:\n%s", out)
 	}
 }
+
+func TestContextHandlerAddsCorrelationIDs(t *testing.T) {
+	var buf bytes.Buffer
+	log := newLogger(&buf)
+	ctx := WithIDs(t.Context(), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	log.InfoContext(ctx, "handled", "incident_id", "0195f3a2-7c1e-7d4b-9a10-2b3c4d5e6f70")
+	out := buf.String()
+	for _, want := range []string{`"trace_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"`, `"span_id":"bbbbbbbbbbbbbbbb"`, `"request_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %s in:\n%s", want, out)
+		}
+	}
+}

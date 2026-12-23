@@ -6,7 +6,12 @@ import {
   canManageDSR,
   canManageFollowUps,
   canRevealPhone,
+  canViewBreaches,
+  canViewDSRs,
+  canViewFollowUps,
+  canViewOpsSecurity,
   canViewRevealLog,
+  canViewStudyReports,
 } from "./auth";
 import {
   currentUgandaFY,
@@ -69,5 +74,22 @@ describe("RBAC matrix parity", () => {
     expect(canManageBreach("readonly_observer")).toBe(false);
     expect(canManageDSR("dpo")).toBe(true);
     expect(canManageFollowUps("pi")).toBe(true);
+  });
+
+  it("hides follow-up, DSR, and breach queues from roles that cannot list them", () => {
+    expect(canViewFollowUps("readonly_observer")).toBe(false);
+    expect(canViewDSRs("readonly_observer")).toBe(false);
+    expect(canViewBreaches("readonly_observer")).toBe(false);
+    expect(canViewBreaches("pi")).toBe(false);
+    expect(canViewFollowUps("dpo")).toBe(true);
+    expect(canViewDSRs("pi")).toBe(true);
+    expect(canViewBreaches("medical_director")).toBe(true);
+  });
+
+  it("hides study analytics and ops security counters from readonly_observer", () => {
+    expect(canViewStudyReports("readonly_observer")).toBe(false);
+    expect(canViewOpsSecurity("readonly_observer")).toBe(false);
+    expect(canViewStudyReports("pi")).toBe(true);
+    expect(canViewOpsSecurity("dpo")).toBe(true);
   });
 });

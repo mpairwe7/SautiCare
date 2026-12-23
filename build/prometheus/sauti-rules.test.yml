@@ -335,3 +335,288 @@ tests:
             exp_annotations:
               summary: Audited caller phone reveal volume exceeded 20 attempts in 15 minutes; review reveal_log with DPO.
               runbook: docs/runbooks/console-api-operations.md
+
+  - name: console-api latency stays quiet under the 2 second budget
+    input_series:
+      - series: 'sauti_http_request_duration_seconds_bucket{job="console-api", instance="console-api-a", le="0.8"}'
+        values: '0+20x12'
+      - series: 'sauti_http_request_duration_seconds_bucket{job="console-api", instance="console-api-a", le="1"}'
+        values: '0+20x12'
+      - series: 'sauti_http_request_duration_seconds_bucket{job="console-api", instance="console-api-a", le="2.5"}'
+        values: '0+20x12'
+      - series: 'sauti_http_request_duration_seconds_bucket{job="console-api", instance="console-api-a", le="5"}'
+        values: '0+20x12'
+      - series: 'sauti_http_request_duration_seconds_bucket{job="console-api", instance="console-api-a", le="10"}'
+        values: '0+20x12'
+      - series: 'sauti_http_request_duration_seconds_bucket{job="console-api", instance="console-api-a", le="+Inf"}'
+        values: '0+20x12'
+      - series: 'sauti_http_request_duration_seconds_count{job="console-api", instance="console-api-a"}'
+        values: '0+20x12'
+      - series: 'sauti_http_request_duration_seconds_sum{job="console-api", instance="console-api-a"}'
+        values: '0+4x12'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: SautiConsoleAPILatencyHigh
+        exp_alerts: []
+
+  - name: console-api p95 latency over 2 seconds warns after 5 minutes
+    input_series:
+      - series: 'sauti_http_request_duration_seconds_bucket{job="console-api", instance="console-api-a", le="0.8"}'
+        values: '0x12'
+      - series: 'sauti_http_request_duration_seconds_bucket{job="console-api", instance="console-api-a", le="1"}'
+        values: '0x12'
+      - series: 'sauti_http_request_duration_seconds_bucket{job="console-api", instance="console-api-a", le="2.5"}'
+        values: '0+20x12'
+      - series: 'sauti_http_request_duration_seconds_bucket{job="console-api", instance="console-api-a", le="5"}'
+        values: '0+20x12'
+      - series: 'sauti_http_request_duration_seconds_bucket{job="console-api", instance="console-api-a", le="10"}'
+        values: '0+20x12'
+      - series: 'sauti_http_request_duration_seconds_bucket{job="console-api", instance="console-api-a", le="+Inf"}'
+        values: '0+20x12'
+      - series: 'sauti_http_request_duration_seconds_count{job="console-api", instance="console-api-a"}'
+        values: '0+20x12'
+      - series: 'sauti_http_request_duration_seconds_sum{job="console-api", instance="console-api-a"}'
+        values: '0+60x12'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: SautiConsoleAPILatencyHigh
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: SautiConsoleAPILatencyHigh
+        exp_alerts:
+          - exp_labels: { severity: warn }
+            exp_annotations:
+              summary: console-api HTTP request latency p95 exceeded 2 seconds over 5 minutes.
+              runbook: docs/runbooks/console-api-operations.md
+
+  - name: USSD voice fallback stays quiet when callbacks succeed
+    input_series:
+      - series: 'sauti_ussd_callbacks_total{instance="intake-gw-a"}'
+        values: '0+20x10'
+      - series: 'sauti_ussd_voice_fallback_total{instance="intake-gw-a"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: SautiUSSDVoiceFallbackHigh
+        exp_alerts: []
+
+  - name: USSD voice fallback above 5 percent pages
+    input_series:
+      - series: 'sauti_ussd_callbacks_total{instance="intake-gw-a"}'
+        values: '0+20x10'
+      - series: 'sauti_ussd_voice_fallback_total{instance="intake-gw-a"}'
+        values: '0+4x10'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SautiUSSDVoiceFallbackHigh
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: SautiUSSDVoiceFallbackHigh
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: USSD callbacks are falling back to the voice line above 5 percent; intake may be failing callers.
+              runbook: docs/runbooks/intake-gateway-errors.md
+
+  - name: USSD callback latency stays quiet under 800 milliseconds
+    input_series:
+      - series: 'sauti_ussd_callback_duration_seconds_bucket{instance="intake-gw-a", le="0.5"}'
+        values: '0+20x12'
+      - series: 'sauti_ussd_callback_duration_seconds_bucket{instance="intake-gw-a", le="0.8"}'
+        values: '0+20x12'
+      - series: 'sauti_ussd_callback_duration_seconds_bucket{instance="intake-gw-a", le="1"}'
+        values: '0+20x12'
+      - series: 'sauti_ussd_callback_duration_seconds_bucket{instance="intake-gw-a", le="+Inf"}'
+        values: '0+20x12'
+      - series: 'sauti_ussd_callback_duration_seconds_count{instance="intake-gw-a"}'
+        values: '0+20x12'
+      - series: 'sauti_ussd_callback_duration_seconds_sum{instance="intake-gw-a"}'
+        values: '0+4x12'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: SautiUSSDLatencyHigh
+        exp_alerts: []
+
+  - name: USSD callback p95 latency over 800 milliseconds warns
+    input_series:
+      - series: 'sauti_ussd_callback_duration_seconds_bucket{instance="intake-gw-a", le="0.5"}'
+        values: '0x12'
+      - series: 'sauti_ussd_callback_duration_seconds_bucket{instance="intake-gw-a", le="0.8"}'
+        values: '0x12'
+      - series: 'sauti_ussd_callback_duration_seconds_bucket{instance="intake-gw-a", le="1"}'
+        values: '0+20x12'
+      - series: 'sauti_ussd_callback_duration_seconds_bucket{instance="intake-gw-a", le="+Inf"}'
+        values: '0+20x12'
+      - series: 'sauti_ussd_callback_duration_seconds_count{instance="intake-gw-a"}'
+        values: '0+20x12'
+      - series: 'sauti_ussd_callback_duration_seconds_sum{instance="intake-gw-a"}'
+        values: '0+18x12'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: SautiUSSDLatencyHigh
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: SautiUSSDLatencyHigh
+        exp_alerts:
+          - exp_labels: { severity: warn }
+            exp_annotations:
+              summary: USSD callback latency p95 exceeded the 800 millisecond budget.
+              runbook: docs/runbooks/intake-gateway-errors.md
+
+  - name: a fresh dispatch pass is quiet
+    input_series:
+      - series: 'sauti_dispatch_last_pass_age_seconds{instance="dispatch-worker-a"}'
+        values: '5x5'
+      - series: 'sauti_dispatch_oldest_overdue_seconds{instance="dispatch-worker-a"}'
+        values: '10x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: SautiDispatchPassStale
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: SautiDispatchOverdueHigh
+        exp_alerts: []
+
+  - name: a stalled dispatch pass pages after 1 minute
+    input_series:
+      - series: 'sauti_dispatch_last_pass_age_seconds{instance="dispatch-worker-a"}'
+        values: '130x4'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SautiDispatchPassStale
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: The dispatch leader has not completed a successful pass within the stall limit.
+              runbook: docs/runbooks/dispatch-worker-down.md
+
+  - name: a dispatch wake overdue more than 2 minutes pages
+    input_series:
+      - series: 'sauti_dispatch_oldest_overdue_seconds{instance="dispatch-worker-a"}'
+        values: '130x5'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SautiDispatchOverdueHigh
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: SautiDispatchOverdueHigh
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: A dispatch wake is more than 2 minutes overdue.
+              runbook: docs/runbooks/dispatch-worker-down.md
+
+  - name: outbox lag under 60 seconds is quiet
+    input_series:
+      - series: 'sauti_outbox_lag_seconds{instance="outbox-relay-a"}'
+        values: '10x8'
+      - series: 'sauti_outbox_leader{instance="outbox-relay-a"}'
+        values: '1x8'
+      - series: 'sauti_outbox_poison_total{instance="outbox-relay-a"}'
+        values: '0x8'
+      - series: 'sauti_audit_chain_diverged{instance="outbox-relay-a"}'
+        values: '0x8'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: SautiOutboxRelayLag
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: SautiOutboxLeaderMissing
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: SautiOutboxPoison
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: SautiAuditChainDiverged
+        exp_alerts: []
+
+  - name: outbox lag over 60 seconds warns after 5 minutes
+    input_series:
+      - series: 'sauti_outbox_lag_seconds{instance="outbox-relay-a"}'
+        values: '90x8'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: SautiOutboxRelayLag
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: SautiOutboxRelayLag
+        exp_alerts:
+          - exp_labels: { severity: warn }
+            exp_annotations:
+              summary: Audit outbox lag exceeded 60 seconds; dispatch is unaffected.
+              runbook: docs/runbooks/outbox-relay-lag.md
+
+  - name: missing outbox leader warns after 2 minutes
+    input_series:
+      - series: 'sauti_outbox_leader{instance="outbox-relay-a"}'
+        values: '0x4'
+      - series: 'sauti_outbox_leader{instance="outbox-relay-b"}'
+        values: '0x4'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SautiOutboxLeaderMissing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: SautiOutboxLeaderMissing
+        exp_alerts:
+          - exp_labels: { severity: warn }
+            exp_annotations:
+              summary: outbox-relay has no leader, or more than one, so audit lag cannot be trusted.
+              runbook: docs/runbooks/outbox-relay-lag.md
+
+  - name: an outbox poison row pages
+    input_series:
+      - series: 'sauti_outbox_poison_total{instance="outbox-relay-a"}'
+        values: '0 0 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SautiOutboxPoison
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: SautiOutboxPoison
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: outbox-relay recorded a poison row that violates the audit payload contract.
+              runbook: docs/runbooks/outbox-poison-row.md
+
+  - name: a diverged audit chain pages
+    input_series:
+      - series: 'sauti_audit_chain_diverged{instance="outbox-relay-a"}'
+        values: '0 1 1 1'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: SautiAuditChainDiverged
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: SautiAuditChainDiverged
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: The audit ledger no longer matches the last witnessed checkpoint.
+              runbook: docs/runbooks/audit-ledger-verification-failure.md
+
+  - name: a quiet IVR handover counter does not page
+    input_series:
+      - series: 'sauti_ivr_handover_escalation_lost_total{instance="ivr-controller-a"}'
+        values: '0x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: SautiIVRHandoverLost
+        exp_alerts: []
+
+  - name: a lost IVR handover escalation pages
+    input_series:
+      - series: 'sauti_ivr_handover_escalation_lost_total{instance="ivr-controller-a"}'
+        values: '0 0 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SautiIVRHandoverLost
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: SautiIVRHandoverLost
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: A voice hand-over escalation was still refused after retries and needs operator recovery.
+              runbook: docs/runbooks/ivr-controller-down.md

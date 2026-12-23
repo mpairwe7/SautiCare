@@ -61,6 +61,7 @@ Each bounded context in `internal/` holds pure domain logic and application serv
 - `triage`: the signed CEL decision table (M1, ADR-0019).
 - `location`: the UTM 36N grid and the gazetteer port (M1, ADR-0020).
 - `pii`: masked identifier types.
+- `assist`: optional speech-assist port, inert while `speech_assist` is false (P2, ADR-0052, ADR-0053). It must not import `triage`.
 
 Adapters live in `internal/platform/`; `cmd/` holds the composition roots, and `internal/platform/wiring` composes intake with every start-up check so all processes and tests build it the same way. A context never imports an adapter, and contexts import each other only along declared edges. `tools/archcheck` enforces both rules in CI ([ADR-0002](../adr/ADR-0002-hexagonal-modular-monolith.md)). Its rule R5 lets only `intake`, the wiring and `sautictl` import `triage`, so no other package can classify ([ADR-0043](../adr/ADR-0043-approved-bundle-and-logic-version.md)).
 
@@ -106,3 +107,14 @@ Three properties follow from this design:
 ## What is not built yet
 
 M1 is built: Tool 1 on USSD and the voice line, signed triage, location, resume across channels, abandonment, and deduplication with the coordinator split. Dispatch arrives in M2, field reporting in M3, payments in M4, the console in M5, the research data path in M6, and resilience drills in M7. Infrastructure-as-code is P0, and the flagged enhancements are P2. See `docs/superpowers/plans/2026-11-12-phased-roadmap.md`.
+
+## Speech assist (flagged off)
+
+Keypad Tool 1 is the required path. Optional speech assist may capture a spoken landmark, read it back, and fall back to the keypad; it never decides severity or dispatch ([ADR-0052](../adr/ADR-0052-dev-test-gguf-asr-and-production-speech-stack.md), [ADR-0053](../adr/ADR-0053-speech-assist-air004-controls-and-gated-capture.md)).
+
+- **Runtime today.** `speech_assist` is false. `internal/assist` stays inert on the live line. The ARI client still cannot record ([ADR-0023](../adr/ADR-0023-ivr-through-in-house-ari-client.md)). Live capture stays blocked until an ethics amendment (`assist.EthicsAmendment`).
+- **AIR-004 controls (built, flag off).** Landmark only; ward-gazetteer match; read-back; keypad confirm; two failures to keypad; in-memory discard; never severity. ASR down or busy falls to the keypad. Speech has its own 8 s budget, circuit breaker and `/speechz`; it does not join `/readyz`.
+- **Development and testing.** A loopback sidecar (`cmd/asr-sidecar`, `127.0.0.1:8178`) serves a pinned whisper.cpp q5_1 quantization for synthetic audio. That artifact is not SALT. `cmd/asr-eval/` is a wiring harness, not a clinical WER study. A 2026-12-23 CPU benchmark recorded p50 1.149 s on 0.2 s tones ([ADR-0054](../adr/ADR-0054-dev-cpu-asr-inference-benchmark.md)).
+- **Production (recommended, not deployed).** In-country GPU running approved Sunbird `asr-whisper-large-v3-salt` (or a later PI-approved ASR), revision-pinned, no GGUF unless independently evaluated, no foreign fallback, audio held in memory then discarded.
+- **Out of scope.** SSRA-CX ASR/LLM services, Cloudflare or Gemini fallbacks, and the host llama-server processes on 8081/8082. SautiCare does not put an LLM on the triage or dispatch path.
+- **Console reliability.** The Reliability tab reads observed console counters from `GET /api/v1/ops/snapshot`. HTTP RED metrics and W3C trace IDs come from `internal/platform/obshttp`. `readonly_observer` does not receive study reports or security counters. Metrics and logs carry no caller number.

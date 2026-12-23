@@ -17,6 +17,15 @@ export interface AuthSession {
   idle_expires_at?: string | undefined;
   auth_time?: string | undefined;
   dev_auth: boolean;
+  oidc: boolean;
+}
+
+function sessionFlags(data: Partial<AuthSession>): Pick<AuthSession, "dev_auth" | "oidc"> {
+  return {
+    dev_auth: Boolean(data.dev_auth),
+    // Older APIs omit oidc; keep the SSO control visible in that case.
+    oidc: data.oidc !== false,
+  };
 }
 
 export const ROLE_LABELS: Record<ConsoleRole, string> = {
@@ -32,6 +41,14 @@ export function canRevealPhone(role: ConsoleRole | undefined): boolean {
 }
 
 export function canViewRevealLog(role: ConsoleRole | undefined): boolean {
+  return role === "coordinator" || role === "dpo" || role === "pi" || role === "medical_director";
+}
+
+export function canViewStudyReports(role: ConsoleRole | undefined): boolean {
+  return role === "coordinator" || role === "dpo" || role === "pi" || role === "medical_director";
+}
+
+export function canViewOpsSecurity(role: ConsoleRole | undefined): boolean {
   return role === "coordinator" || role === "dpo" || role === "pi" || role === "medical_director";
 }
 
@@ -51,6 +68,18 @@ export function canManageBreach(role: ConsoleRole | undefined): boolean {
   return role === "coordinator" || role === "dpo" || role === "medical_director";
 }
 
+export function canViewFollowUps(role: ConsoleRole | undefined): boolean {
+  return role === "coordinator" || role === "dpo" || role === "pi" || role === "medical_director";
+}
+
+export function canViewDSRs(role: ConsoleRole | undefined): boolean {
+  return role === "coordinator" || role === "dpo" || role === "pi" || role === "medical_director";
+}
+
+export function canViewBreaches(role: ConsoleRole | undefined): boolean {
+  return role === "coordinator" || role === "dpo" || role === "medical_director";
+}
+
 export async function fetchSession(): Promise<AuthSession> {
   const res = await fetch("/auth/session", {
     credentials: "same-origin",
@@ -58,7 +87,7 @@ export async function fetchSession(): Promise<AuthSession> {
   });
   const data = (await res.json()) as Partial<AuthSession>;
   if (!res.ok || !data.authenticated) {
-    return { authenticated: false, dev_auth: Boolean(data.dev_auth) };
+    return { authenticated: false, ...sessionFlags(data) };
   }
   return {
     authenticated: true,
@@ -68,7 +97,7 @@ export async function fetchSession(): Promise<AuthSession> {
     expires_at: data.expires_at,
     idle_expires_at: data.idle_expires_at,
     auth_time: data.auth_time,
-    dev_auth: Boolean(data.dev_auth),
+    ...sessionFlags(data),
   };
 }
 

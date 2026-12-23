@@ -162,6 +162,7 @@ func NewHandler(cfg ServerConfig) (http.Handler, error) {
 		browserMux.HandleFunc("POST /auth/dev-login", b.handleDevLogin)
 	}
 	browserMux.HandleFunc("GET /api/v1/reports/moh-sp2.csv", b.requireAuth(true, b.handleMoHCSV))
+	browserMux.HandleFunc("GET /api/v1/ops/snapshot", b.requireAuth(false, b.handleOpsSnapshot))
 	browserMux.HandleFunc("POST /api/v1/csp-report", b.handleCSPReport)
 
 	rpcMux := http.NewServeMux()
@@ -441,7 +442,7 @@ func (b *bff) handleDevLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "session error", http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, sessionPayload(principal, true))
+	writeJSON(w, http.StatusOK, sessionPayload(principal, true, b.cfg.OIDC != nil))
 }
 
 func (b *bff) issueSession(ctx context.Context, w http.ResponseWriter, r *http.Request, p oidc.Principal) error {
@@ -553,10 +554,11 @@ func (b *bff) handleSession(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{
 			"authenticated": false,
 			"dev_auth":      b.cfg.DevAuth != nil,
+			"oidc":          b.cfg.OIDC != nil,
 		})
 		return
 	}
-	writeJSON(w, http.StatusOK, sessionPayload(p, b.cfg.DevAuth != nil))
+	writeJSON(w, http.StatusOK, sessionPayload(p, b.cfg.DevAuth != nil, b.cfg.OIDC != nil))
 }
 
 func (b *bff) requireAuth(touch bool, next http.HandlerFunc) http.HandlerFunc {
@@ -629,6 +631,44 @@ func (b *bff) handleCSPReport(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func metricValue(reg *metrics.Registry, name string) float64 {
+	if reg == nil {
+		return 0
+	}
+	v, _ := reg.Value(name)
+	return v
+}
+
+func (b *bff) handleOpsSnapshot(w http.ResponseWriter, r *http.Request) {
+	p, ok := oidc.FromContext(r.Context())
+	if !ok {
+		http.Error(w, "authentication required", http.StatusUnauthorized)
+		return
+	}
+	reg := b.cfg.Metrics
+	out := map[string]any{
+		"observed_only":           true,
+		"modelled_health_impact":  false,
+		"audit_pipeline_separate": true,
+		"console": map[string]any{
+			"rpc_requests":   metricValue(reg, "sauti_console_rpc_requests_total"),
+			"rpc_errors":     metricValue(reg, "sauti_console_rpc_errors_total"),
+			"http_requests":  metricValue(reg, "sauti_http_requests_total"),
+			"http_errors":    metricValue(reg, "sauti_http_errors_total"),
+			"active_streams": metricValue(reg, "sauti_console_active_streams"),
+			"http_inflight":  metricValue(reg, "sauti_http_inflight"),
+		},
+	}
+	if CanViewOpsSecurity(p.Role) {
+		out["security"] = map[string]any{
+			"auth_failures": metricValue(reg, "sauti_console_auth_failures_total"),
+			"rate_limited":  metricValue(reg, "sauti_console_rate_limited_total"),
+			"phone_reveals": metricValue(reg, "sauti_console_phone_reveals_total"),
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (b *bff) handleMoHCSV(w http.ResponseWriter, r *http.Request) {
 	p, ok := oidc.FromContext(r.Context())
 	if !ok || !Authorize(p.Role, sautiv1connect.ConsoleServiceGetMoHReportProcedure) {
@@ -671,7 +711,7 @@ func (b *bff) handleMoHCSV(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(buf.Bytes())
 }
 
-func sessionPayload(p oidc.Principal, devAuth bool) map[string]any {
+func sessionPayload(p oidc.Principal, devAuth, oidcEnabled bool) map[string]any {
 	out := map[string]any{
 		"authenticated": true,
 		"staff_id":      p.StaffID.String(),
@@ -679,6 +719,7 @@ func sessionPayload(p oidc.Principal, devAuth bool) map[string]any {
 		"display_name":  p.DisplayName,
 		"expires_at":    p.ExpiresAt.UTC().Format(time.RFC3339),
 		"dev_auth":      devAuth,
+		"oidc":          oidcEnabled,
 	}
 	if !p.IdleExpiresAt.IsZero() {
 		out["idle_expires_at"] = p.IdleExpiresAt.UTC().Format(time.RFC3339)

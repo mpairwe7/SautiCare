@@ -29,6 +29,7 @@ import (
 
 	"sautihealth.com/sauti/internal/intake"
 	"sautihealth.com/sauti/internal/pii"
+	"sautihealth.com/sauti/internal/platform/metrics"
 )
 
 // USSDPort is the intake service.
@@ -44,6 +45,11 @@ type USSDConfig struct {
 	MaxBody      int64    // request body limit in bytes
 	ErrorText    string   // END text on internal error: gives the free voice line
 	Budget       time.Duration
+	// Optional RED instruments. Nil skips recording. Labels are never used:
+	// the callback path carries a secret token and the body a phone number.
+	Requests  *metrics.Counter
+	Fallbacks *metrics.Counter
+	Duration  *metrics.Histogram
 }
 
 type handler struct {
@@ -126,13 +132,24 @@ func (h *handler) reply(w http.ResponseWriter, sc intake.Screen) {
 // fail answers an authenticated request that cannot be processed: the caller
 // still gets an END screen with the free voice line (rule 3.14; review I4).
 // The reason is logged without any input or number.
-func (h *handler) fail(w http.ResponseWriter, sessionID, reason string) {
-	h.log.Warn("ussd request answered with voice line", "provider", h.cfg.Provider, "session", h.correlation(sessionID), "reason", reason)
+func (h *handler) fail(w http.ResponseWriter, r *http.Request, sessionID, reason string) {
+	if h.cfg.Fallbacks != nil {
+		h.cfg.Fallbacks.Add(1)
+	}
+	h.log.WarnContext(r.Context(), "ussd request answered with voice line", "provider", h.cfg.Provider, "session", h.correlation(sessionID), "reason", reason)
 	h.reply(w, intake.Screen{Text: h.cfg.ErrorText, End: true})
 }
 
 func (h *handler) serve(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
+	if h.cfg.Requests != nil {
+		h.cfg.Requests.Add(1)
+	}
+	defer func() {
+		if h.cfg.Duration != nil {
+			h.cfg.Duration.Observe(time.Since(start).Seconds())
+		}
+	}()
 	// Transport-level rejections only: wrong route token, wrong media type,
 	// oversize body, unknown service code. Everything after authentication
 	// is answered with a screen.
@@ -151,7 +168,7 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusRequestEntityTooLarge)
 			return
 		}
-		h.fail(w, "", "malformed form encoding")
+		h.fail(w, r, "", "malformed form encoding")
 		return
 	}
 	sessionID := r.PostForm.Get("sessionId")
@@ -161,12 +178,12 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !printable(sessionID, 128) {
-		h.fail(w, "", "missing or invalid sessionId")
+		h.fail(w, r, "", "missing or invalid sessionId")
 		return
 	}
 	text := r.PostForm.Get("text")
 	if len(text) > 1024 || strings.ContainsAny(text, "\r\n") {
-		h.fail(w, sessionID, "invalid text")
+		h.fail(w, r, sessionID, "invalid text")
 		return
 	}
 	session := h.correlation(sessionID)
@@ -179,7 +196,7 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request) {
 	// proceeds with an unknown phone and dispatch proceeds on location.
 	phone, err := pii.ParsePhone(r.PostForm.Get("phoneNumber"))
 	if err != nil {
-		h.log.Warn("ussd caller number unparseable; proceeding as unknown", "provider", h.cfg.Provider, "session", session)
+		h.log.WarnContext(r.Context(), "ussd caller number unparseable; proceeding as unknown", "provider", h.cfg.Provider, "session", session)
 		phone = pii.Phone{}
 	}
 
@@ -192,10 +209,13 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// Fail safe to a human: the caller is always answered, and given the
 		// free voice line. The error is logged without input or number.
-		h.log.Error("ussd intake failed", "provider", h.cfg.Provider, "session", session, "err", err)
+		if h.cfg.Fallbacks != nil {
+			h.cfg.Fallbacks.Add(1)
+		}
+		h.log.ErrorContext(r.Context(), "ussd intake failed", "provider", h.cfg.Provider, "session", session, "err", err)
 		sc = intake.Screen{Text: h.cfg.ErrorText, End: true}
 	}
 	h.reply(w, sc)
-	h.log.Info("ussd", "provider", h.cfg.Provider, "session", session,
+	h.log.InfoContext(r.Context(), "ussd", "provider", h.cfg.Provider, "session", session,
 		"network", network, "end", sc.End, "ms", time.Since(start).Milliseconds())
 }

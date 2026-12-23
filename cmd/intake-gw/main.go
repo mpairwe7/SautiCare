@@ -44,6 +44,7 @@ import (
 	"sautihealth.com/sauti/internal/platform/health"
 	"sautihealth.com/sauti/internal/platform/logging"
 	"sautihealth.com/sauti/internal/platform/metrics"
+	"sautihealth.com/sauti/internal/platform/obshttp"
 	"sautihealth.com/sauti/internal/platform/pg"
 	"sautihealth.com/sauti/internal/platform/pg/opstore"
 	"sautihealth.com/sauti/internal/platform/wiring"
@@ -133,9 +134,13 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	router := ussdRouter{tool1: svc, responders: menu, codes: codes}
+	reg := metrics.NewRegistry()
 	ussd, err := africastalking.NewUSSDHandler(africastalking.USSDConfig{
 		Provider: "at", PathToken: token, ServiceCodes: append(env.List("SAUTI_USSD_SERVICE_CODES"), responderCodes...),
 		ErrorText: errorText,
+		Requests:  reg.Counter("sauti_ussd_callbacks_total", "USSD callbacks received, including transport rejections."),
+		Fallbacks: reg.Counter("sauti_ussd_voice_fallback_total", "USSD callbacks answered with the free voice line after a processing failure."),
+		Duration:  reg.Histogram("sauti_ussd_callback_duration_seconds", "USSD callback duration in seconds."),
 	}, router, log)
 	if err != nil {
 		return err
@@ -152,10 +157,9 @@ func run(log *slog.Logger) error {
 		callbacks.Handle("/v1/sms/delivery/", dr)
 	}
 	public := &http.Server{
-		Addr: env.Default("SAUTI_HTTP_ADDR", ":8080"), Handler: callbacks,
+		Addr: env.Default("SAUTI_HTTP_ADDR", ":8080"), Handler: obshttp.Wrap(callbacks, obshttp.Options{Registry: reg, Service: "intake-gw"}),
 		ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second,
 	}
-	reg := metrics.NewRegistry()
 	admin := http.NewServeMux()
 	admin.Handle("/livez", health.Handler(map[string]health.Check{}, nil))
 	admin.Handle("/readyz", health.Handler(nil, map[string]health.Check{"operational_db": pool.Ping}))

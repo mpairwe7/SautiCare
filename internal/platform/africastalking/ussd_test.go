@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"sautihealth.com/sauti/internal/intake"
+	"sautihealth.com/sauti/internal/platform/metrics"
 )
 
 type fakePort struct {
@@ -284,8 +285,19 @@ func TestATNetworkCodeValidated(t *testing.T) {
 		if got, _ := lines[len(lines)-1]["network"].(string); got != want {
 			t.Fatalf("networkCode %q logged as %q, want %q", in, got, want)
 		}
-		if want == "" && in != "" && strings.Contains(buf.String(), in) {
-			t.Fatalf("invalid networkCode %q logged raw:\n%s", in, buf.String())
+		if want == "" && in != "" {
+			for _, rec := range lines {
+				for k, v := range rec {
+					// time/ms/session are not request fields; a 4-digit code can
+					// appear in a timestamp or HMAC hex without being logged raw.
+					if k == "time" || k == "ms" || k == "session" {
+						continue
+					}
+					if s, ok := v.(string); ok && strings.Contains(s, in) {
+						t.Fatalf("invalid networkCode %q logged raw in %s:\n%s", in, k, buf.String())
+					}
+				}
+			}
 		}
 	}
 }
@@ -297,6 +309,36 @@ type staticPort struct{ screen intake.Screen }
 
 func (p staticPort) HandleUSSD(context.Context, intake.USSDRequest) (intake.Screen, error) {
 	return p.screen, nil
+}
+
+func TestUSSDRecordsCallbacksAndVoiceFallbacksWithoutPIILabels(t *testing.T) {
+	reg := metrics.NewRegistry()
+	p := &fakePort{err: errors.New("store unavailable for 0772123456")}
+	h, err := NewUSSDHandler(USSDConfig{
+		Provider: "at", PathToken: token, ServiceCodes: []string{"*384*1#"},
+		MaxBody: 8 << 10, ErrorText: "Sorry. Call 0800 100 200 free.",
+		Requests:  reg.Counter("sauti_ussd_callbacks_total", "callbacks"),
+		Fallbacks: reg.Counter("sauti_ussd_voice_fallback_total", "fallbacks"),
+		Duration:  reg.Histogram("sauti_ussd_callback_duration_seconds", "duration"),
+	}, p, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := post(h, "/v1/ussd/at/"+token, form("1"))
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), "END ") {
+		t.Fatalf("fallback response = %d %q", rec.Code, rec.Body.String())
+	}
+	bodyRec := httptest.NewRecorder()
+	reg.Handler().ServeHTTP(bodyRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := bodyRec.Body.String()
+	for _, want := range []string{"sauti_ussd_callbacks_total 1", "sauti_ussd_voice_fallback_total 1", "sauti_ussd_callback_duration_seconds_count 1"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "0772123456") || strings.Contains(body, token) {
+		t.Fatal("USSD metrics leaked a number or path token")
+	}
 }
 
 func FuzzATForm(f *testing.F) {

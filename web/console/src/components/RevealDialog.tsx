@@ -156,30 +156,30 @@ export function RevealDialog({ open, incidentId, reference, onClose }: RevealDia
         e.stopPropagation();
         handleClose();
       }}
-      className="m-auto w-full max-w-md rounded-xl border border-line-strong bg-panel p-0 text-ink shadow-xl"
+      className="m-auto w-[min(100vw-1.5rem,28rem)] max-w-md rounded-xl border border-line-strong bg-panel p-0 text-ink shadow-xl"
     >
-      <div className="flex items-start justify-between border-b border-line px-5 py-4">
-        <div className="flex items-center gap-2.5">
-          <Lock className="h-5 w-5 text-t-red" aria-hidden="true" />
-          <div>
-            <h2 id="reveal-dialog-title" className="text-base font-bold text-ink">
+      <div className="console-card flex items-start justify-between gap-3 border-b border-line">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Lock className="h-5 w-5 shrink-0 text-t-red" aria-hidden="true" />
+          <div className="min-w-0">
+            <h2 id="reveal-dialog-title" className="text-lg font-bold text-ink">
               Audited caller reveal
             </h2>
-            <p className="text-xs text-muted tabular-nums">Incident {reference}</p>
+            <p className="text-base text-muted tabular-nums">Incident {reference}</p>
           </div>
         </div>
         <button
           type="button"
           onClick={handleClose}
           aria-label="Close reveal dialog"
-          className="rounded-md p-1 text-muted hover:bg-canvas hover:text-ink"
+          className="console-icon-btn rounded-md text-muted hover:bg-canvas hover:text-ink"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="space-y-4 px-5 py-4">
-        <p className="rounded-lg border border-t-yellow/30 bg-amber-tint px-3 py-2 text-xs text-t-yellow">
+      <div className="console-card space-y-4">
+        <p className="rounded-lg border border-t-yellow/30 bg-amber-tint px-3 py-2 text-base text-t-yellow">
           An immutable entry is written to the operational reveal log and tamper-evident audit
           ledger <strong>before</strong> the sealed phone number is decrypted. The number stays in
           memory only and clears automatically after 60 seconds.
@@ -188,14 +188,14 @@ export function RevealDialog({ open, incidentId, reference, onClose }: RevealDia
         {visibleSecret ? (
           <div className="space-y-3 rounded-lg border border-line-strong bg-canvas p-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+              <span className="text-sm font-semibold uppercase text-muted">
                 Caller number (auto-clears)
               </span>
-              <span className="rounded-full bg-red-tint px-2 py-0.5 text-xs font-bold text-t-red tabular-nums">
+              <span className="rounded-full bg-red-tint px-2 py-0.5 text-sm font-bold text-t-red tabular-nums">
                 {remainingSec}s remaining
               </span>
             </div>
-            <div className="font-mono text-2xl font-bold tracking-wide text-ink tabular-nums">
+            <div className="break-all font-mono text-2xl font-bold text-ink tabular-nums">
               {visibleSecret.phone}
             </div>
             <progress
@@ -207,16 +207,14 @@ export function RevealDialog({ open, incidentId, reference, onClose }: RevealDia
             <button
               type="button"
               onClick={clearSecret}
-              className="w-full rounded-lg border border-line-strong bg-panel px-3 py-2 text-sm font-semibold text-ink hover:bg-canvas"
+              className="w-full rounded-lg border border-line-strong bg-panel px-3 py-2 text-base font-semibold text-ink hover:bg-canvas"
             >
               Clear now
             </button>
           </div>
         ) : (
           <fieldset className="space-y-2">
-            <legend className="text-xs font-semibold uppercase tracking-wide text-muted">
-              Justification
-            </legend>
+            <legend className="text-sm font-semibold uppercase text-muted">Justification</legend>
             {REASONS.map((item) => (
               <label
                 key={item.value}
@@ -235,8 +233,8 @@ export function RevealDialog({ open, incidentId, reference, onClose }: RevealDia
                   className="mt-1"
                 />
                 <span>
-                  <span className="block text-sm font-semibold text-ink">{item.label}</span>
-                  <span className="block text-xs text-muted">{item.help}</span>
+                  <span className="block text-base font-semibold text-ink">{item.label}</span>
+                  <span className="block text-base text-muted">{item.help}</span>
                 </span>
               </label>
             ))}
@@ -244,12 +242,12 @@ export function RevealDialog({ open, incidentId, reference, onClose }: RevealDia
         )}
 
         {error ? (
-          <div role="alert" className="space-y-1.5 text-xs font-semibold text-t-red">
+          <div role="alert" className="space-y-2 text-base font-semibold text-t-red">
             <p>{error}</p>
             {needsStepUp ? (
               <a
                 href="/auth/login?step_up=1"
-                className="inline-block rounded-md border border-t-red/40 bg-red-tint px-2.5 py-1 text-xs font-bold text-t-red underline-offset-2 hover:underline"
+                className="inline-flex min-h-11 items-center rounded-md border border-t-red/40 bg-red-tint px-3 py-2 text-base font-bold text-t-red underline-offset-2 hover:underline"
               >
                 Re-authenticate via SSO
               </a>
@@ -258,11 +256,11 @@ export function RevealDialog({ open, incidentId, reference, onClose }: RevealDia
         ) : null}
       </div>
 
-      <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
+      <div className="console-gutter flex flex-wrap justify-end gap-2 border-t border-line py-3">
         <button
           type="button"
           onClick={handleClose}
-          className="rounded-lg border border-line-strong bg-panel px-3.5 py-1.5 text-sm font-semibold text-ink hover:bg-canvas"
+          className="rounded-lg border border-line-strong bg-panel px-3.5 py-2 text-base font-semibold text-ink hover:bg-canvas"
         >
           Close
         </button>
@@ -271,7 +269,7 @@ export function RevealDialog({ open, incidentId, reference, onClose }: RevealDia
             type="button"
             disabled={busy || reason === RevealReason.UNSPECIFIED}
             onClick={() => void handleReveal()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-1.5 text-sm font-semibold text-lime disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg bg-brand px-3.5 py-2 text-base font-semibold text-lime disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Eye className="h-4 w-4" aria-hidden="true" />
             {busy ? "Logging & decrypting…" : "Log & reveal"}

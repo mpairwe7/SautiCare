@@ -12,3 +12,6 @@ go test -run='^$' -fuzz='^FuzzEventDecode$' -fuzztime="$T" ./internal/platform/a
 go test -run='^$' -fuzz='^FuzzParsePhoneCanonical$' -fuzztime="$T" ./internal/pii/
 go test -run='^$' -fuzz='^FuzzSplitCompactJWSAndJWK$' -fuzztime="$T" ./internal/platform/oidc/
 go test -run='^$' -fuzz='^FuzzDPoPVerifyProof$' -fuzztime="$T" ./internal/platform/oidc/
+go test -run='^$' -fuzz='^FuzzWAVDuration$' -fuzztime="$T" ./internal/platform/asr/
+go test -run='^$' -fuzz='^FuzzCheckLanguage$' -fuzztime="$T" ./internal/platform/asr/
+go test -run='^$' -fuzz='^FuzzMatchInWard$' -fuzztime="$T" ./internal/location/

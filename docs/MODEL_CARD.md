@@ -1,6 +1,6 @@
 # Model Card: Sauti Dispatch decision logic
 
-**Type:** Reference · **Last updated:** 2026-12-20 (MoH SP II alignment, ADR-0045–0048) · **Owner:** Medical Director (clinical lead of record) with the PI
+**Type:** Reference · **Last updated:** 2026-12-23 (DEV CPU ASR benchmark, ADR-0054) · **Owner:** Medical Director (clinical lead of record) with the PI
 **Format:** Model Cards for Model Reporting (Mitchell et al., 2019), adapted for deterministic clinical decision logic. Supports ISO/IEC 42001 §7.5, the NIST AI RMF MAP function, and EU AI Act Art. 11 documentation practice. Risk register: `governance/ai_risk_manifest.yaml`.
 
 ## 1. Summary
@@ -12,6 +12,7 @@ In the pilot, **no machine-learning model makes or influences a dispatch decisio
 | Tool 1 triage decision table | deterministic ordered table, CEL conditions, ML-DSA-65 signed, totality-checked (`triage-rules/tool1.yaml`, ADR-0019) | **built (M1)**; input lists are placeholders until Tool 1; dev-signed, `protocol_status: pending` (production refuses) |
 | Responder ranking | deterministic: zone distance, then response history (smoothed accept rate over 90 days), then least recently dispatched (decision 4 default, gated); the responder ID breaks ties; version stamped on every fact the planner decides (alerts, acceptances, declines, lapses, stand-downs, forwards, dispatch escalations), not on acknowledgements, forward timeouts or caller notices | active (M2, `internal/dispatch`, [ADR-0024](adr/ADR-0024-dispatch-planners-and-postgresql-scheduler.md)) |
 | Sunbird `asr-whisper-large-v3-salt` speech assist | machine-learning model, self-hosted in Uganda | **flagged off** (`speech_assist: false`) |
+| whisper.cpp `ggml-tiny-q5_1` DEV/TEST ASR | quantized CPU model for local wiring only | development and testing; not a production identity |
 | Reinforcement-learning dispatcher | machine-learning model | not built: post-study only |
 
 ## 2. Intended use
@@ -42,13 +43,33 @@ In the pilot, **no machine-learning model makes or influences a dispatch decisio
 
 ## 5. Speech assist (flagged off)
 
+The production identity is unchanged. Development uses a different, labeled artifact ([ADR-0052](adr/ADR-0052-dev-test-gguf-asr-and-production-speech-stack.md)). SSRA-CX models, including `Sunbird/faster-whisper-51-african-languages`, are not the SautiCare production stack.
+
+### 5.1 Production stack (recommended; not enabled)
+
 | Field | Value |
 |---|---|
-| Model | Sunbird AI `asr-whisper-large-v3-salt` (fine-tuned Whisper large-v3) |
-| Reported performance | Luganda word error rate 14.2% (Sunbird; test split not stated) |
-| Allowed use, if an ethics amendment and DPIA update enable it | capture the spoken landmark only; read it back ("Kalerwe market? Press 1 for yes"); two failures fall back to the keypad menu |
-| Never | decide severity or dispatch; store caller audio (processed in memory and discarded); train on caller audio without ethics approval and a DTUA |
-| Residency | GPU server in Uganda; no foreign speech service (rule 3.1) |
+| Model | Sunbird AI `asr-whisper-large-v3-salt` (fine-tuned Whisper large-v3), revision `0f597078d4a057f164403aac9e79943703013346` |
+| Format | gated F32 safetensors; no official GGUF. A GGUF may be used in production only after independent evaluation and a PI decision |
+| Reported performance | Luganda word error rate 14.2% (Sunbird; test split not stated). SautiCare has not yet run its own WER evaluation |
+| Serving | in-country GPU; SHA/revision pin; `local_files_only`; no foreign speech or LLM fallback (rule 3.1, AIR-005) |
+| Allowed use, if an ethics amendment and DPIA update enable it | capture the spoken landmark only; match only inside the caller ward gazetteer; read it back ("Kalerwe market? Press 1 for yes"); two failures fall back to the keypad menu |
+| Never | decide severity or dispatch; store caller audio (processed in memory and discarded); train on caller audio without ethics approval and a DTUA; place an LLM on the triage or dispatch path; accept free-text ASR as a location |
+| Required path | keypad Tool 1 remains required |
+| Disclosure | when the gated flag is on, the caller is told an automated system is listening for a landmark name only |
+
+### 5.2 Development and testing stack
+
+| Field | Value |
+|---|---|
+| Model | whisper.cpp `ggml-tiny-q5_1.bin` from `ggerganov/whisper.cpp` @ `5359861c739e955e79d9a303bcbc70fb988958b1` |
+| SHA-256 | `818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7` |
+| Why this GGUF | no trustworthy official SALT or Ugandan-ASR GGUF exists; this pinned quantization proves CPU sidecar wiring only |
+| Serving | loopback sidecar `127.0.0.1:8178`; synthetic audio only; warm-up before ready; 8 s landmark cap; timeout, busy reject, circuit breaker; no cloud fallback; language `en` or `lg` only |
+| Evaluation | `cmd/asr-eval/` reports wiring matches on synthetic WAVE files; it does not invent clinical WER. CPU inference on 2026-12-23 (ADR-0054): 0.2 s tone n=30, p50 1.149 s, p95 1.187 s; sequential 2 s throughput 0.850 req/s; busy reject HTTP 503; 150 ms sidecar timeout HTTP 504. Those figures are workstation CPU limits, not WER |
+| DEV-activated | loopback sidecar, synthetic transcription, synthetic AIR-004 session, local console on a free loopback port |
+| Production-gated | `speech_assist: false`; live capture blocked; SALT GPU stack not deployed |
+| Never | live caller audio; production identity; SSRA-CX ports or APIs; host llama-server on 8081/8082 |
 
 ## 6. Ethical considerations and limitations
 

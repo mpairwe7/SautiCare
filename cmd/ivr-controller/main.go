@@ -55,6 +55,11 @@ import (
 	"sautihealth.com/sauti/internal/platform/wiring"
 )
 
+// speechAssist stays unread on the live call path: keypad Tool 1 is
+// required, the ARI client cannot record (ADR-0023), and speech_assist
+// remains false. BuildSpeechAssist still runs so the flag is enforced at
+// start-up (ADR-0052).
+
 func main() {
 	log := slog.New(logging.NewHandler(os.Stderr, slog.LevelInfo))
 	if err := run(log); err != nil && !errors.Is(err, context.Canceled) {
@@ -105,6 +110,12 @@ func run(log *slog.Logger) error {
 			return err
 		}
 		return errors.New("ivr-controller: production key provider (OpenBao) arrives in P0; refusing to start")
+	}
+	if _, err := wiring.BuildSpeechAssist(cfg, senv, os.Getenv("SAUTI_ASR_URL")); err != nil {
+		return err
+	}
+	if err := wiring.RefuseLiveSpeechAssist(cfg); err != nil {
+		return err
 	}
 	dsn, err := env.Required("SAUTI_OP_DSN")
 	if err != nil {
@@ -159,6 +170,21 @@ func run(log *slog.Logger) error {
 	outbound := &outboundStatus{}
 	ready["outbound_events"] = outboundReady(outbound)
 	admin.Handle("/readyz", health.Handler(nil, ready))
+	// Speech health is optional assist. A down sidecar must not mark the
+	// voice line unready: keypad Tool 1 remains required (ADR-0053).
+	speechCheck := wiring.SpeechHealth(cfg, os.Getenv("SAUTI_ASR_URL"))
+	admin.HandleFunc("GET /speechz", func(w http.ResponseWriter, r *http.Request) {
+		sctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		if err := speechCheck(sctx); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"status":"fail","speech_assist":"fail"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"ok","speech_assist":"ok"}`))
+	})
 	admin.Handle("/metrics", reg.Handler())
 	adminSrv := &http.Server{Addr: env.Default("SAUTI_ADMIN_ADDR", "127.0.0.1:9101"), Handler: admin, ReadHeaderTimeout: 2 * time.Second}
 

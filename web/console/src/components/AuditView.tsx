@@ -19,12 +19,12 @@ export function AuditView({ snapshot, role, onMutated }: AuditViewProps) {
   const [stepUpRequired, setStepUpRequired] = useState(false);
 
   const controlLogQuery = useQuery({
-    queryKey: ["control-log"],
+    queryKey: ["control-log", role],
     queryFn: async () => consoleClient.listControlLog({ limit: 100 }),
   });
 
   const revealLogQuery = useQuery({
-    queryKey: ["reveal-log"],
+    queryKey: ["reveal-log", role],
     queryFn: async () => consoleClient.listRevealLog({ limit: 100 }),
     enabled: canViewRevealLog(role),
   });
@@ -58,15 +58,15 @@ export function AuditView({ snapshot, role, onMutated }: AuditViewProps) {
   });
 
   return (
-    <div className="space-y-5">
-      <section className="rounded-xl border border-line bg-panel p-5">
+    <div className="min-w-0 space-y-5">
+      <section className="console-card rounded-xl border border-line bg-panel">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+            <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
               <ShieldCheck className="h-4 w-4 text-lime-text" aria-hidden="true" />
               Dispatch control &amp; kill switch
             </h2>
-            <p className="text-xs text-muted">
+            <p className="text-base text-muted">
               Current state:{" "}
               <strong
                 className={!controlKnown ? "text-muted" : suspended ? "text-t-red" : "text-t-green"}
@@ -100,12 +100,12 @@ export function AuditView({ snapshot, role, onMutated }: AuditViewProps) {
                     : "Reason for suspending dispatch"
               }
               aria-label="Dispatch control reason"
-              className="min-w-[260px] flex-1 rounded-lg border border-line-strong bg-canvas px-3 py-2 text-sm text-ink disabled:opacity-50"
+              className="min-w-0 w-full basis-full rounded-lg border border-line-strong bg-canvas px-3 py-2 text-base text-ink disabled:opacity-50 sm:basis-auto sm:flex-1"
             />
             <button
               type="submit"
               disabled={!controlKnown || !reason.trim() || toggleMut.isPending}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-bold disabled:opacity-50 ${
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-base font-bold disabled:opacity-50 ${
                 !controlKnown
                   ? "border border-line-strong bg-canvas text-muted"
                   : suspended
@@ -129,13 +129,13 @@ export function AuditView({ snapshot, role, onMutated }: AuditViewProps) {
             </button>
           </form>
         ) : (
-          <p className="mt-3 text-xs text-muted">
+          <p className="mt-3 text-base text-muted">
             Your role ({role}) may view the audit log but cannot suspend or resume dispatch.
           </p>
         )}
 
         {msg ? (
-          <p role="status" className="mt-2 text-xs font-semibold text-ink">
+          <p role="status" className="mt-2 text-base font-semibold text-ink">
             {msg}
             {stepUpRequired ? (
               <>
@@ -149,11 +149,11 @@ export function AuditView({ snapshot, role, onMutated }: AuditViewProps) {
         ) : null}
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section className="rounded-xl border border-line bg-panel p-5">
-          <h2 className="text-base font-bold text-ink">Control log</h2>
+      <div className="grid min-w-0 gap-5 lg:grid-cols-2">
+        <section className="console-card min-w-0 rounded-xl border border-line bg-panel">
+          <h2 className="text-lg font-bold text-ink">Control log</h2>
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[20rem] text-left text-base">
               <thead className="border-b border-line text-muted">
                 <tr>
                   <th className="py-2 pr-3 font-semibold">Action</th>
@@ -177,7 +177,7 @@ export function AuditView({ snapshot, role, onMutated }: AuditViewProps) {
                       <button
                         type="button"
                         onClick={() => void controlLogQuery.refetch()}
-                        className="ml-2 rounded border border-line-strong px-2 py-0.5 font-semibold text-ink hover:bg-canvas"
+                        className="ml-2 rounded border border-line-strong px-3 py-2 font-semibold text-ink hover:bg-canvas"
                       >
                         Retry
                       </button>
@@ -203,20 +203,20 @@ export function AuditView({ snapshot, role, onMutated }: AuditViewProps) {
           </div>
         </section>
 
-        <section className="rounded-xl border border-line bg-panel p-5">
-          <h2 className="text-base font-bold text-ink">Audited phone reveal attempts</h2>
-          <p className="mt-1 text-xs text-muted">
+        <section className="console-card min-w-0 rounded-xl border border-line bg-panel">
+          <h2 className="text-lg font-bold text-ink">Audited phone reveal attempts</h2>
+          <p className="mt-1 text-base text-muted">
             Entries commit before decryption; each row confirms authorization and ciphertext
             release, not plaintext display if decryption fails.
           </p>
           {!canViewRevealLog(role) ? (
-            <p className="mt-3 text-xs text-muted">
+            <p className="mt-3 text-base text-muted">
               Reveal audit entries are restricted to Coordinator, DPO, PI, and Medical Director
               roles.
             </p>
           ) : (
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[22rem] text-left text-base">
                 <thead className="border-b border-line text-muted">
                   <tr>
                     <th className="py-2 pr-3 font-semibold">Incident</th>
@@ -241,7 +241,7 @@ export function AuditView({ snapshot, role, onMutated }: AuditViewProps) {
                         <button
                           type="button"
                           onClick={() => void revealLogQuery.refetch()}
-                          className="ml-2 rounded border border-line-strong px-2 py-0.5 font-semibold text-ink hover:bg-canvas"
+                          className="ml-2 rounded border border-line-strong px-3 py-2 font-semibold text-ink hover:bg-canvas"
                         >
                           Retry
                         </button>

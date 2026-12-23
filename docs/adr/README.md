@@ -49,5 +49,8 @@ Each record has the mandatory sections *Context and Problem Statement*, *Decisio
 | [ADR-0049](ADR-0049-console-api-connect-v2-oidc-bff-and-m5-workflows.md) | Console API (Connect RPC v2), OIDC/DPoP BFF, RBAC matrix, audited caller phone reveal, and M5 follow-up/DSR/breach workflows (`0045`, `internal/consent`, `internal/dsr`, `internal/followup`, `cmd/console-api`) | Accepted | 2026-12-20 |
 | [ADR-0050](ADR-0050-coordinator-console-typescript-7-1-react-19-web-app.md) | Coordinator console web app in TypeScript 7.1.2, React 19.3.1, Vite 8.4.4, Tailwind CSS 4.3.5, Connect-ES v2.4.2, and MapLibre GL 6.23.0 + PMTiles 4.5.0 with SVG fallback (`web/console/`) | Accepted | 2026-12-20 |
 | [ADR-0051](ADR-0051-console-m5-enterprise-hardening-and-boardhub.md) | Console M5 enterprise hardening (`0046`), `op_session` role isolation, RFC 9470 step-up auth, OIDC back-channel logout, Uganda DPPA §23 breach directives, `BoardHub` stream coalescing, CI/SBOM web gates, and deploy templates | Accepted | 2026-12-20 |
+| [ADR-0052](ADR-0052-dev-test-gguf-asr-and-production-speech-stack.md) | Development GGUF ASR sidecar on loopback, and the production speech-assist stack that stays on approved SALT | Accepted | 2026-12-23 |
+| [ADR-0053](ADR-0053-speech-assist-air004-controls-and-gated-capture.md) | AIR-004 speech-assist controls, independent speech budget, and ethics-blocked live capture | Accepted | 2026-12-23 |
+| [ADR-0054](ADR-0054-dev-cpu-asr-inference-benchmark.md) | CPU inference benchmark for the DEV/TEST ASR sidecar: warmup, p50/p95, throughput, busy/503 and timeout on synthetic audio; not a clinical WER | Accepted | 2026-12-23 |
 
 ADR-0030 to ADR-0038 are reserved by the M3 and UX-hardening plans (`docs/superpowers/plans/`).

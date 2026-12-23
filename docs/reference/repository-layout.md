@@ -22,6 +22,8 @@ The test fails when a present or planned path is not a directory, or when a top-
 | `cmd/` dispatch worker | `cmd/dispatch-worker/` | present | Alert, re-dispatch and escalation workflows; follow-up timers arrive with M5 |
 | `cmd/` console API | `cmd/console-api/` | present | Connect RPC v2 server, OIDC/DPoP BFF, audited reveal, DHIS2 CSV export ([ADR-0049](../adr/ADR-0049-console-api-connect-v2-oidc-bff-and-m5-workflows.md)) |
 | `cmd/` IVR controller | `cmd/ivr-controller/` | present | Asterisk ARI: prompts and bridging. The reference also gives it consent recordings; here it cannot record by design ([ADR-0023](../adr/ADR-0023-ivr-through-in-house-ari-client.md)), and where consented interview audio is captured is not yet scheduled |
+| Not in the reference | `cmd/asr-sidecar/` | deviation | Loopback DEV/TEST ASR sidecar ([ADR-0052](../adr/ADR-0052-dev-test-gguf-asr-and-production-speech-stack.md)); refuses production |
+| Not in the reference | `cmd/asr-eval/` | deviation | Synthetic/dev ASR wiring harness ([ADR-0053](../adr/ADR-0053-speech-assist-air004-controls-and-gated-capture.md)); not a clinical WER study |
 | `cmd/` payments | `cmd/payments/` | planned (M4) | Roadmap phase 5 |
 | `cmd/` pseudonymiser | `cmd/pseudonymiser/` | planned (M6) | Roadmap phase 7. The only process allowed to link the operational and analytic stores (archcheck R4) |
 | `cmd/` retention agent | `cmd/retention-agent/` | planned (M6) | Roadmap phase 7 |
@@ -34,7 +36,7 @@ The test fails when a present or planned path is not a directory, or when a top-
 | `internal/` data-subject requests | `internal/dsr/` | present | DSR 14-day clock (R13) and breach 24h/48h/72h/7d timers (R12) |
 | `internal/` audit | `internal/audit/` | present | Hash-chained ledger and signed checkpoints ([ADR-0005](../adr/ADR-0005-audit-ledger-checkpoints.md)) |
 | `internal/` crypto | `internal/crypto/` | present | Envelope encryption ([ADR-0013](../adr/ADR-0013-envelope-encryption-and-dev-keys.md)) |
-| `internal/` platform adapters | `internal/platform/` | present | Database (`pg`), telemetry (`metrics`, `logging`), environment, telco, voice, OIDC/DPoP (`oidc`), and Connect v2 console API (`consoleapi`) adapters |
+| `internal/` platform adapters | `internal/platform/` | present | Database (`pg`), telemetry (`metrics`, `logging`, `obshttp`), environment, telco, voice, ASR (`asr`), OIDC/DPoP (`oidc`), and Connect v2 console API (`consoleapi`) adapters |
 | Triage rules | `triage-rules/` | present | The triage rule tables (signed) with the scenarios that test them. Gated by the amendment gate |
 | `db/` operational | `db/operational/` | present | Migrations and sqlc queries |
 | `db/` analytic | `db/analytic/` | present | Meant for the Principal Investigator in CODEOWNERS (code-owner review not enforced, by the owner's decision O-1 in the evaluation audit) |
@@ -54,7 +56,7 @@ The test fails when a present or planned path is not a directory, or when a top-
 | Not in the reference | `tools/`, `scripts/`, `build/` | deviation | The CI pipeline's tools: archcheck, amendgate and freshness; the CI steps; the pinned tool module |
 | Not in the reference | `.github/` | deviation | GitHub hosts the repository and CI instead of Forgejo, by the owner's decision ([ADR-0008](../adr/ADR-0008-interim-hosting-and-confidentiality.md)) |
 | Not in the reference | `db/media/` | deviation | The fifth store: consented interview audio ([ADR-0006](../adr/ADR-0006-five-stores-and-roles.md)) |
-| Not in the reference | `internal/config/`, `internal/intake/`, `internal/location/`, `internal/pii/`, `internal/respond/`, `internal/reporting/`, `internal/financing/`, `internal/followup/` | deviation | Additional domain modules (spec §4.3; [ADR-0046](../adr/ADR-0046-moh-sp2-kpi-mpdsr-hnap-reporting.md), [ADR-0048](../adr/ADR-0048-unit-cost-hta-and-rbf-verification-engine.md), [ADR-0049](../adr/ADR-0049-console-api-connect-v2-oidc-bff-and-m5-workflows.md)) |
+| Not in the reference | `internal/config/`, `internal/intake/`, `internal/location/`, `internal/pii/`, `internal/respond/`, `internal/reporting/`, `internal/financing/`, `internal/followup/`, `internal/assist/` | deviation | Additional domain modules (spec §4.3; [ADR-0046](../adr/ADR-0046-moh-sp2-kpi-mpdsr-hnap-reporting.md), [ADR-0048](../adr/ADR-0048-unit-cost-hta-and-rbf-verification-engine.md), [ADR-0049](../adr/ADR-0049-console-api-connect-v2-oidc-bff-and-m5-workflows.md), [ADR-0052](../adr/ADR-0052-dev-test-gguf-asr-and-production-speech-stack.md)) |
 | Not in the reference | `cmd/outbox-relay/`, `cmd/sautictl/` | deviation | Additional processes (spec §4.2, [ADR-0004](../adr/ADR-0004-outbox-and-relay.md)). The `demo` process arrives with the unmerged demo branch |
 
 ## Rules

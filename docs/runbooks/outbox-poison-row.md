@@ -4,8 +4,8 @@
 |---|---|
 | Owner | Platform engineering on call, with the Data Protection Officer |
 | Severity | SEV-2 |
-| Alert / trigger | `sauti_outbox_poison_total` increases; outbox-relay exits with `halted on a poison row` |
-| Last reviewed: | 2026-11-12 |
+| Alert / trigger | `SautiOutboxPoison`; `sauti_outbox_poison_total` increases; outbox-relay exits with `halted on a poison row` |
+| Last reviewed: | 2026-12-23 |
 | Last drilled | Not yet drilled (M0, development only) |
 
 ## Summary
@@ -14,6 +14,7 @@ An audit outbox row does not match the payload contract: an unknown key, a malfo
 
 ## Triggers and detection
 
+* `SautiOutboxPoison`: `increase(sauti_outbox_poison_total[15m]) >= 1` for 1 minute.
 * Metric `sauti_outbox_poison_total`.
 * Log line `audit relay stopped on poison row` with the outbox ID only.
 

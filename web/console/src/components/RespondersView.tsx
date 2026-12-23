@@ -159,22 +159,25 @@ export function RespondersView({ role }: RespondersViewProps) {
   );
 
   return (
-    <section className="rounded-xl border border-line bg-panel">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
-        <div>
-          <h2 className="text-base font-bold text-ink">Responder registry</h2>
-          <p className="text-xs text-muted">
+    <section className="min-w-0 rounded-xl border border-line bg-panel">
+      <div className="console-card flex flex-wrap items-center justify-between gap-3 border-b border-line">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold text-ink">Responder registry</h2>
+          <p className="text-base text-muted">
             No personal names or phones displayed. Qualification fields match MoH SP II (ADR-0047).
           </p>
         </div>
-        <fieldset className="flex gap-1.5 border-0 p-0" aria-label="Filter responders by role">
+        <fieldset
+          className="flex flex-wrap gap-2 border-0 p-0"
+          aria-label="Filter responders by role"
+        >
           {(["all", "vht", "transporter"] as const).map((r) => (
             <button
               key={r}
               type="button"
               onClick={() => setRoleFilter(r)}
               aria-pressed={roleFilter === r}
-              className={`rounded-full border px-3 py-1 text-xs font-bold uppercase ${
+              className={`rounded-full border px-3 py-2 text-sm font-bold uppercase ${
                 roleFilter === r
                   ? "border-brand bg-brand text-lime"
                   : "border-line bg-canvas text-muted hover:text-ink"
@@ -189,53 +192,47 @@ export function RespondersView({ role }: RespondersViewProps) {
       {availErr ? (
         <p
           role="alert"
-          className="border-b border-line bg-red-tint px-5 py-2 text-xs font-semibold text-t-red"
+          className="console-gutter border-b border-line bg-red-tint py-3 text-base font-semibold text-t-red"
         >
           {availErr}
         </p>
       ) : null}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] text-left text-xs">
-          <thead className="border-b border-line bg-canvas/70 uppercase tracking-wide text-muted">
-            <tr>
-              <th className="px-4 py-2.5 font-semibold">Responder</th>
-              <th className="px-3 py-2.5 font-semibold">Ward / Stage</th>
-              <th className="px-3 py-2.5 font-semibold">Skills / Cadre</th>
-              <th className="px-3 py-2.5 font-semibold">Refresher / Insurance</th>
-              <th className="px-3 py-2.5 font-semibold">Eligibility</th>
-              <th className="px-3 py-2.5 font-semibold">Shift &amp; Gates</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line tabular-nums">
-            {listQuery.isLoading ? (
+      {listQuery.isLoading ? (
+        <p className="px-4 py-10 text-center text-base text-muted">Loading responders…</p>
+      ) : listQuery.isError ? (
+        <p className="px-4 py-10 text-center text-base">
+          <span role="alert" className="font-semibold text-t-red">
+            Unable to load responder registry.
+          </span>{" "}
+          <button
+            type="button"
+            onClick={() => void listQuery.refetch()}
+            className="ml-2 rounded border border-line-strong px-3 py-2 text-base font-semibold text-ink hover:bg-canvas"
+          >
+            Retry
+          </button>
+        </p>
+      ) : rows.length === 0 ? (
+        <p className="px-4 py-10 text-center text-base text-muted">
+          {(listQuery.data?.responders.length ?? 0) === 0 && roleFilter === "all"
+            ? "No responders registered yet."
+            : "No responders registered for this filter."}
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[48rem] text-left text-base">
+            <thead className="border-b border-line bg-canvas/70 uppercase text-muted">
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted">
-                  Loading responders…
-                </td>
+                <th className="px-4 py-2.5 font-semibold">Responder</th>
+                <th className="px-3 py-2.5 font-semibold">Ward / Stage</th>
+                <th className="px-3 py-2.5 font-semibold">Skills / Cadre</th>
+                <th className="px-3 py-2.5 font-semibold">Refresher / Insurance</th>
+                <th className="px-3 py-2.5 font-semibold">Eligibility</th>
+                <th className="px-3 py-2.5 font-semibold">Shift &amp; Gates</th>
               </tr>
-            ) : listQuery.isError ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-sm">
-                  <span role="alert" className="font-semibold text-t-red">
-                    Unable to load responder registry.
-                  </span>{" "}
-                  <button
-                    type="button"
-                    onClick={() => void listQuery.refetch()}
-                    className="ml-2 rounded border border-line-strong px-2.5 py-1 text-xs font-semibold text-ink hover:bg-canvas"
-                  >
-                    Retry
-                  </button>
-                </td>
-              </tr>
-            ) : rows.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted">
-                  No responders registered for this filter.
-                </td>
-              </tr>
-            ) : (
-              rows.map((r) => {
+            </thead>
+            <tbody className="divide-y divide-line tabular-nums">
+              {rows.map((r) => {
                 const expanded = expandedId === r.id;
                 return (
                   <Fragment key={r.id}>
@@ -291,14 +288,14 @@ export function RespondersView({ role }: RespondersViewProps) {
                               onClick={() =>
                                 availMut.mutate({ id: r.id, available: !r.onShiftNow })
                               }
-                              className="rounded-md border border-line-strong bg-panel px-2.5 py-1 font-semibold hover:bg-canvas disabled:opacity-50"
+                              className="rounded-md border border-line-strong bg-panel px-3 py-2 font-semibold hover:bg-canvas disabled:opacity-50"
                             >
                               {r.onShiftNow ? "Set off-shift" : "Set on-shift"}
                             </button>
                             <button
                               type="button"
                               onClick={() => setEditing(r)}
-                              className="inline-flex items-center gap-1 rounded-md border border-line-strong bg-canvas px-2 py-1 font-semibold text-ink hover:bg-lime-tint"
+                              className="inline-flex items-center gap-2 rounded-md border border-line-strong bg-canvas px-3 py-2 font-semibold text-ink hover:bg-lime-tint"
                             >
                               <Pencil className="h-3 w-3" aria-hidden="true" />
                               Edit
@@ -314,30 +311,30 @@ export function RespondersView({ role }: RespondersViewProps) {
                     {expanded ? (
                       <tr className="bg-canvas/50">
                         <td colSpan={6} className="px-6 py-3">
-                          <div className="text-xs font-bold text-ink">Recent alert history</div>
+                          <div className="text-sm font-bold text-ink">Recent alert history</div>
                           {histQuery.isLoading ? (
-                            <p className="mt-1 text-xs text-muted">Loading history…</p>
+                            <p className="mt-1 text-sm text-muted">Loading history…</p>
                           ) : histQuery.isError ? (
-                            <p className="mt-1 text-xs">
+                            <p className="mt-1 text-sm">
                               <span role="alert" className="font-semibold text-t-red">
                                 Unable to load alert history.
                               </span>{" "}
                               <button
                                 type="button"
                                 onClick={() => void histQuery.refetch()}
-                                className="ml-2 rounded border border-line-strong px-2 py-0.5 font-semibold text-ink hover:bg-canvas"
+                                className="ml-2 rounded border border-line-strong px-3 py-2 font-semibold text-ink hover:bg-canvas"
                               >
                                 Retry
                               </button>
                             </p>
                           ) : (histQuery.data?.length ?? 0) === 0 ? (
-                            <p className="mt-1 text-xs text-muted">No alerts recorded yet.</p>
+                            <p className="mt-1 text-sm text-muted">No alerts recorded yet.</p>
                           ) : (
                             <ul className="mt-2 space-y-1">
                               {histQuery.data?.map((h) => (
                                 <li
                                   key={h.alertId}
-                                  className="flex flex-wrap gap-3 text-xs text-muted"
+                                  className="flex flex-wrap gap-3 text-sm text-muted"
                                 >
                                   <span className="font-semibold text-ink">{h.outcome}</span>
                                   <span>{h.declineReason || "—"}</span>
@@ -351,11 +348,11 @@ export function RespondersView({ role }: RespondersViewProps) {
                     ) : null}
                   </Fragment>
                 );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <dialog
         ref={dialogRef}
@@ -365,16 +362,16 @@ export function RespondersView({ role }: RespondersViewProps) {
           e.preventDefault();
           setEditing(null);
         }}
-        className="m-auto w-full max-w-lg rounded-xl border border-line-strong bg-panel p-0 text-ink shadow-xl"
+        className="m-auto w-[min(100vw-1.5rem,32rem)] max-w-lg rounded-xl border border-line-strong bg-panel p-0 text-ink shadow-xl"
       >
         {editing ? (
           <div>
-            <div className="flex items-start justify-between border-b border-line px-5 py-4">
-              <div>
-                <h3 className="text-base font-bold text-ink">
+            <div className="console-card flex items-start justify-between border-b border-line">
+              <div className="min-w-0">
+                <h3 className="text-lg font-bold text-ink">
                   Update responder {editing.role.toUpperCase()} {editing.id.slice(0, 8)}
                 </h3>
-                <p className="text-xs text-muted">
+                <p className="text-base text-muted">
                   All changes write a verifiable staff-attributed audit entry.
                 </p>
               </div>
@@ -382,13 +379,13 @@ export function RespondersView({ role }: RespondersViewProps) {
                 type="button"
                 onClick={() => setEditing(null)}
                 aria-label="Close responder editor"
-                className="rounded-md p-1 text-muted hover:bg-canvas hover:text-ink"
+                className="console-icon-btn rounded-md text-muted hover:bg-canvas hover:text-ink"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="space-y-4 px-5 py-4 text-xs">
+            <div className="console-card space-y-4 text-base">
               {editNotice ? (
                 <p
                   role="status"
@@ -406,14 +403,14 @@ export function RespondersView({ role }: RespondersViewProps) {
                 }}
               >
                 <div className="font-bold text-ink">Eligibility gates</div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <label className="flex flex-col gap-1 text-muted">
                     Certified date
                     <input
                       type="date"
                       value={certAt}
                       onChange={(e) => setCertAt(e.target.value)}
-                      className="rounded border border-line-strong bg-panel px-2 py-1 text-ink"
+                      className="rounded border border-line-strong bg-panel px-3 py-2 text-ink"
                     />
                   </label>
                   <label className="flex flex-col gap-1 text-muted">
@@ -422,7 +419,7 @@ export function RespondersView({ role }: RespondersViewProps) {
                       type="date"
                       value={insUntil}
                       onChange={(e) => setInsUntil(e.target.value)}
-                      className="rounded border border-line-strong bg-panel px-2 py-1 text-ink"
+                      className="rounded border border-line-strong bg-panel px-3 py-2 text-ink"
                     />
                   </label>
                   <label className="flex flex-col gap-1 text-muted">
@@ -432,7 +429,7 @@ export function RespondersView({ role }: RespondersViewProps) {
                       onChange={(e) =>
                         setResStatus(e.target.value as (typeof RESPONDER_STATUSES)[number])
                       }
-                      className="rounded border border-line-strong bg-panel px-2 py-1 text-ink"
+                      className="rounded border border-line-strong bg-panel px-3 py-2 text-ink"
                     >
                       {RESPONDER_STATUSES.map((s) => (
                         <option key={s} value={s}>
@@ -453,7 +450,7 @@ export function RespondersView({ role }: RespondersViewProps) {
                 <button
                   type="submit"
                   disabled={gatesMut.isPending}
-                  className="rounded-md bg-brand px-3 py-1.5 font-bold text-lime disabled:opacity-50"
+                  className="rounded-md bg-brand px-3 py-2 font-bold text-lime disabled:opacity-50"
                 >
                   Save gates
                 </button>
@@ -467,14 +464,14 @@ export function RespondersView({ role }: RespondersViewProps) {
                 }}
               >
                 <div className="font-bold text-ink">MoH SP II qualifications (ADR-0047)</div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <label className="flex flex-col gap-1 text-muted">
                     Refresher certified until
                     <input
                       type="date"
                       value={certUntil}
                       onChange={(e) => setCertUntil(e.target.value)}
-                      className="rounded border border-line-strong bg-panel px-2 py-1 text-ink"
+                      className="rounded border border-line-strong bg-panel px-3 py-2 text-ink"
                     />
                   </label>
                   <label className="flex flex-col gap-1 text-muted">
@@ -482,7 +479,7 @@ export function RespondersView({ role }: RespondersViewProps) {
                     <select
                       value={cadre}
                       onChange={(e) => setCadre(e.target.value)}
-                      className="rounded border border-line-strong bg-panel px-2 py-1 text-ink"
+                      className="rounded border border-line-strong bg-panel px-3 py-2 text-ink"
                     >
                       {CADRE_OPTIONS.map((c) => (
                         <option key={c || "none"} value={c}>
@@ -491,31 +488,31 @@ export function RespondersView({ role }: RespondersViewProps) {
                       ))}
                     </select>
                   </label>
-                  <label className="col-span-2 flex flex-col gap-1 text-muted">
+                  <label className="col-span-1 flex flex-col gap-1 text-muted sm:col-span-2">
                     Skills (comma-separated codes)
                     <input
                       type="text"
                       value={skillsCSV}
                       onChange={(e) => setSkillsCSV(e.target.value)}
                       placeholder="first_aid, basic_obstetric"
-                      className="rounded border border-line-strong bg-panel px-2 py-1 font-mono text-ink"
+                      className="rounded border border-line-strong bg-panel px-3 py-2 font-mono text-ink"
                     />
                   </label>
-                  <label className="col-span-2 flex flex-col gap-1 text-muted">
+                  <label className="col-span-1 flex flex-col gap-1 text-muted sm:col-span-2">
                     Scope of practice code
                     <input
                       type="text"
                       value={scope}
                       onChange={(e) => setScope(e.target.value)}
                       placeholder="basic_first_aid"
-                      className="rounded border border-line-strong bg-panel px-2 py-1 font-mono text-ink"
+                      className="rounded border border-line-strong bg-panel px-3 py-2 font-mono text-ink"
                     />
                   </label>
                 </div>
                 <button
                   type="submit"
                   disabled={qualsMut.isPending}
-                  className="rounded-md bg-brand px-3 py-1.5 font-bold text-lime disabled:opacity-50"
+                  className="rounded-md bg-brand px-3 py-2 font-bold text-lime disabled:opacity-50"
                 >
                   Save qualifications
                 </button>

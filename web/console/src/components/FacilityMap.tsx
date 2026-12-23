@@ -20,6 +20,8 @@ const UTM_K0 = 0.9996;
 const UTM_FALSE_E = 500000.0;
 const UTM_LON0 = (33.0 * Math.PI) / 180;
 const GRID_CELL_M = 500.0;
+const MAP_VIEW_W = 720;
+const MAP_VIEW_H = 420;
 
 function utm36nToLonLat(easting: number, northing: number): [number, number] {
   const x = easting - UTM_FALSE_E;
@@ -323,9 +325,9 @@ export function FacilityMap({ gazetteer, incidents, onSelectIncident }: Facility
     };
   }, [gazetteer, incidents]);
 
-  const width = 420;
-  const height = 300;
-  const pad = 34;
+  const width = MAP_VIEW_W;
+  const height = MAP_VIEW_H;
+  const pad = 36;
   const colSpan = Math.max(1, bounds.maxCol - bounds.minCol);
   const rowSpan = Math.max(1, bounds.maxRow - bounds.minRow);
   const toX = (col: number) => pad + ((col - bounds.minCol) / colSpan) * (width - pad * 2);
@@ -337,18 +339,22 @@ export function FacilityMap({ gazetteer, incidents, onSelectIncident }: Facility
   return (
     <section
       aria-label="Operational zone map"
-      className="rounded-xl border border-line bg-panel p-4"
+      className="console-card min-w-0 rounded-xl border border-line bg-panel"
     >
-      <div className="flex items-center justify-between gap-2 pb-3">
-        <div>
-          <h2 className="text-sm font-bold text-ink">Zone &amp; facility map</h2>
-          <p className="text-xs text-muted">
-            {gazetteer
-              ? `Gazetteer ${gazetteer.version} (${gazetteer.status})`
-              : "Loading gazetteer"}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold text-ink">Zone &amp; facility map</h2>
+          <p className="text-base text-muted">
+            {!gazetteer
+              ? "Loading gazetteer"
+              : gazetteer.version
+                ? gazetteer.status
+                  ? `Gazetteer ${gazetteer.version} (${gazetteer.status})`
+                  : `Gazetteer ${gazetteer.version}`
+                : "No gazetteer loaded"}
           </p>
         </div>
-        <span className="rounded-full border border-line bg-canvas px-2.5 py-0.5 text-[11px] font-semibold text-muted">
+        <span className="rounded-full border border-line bg-canvas px-2.5 py-1 text-sm font-semibold text-muted">
           {mapMode === "pmtiles"
             ? "MapLibre + PMTiles"
             : fallbackNote
@@ -360,15 +366,19 @@ export function FacilityMap({ gazetteer, incidents, onSelectIncident }: Facility
       {mapMode === "pmtiles" ? (
         <div
           ref={mapContainerRef}
-          className="h-[300px] w-full overflow-hidden rounded-lg border border-line"
+          className="h-[420px] w-full overflow-hidden rounded-lg border border-line"
         />
+      ) : gazetteer && !gazetteer.version ? (
+        <p className="flex h-[420px] items-center justify-center rounded-lg border border-line bg-[#f8faf9] px-4 text-center text-base text-muted">
+          No gazetteer loaded. Ward and facility layers appear after a gazetteer is published.
+        </p>
       ) : (
         <div className="overflow-hidden rounded-lg border border-line bg-[#f8faf9]">
           <svg
             viewBox={`0 0 ${width} ${height}`}
             role="img"
-            aria-label={`Operational grid showing ${gazetteer?.wards.length ?? 0} wards, ${gazetteer?.facilities.length ?? 0} facilities, and ${zonedIncidents.length} zoned incidents`}
-            className="block h-[300px] w-full"
+            aria-label={`Operational grid showing ${gazetteer?.wards.length ?? 0} wards, ${gazetteer?.facilities.length ?? 0} facilities, and ${zonedIncidents.length} zoned incidents. Ward and facility names are listed below the map.`}
+            className="block h-[420px] w-full"
           >
             {[0, 1, 2, 3, 4, 5].map((step) => {
               const x = pad + (step / 5) * (width - pad * 2);
@@ -386,28 +396,14 @@ export function FacilityMap({ gazetteer, incidents, onSelectIncident }: Facility
               const cx = toX(w.centreCol);
               const cy = toY(w.centreRow);
               return (
-                <g key={w.id}>
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={26}
-                    fill={fills[idx % fills.length]}
-                    stroke="#c9c5bc"
-                  />
-                  <text
-                    x={cx}
-                    y={idx === 1 ? cy - 31 : cy + 36}
-                    textAnchor="middle"
-                    fontSize="10"
-                    fill="#57534d"
-                    fontWeight="600"
-                    stroke="#f8faf9"
-                    strokeWidth="3"
-                    paintOrder="stroke"
-                  >
-                    {w.nameEn}
-                  </text>
-                </g>
+                <circle
+                  key={w.id}
+                  cx={cx}
+                  cy={cy}
+                  r={26}
+                  fill={fills[idx % fills.length]}
+                  stroke="#c9c5bc"
+                />
               );
             })}
 
@@ -426,19 +422,6 @@ export function FacilityMap({ gazetteer, incidents, onSelectIncident }: Facility
                     stroke="#ffffff"
                     strokeWidth="2"
                   />
-                  <text
-                    x={x > width - 120 ? x - 11 : x + 11}
-                    y={y + 4}
-                    textAnchor={x > width - 120 ? "end" : "start"}
-                    fontSize="10"
-                    fill="#100d10"
-                    fontWeight="700"
-                    stroke="#f8faf9"
-                    strokeWidth="3"
-                    paintOrder="stroke"
-                  >
-                    {f.nameEn}
-                  </text>
                 </g>
               );
             })}
@@ -480,7 +463,25 @@ export function FacilityMap({ gazetteer, incidents, onSelectIncident }: Facility
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+      {gazetteer && (gazetteer.wards.length > 0 || gazetteer.facilities.length > 0) ? (
+        <div className="mt-3 border-t border-line pt-3">
+          <h3 className="text-base font-bold text-ink">Wards and facilities</h3>
+          <ul className="mt-2 grid grid-cols-1 gap-1 text-base text-ink min-[24.375rem]:grid-cols-2">
+            {gazetteer.wards.map((w) => (
+              <li key={`ward-${w.id}`}>
+                <span className="font-semibold text-muted">Ward</span> {w.nameEn}
+              </li>
+            ))}
+            {gazetteer.facilities.map((f) => (
+              <li key={`facility-${f.id}`}>
+                <span className="font-semibold text-muted">Facility</span> {f.nameEn}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-base text-muted">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1">
             <span className="inline-block h-2.5 w-2.5 rotate-45 bg-t-red" aria-hidden="true" />
@@ -512,7 +513,7 @@ export function FacilityMap({ gazetteer, incidents, onSelectIncident }: Facility
               key={inc.id}
               type="button"
               onClick={() => onSelectIncident(inc.id)}
-              className="rounded-md border border-line bg-canvas px-2 py-1 text-xs font-semibold text-ink hover:border-brand tabular-nums"
+              className="rounded-md border border-line bg-canvas px-3 py-2 text-base font-semibold text-ink hover:border-brand tabular-nums"
             >
               {inc.reference}
             </button>

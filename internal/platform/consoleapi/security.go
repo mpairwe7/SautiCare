@@ -75,8 +75,19 @@ var roleMatrix = map[string][]oidc.Role{
 	sautiv1connect.ConsoleServiceRecordBreachProcedure:               {oidc.RoleCoordinator, oidc.RoleDPO, oidc.RoleMedicalDirector},
 	sautiv1connect.ConsoleServiceUpdateBreachStageProcedure:          {oidc.RoleCoordinator, oidc.RoleDPO, oidc.RoleMedicalDirector},
 	sautiv1connect.ConsoleServiceGetGazetteerProcedure:               {oidc.RoleCoordinator, oidc.RoleDPO, oidc.RolePI, oidc.RoleMedicalDirector, oidc.RoleReadonlyObserver},
-	sautiv1connect.ConsoleServiceGetMoHReportProcedure:               {oidc.RoleCoordinator, oidc.RoleDPO, oidc.RolePI, oidc.RoleMedicalDirector, oidc.RoleReadonlyObserver},
-	sautiv1connect.ConsoleServiceGetFinancingSummaryProcedure:        {oidc.RoleCoordinator, oidc.RoleDPO, oidc.RolePI, oidc.RoleMedicalDirector, oidc.RoleReadonlyObserver},
+	sautiv1connect.ConsoleServiceGetMoHReportProcedure:               {oidc.RoleCoordinator, oidc.RoleDPO, oidc.RolePI, oidc.RoleMedicalDirector},
+	sautiv1connect.ConsoleServiceGetFinancingSummaryProcedure:        {oidc.RoleCoordinator, oidc.RoleDPO, oidc.RolePI, oidc.RoleMedicalDirector},
+}
+
+// CanViewOpsSecurity reports whether role may see console-api authentication,
+// rate-limit and phone-reveal counters. Observers see dispatch freshness only.
+func CanViewOpsSecurity(role oidc.Role) bool {
+	return role == oidc.RoleCoordinator || role == oidc.RoleDPO || role == oidc.RolePI || role == oidc.RoleMedicalDirector
+}
+
+// CanViewStudyReports reports whether role may see MoH and financing analytics.
+func CanViewStudyReports(role oidc.Role) bool {
+	return Authorize(role, sautiv1connect.ConsoleServiceGetMoHReportProcedure)
 }
 
 // Authorize checks whether role may invoke procedure. Unknown procedures fail closed.

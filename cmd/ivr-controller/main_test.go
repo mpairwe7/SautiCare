@@ -45,6 +45,16 @@ func TestReadinessIncludesTheARIEventStream(t *testing.T) {
 		if rec.Code != tc.code || body.Checks["ari_events"] != tc.state || body.Checks["operational_db"] != "ok" {
 			t.Fatalf("events up=%v: %d %v", tc.events, rec.Code, body.Checks)
 		}
+		if _, ok := body.Checks["speech_assist"]; ok {
+			t.Fatal("speech assist must not join voice-line readiness")
+		}
+	}
+}
+
+func TestReadinessOmitsSpeechAssist(t *testing.T) {
+	ready := readiness(func(context.Context) error { return nil }, stream(true))
+	if _, ok := ready["speech_assist"]; ok {
+		t.Fatal("speech_assist is on /readyz")
 	}
 }
 
