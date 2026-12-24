@@ -192,13 +192,29 @@ func TestOpenRefusesRedirectsWithoutLeakingCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	var kvSawToken atomic.Bool
+	var loginSawSecret atomic.Bool
 	front := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/sys/health":
 			w.WriteHeader(http.StatusOK)
 		case "/v1/secret/data/sauti/operational/identifiers":
+			if r.Header.Get("X-Vault-Token") != "s.lab-not-a-real-token" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			kvSawToken.Store(true)
 			http.Redirect(w, r, otherURL.String()+"/steal", http.StatusTemporaryRedirect)
 		case "/v1/auth/approle/login":
+			var in struct {
+				RoleID   string `json:"role_id"`
+				SecretID string `json:"secret_id"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.RoleID != "role" || in.SecretID != "secret" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			loginSawSecret.Store(true)
 			http.Redirect(w, r, "http://"+httpURL.Host+"/steal", http.StatusTemporaryRedirect)
 		default:
 			http.NotFound(w, r)
@@ -220,6 +236,9 @@ func TestOpenRefusesRedirectsWithoutLeakingCredentials(t *testing.T) {
 	if !errors.Is(err, ErrUnreachable) {
 		t.Fatalf("kv cross-host redirect = %v, want ErrUnreachable", err)
 	}
+	if !kvSawToken.Load() {
+		t.Fatal("KV handler never received the OpenBao token before the redirect")
+	}
 
 	_, err = Open(context.Background(), Config{
 		Addr:          front.URL,
@@ -230,6 +249,9 @@ func TestOpenRefusesRedirectsWithoutLeakingCredentials(t *testing.T) {
 	})
 	if !errors.Is(err, ErrUnreachable) {
 		t.Fatalf("approle http redirect = %v, want ErrUnreachable", err)
+	}
+	if !loginSawSecret.Load() {
+		t.Fatal("AppRole handler never received role_id and secret_id before the redirect")
 	}
 	if leaked.Load() || sawToken.Load() || sawSecret.Load() {
 		t.Fatalf("redirect target received credentials: leaked=%v token=%v secret=%v", leaked.Load(), sawToken.Load(), sawSecret.Load())
