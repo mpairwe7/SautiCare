@@ -73,7 +73,8 @@ func (m *MemoryLedger) Update(rec Record) error {
 	return nil
 }
 
-// Open returns pending, unknown and retryable failed records.
+// Open returns pending, unknown and failed records, including those already
+// in the manual queue so reconciliation can still settle them by reference.
 func (m *MemoryLedger) Open() []Record {
 	m.mu.Lock()
 	defer m.mu.Unlock()

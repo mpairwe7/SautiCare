@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"testing"
+	"time"
 )
 
 func TestLabDefaultsMatchRepositoryFile(t *testing.T) {
@@ -180,6 +181,18 @@ func TestAggregatorPINFailureReminderNoAutoDebit(t *testing.T) {
 		t.Fatal("aggregator faked auto-debit")
 	}
 	sim.ForcePINFail(false)
+	early, _, err := eng.Execute(Request{
+		Reference: "COL-PIN-1", Direction: DirectionCollection, Capability: CapAggregatorPIN,
+		PartyID: "synthetic-payer", AmountUGX: 20000, LabCollection: true,
+	})
+	if err != nil || early.Status != StatusFailed {
+		t.Fatalf("PIN retry before the 5-minute wait: %+v %v", early, err)
+	}
+	if sim.SubmitCalls != 1 {
+		t.Fatalf("PIN retry submitted before the schedule: submits=%d", sim.SubmitCalls)
+	}
+	now := rec.LastAttemptAt.Add(5 * time.Minute)
+	eng.now = func() time.Time { return now }
 	retry, _, err := eng.Execute(Request{
 		Reference: "COL-PIN-1", Direction: DirectionCollection, Capability: CapAggregatorPIN,
 		PartyID: "synthetic-payer", AmountUGX: 20000, LabCollection: true,
@@ -229,7 +242,7 @@ func TestFeeVATMathAndHybridPlanning(t *testing.T) {
 		t.Fatalf("pesapal = %+v %v", pp, err)
 	}
 	direct, err := QuoteWorkflow(5000, WorkflowDirectMoMo, rails)
-	if err != nil || direct.FeeUGX != 1000 || direct.VATUGX != 180 {
+	if err != nil || direct.FeeUGX != 1000 || direct.VATUGX != 180 || direct.EffectiveBps != 2360 {
 		t.Fatalf("direct fee = %+v %v", direct, err)
 	}
 	man, err := QuoteWorkflow(100000, WorkflowMandateTelco, rails)
@@ -448,5 +461,71 @@ func TestPendingQueryErrorKeepsFirstSubmitPath(t *testing.T) {
 	}
 	if sim.SubmitCalls != 1 {
 		t.Fatalf("submits=%d, want 1", sim.SubmitCalls)
+	}
+}
+
+func TestPendingRecoveryRecordsProviderAttempt(t *testing.T) {
+	led := NewMemoryLedger()
+	sim := NewSimulator()
+	eng := &Engine{Rails: LabDefaults(), Ledger: led, Provider: sim, LabDirect: true}
+	if err := led.Persist(Record{
+		Reference: "PAY-PEND-FAIL", Direction: DirectionPayout, Workflow: WorkflowDirectMoMo,
+		Network: NetworkMTN, PartyID: "synthetic-vht", AmountUGX: 5000, Status: StatusPending,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sim.byRef["PAY-PEND-FAIL"] = Record{
+		Reference: "PAY-PEND-FAIL", PartyID: "synthetic-vht", AmountUGX: 5000, Status: StatusFailed, Attempts: 1,
+	}
+	rec, _, err := eng.Execute(Request{
+		Reference: "PAY-PEND-FAIL", Direction: DirectionPayout, Network: NetworkMTN,
+		PartyID: "synthetic-vht", AmountUGX: 5000,
+	})
+	if err != nil || rec.Status != StatusFailed || rec.Attempts != 1 || rec.ManualQueue {
+		t.Fatalf("pending recovery skipped the first failed attempt: %+v %v", rec, err)
+	}
+}
+
+type submitErrorOnce struct {
+	inner *Simulator
+	fail  bool
+}
+
+func (s *submitErrorOnce) Submit(req Request) (Status, error) {
+	if s.fail {
+		s.fail = false
+		return "", errors.New("provider rejected before accept")
+	}
+	return s.inner.Submit(req)
+}
+
+func (s *submitErrorOnce) Query(ref string) (Status, error) {
+	return s.inner.Query(ref)
+}
+
+func TestSubmitErrorThenUnknownReferenceRecovers(t *testing.T) {
+	sim := NewSimulator()
+	prov := &submitErrorOnce{inner: sim, fail: true}
+	eng := &Engine{Rails: LabDefaults(), Ledger: NewMemoryLedger(), Provider: prov, LabDirect: true}
+	req := Request{
+		Reference: "PAY-NOREC", Direction: DirectionPayout, Network: NetworkMTN,
+		PartyID: "synthetic-vht", AmountUGX: 5000,
+	}
+	if _, _, err := eng.Execute(req); err == nil {
+		t.Fatal("submit error accepted")
+	}
+	got, ok := eng.Ledger.Get("PAY-NOREC")
+	if !ok || got.Status != StatusUnknown || got.Attempts != 1 {
+		t.Fatalf("after submit error: %+v", got)
+	}
+	if sim.SubmitCalls != 0 {
+		t.Fatalf("failed submit stored a provider record: submits=%d", sim.SubmitCalls)
+	}
+	rec, _, err := eng.Execute(req)
+	if err != nil || rec.Status != StatusSucceeded {
+		t.Fatalf("recovery after missing provider record: %+v %v", rec, err)
+	}
+	if sim.SubmitCalls != 1 {
+		t.Fatalf("recovery submits=%d, want 1", sim.SubmitCalls)
 	}
 }

@@ -142,8 +142,8 @@ func (p PaymentPlanning) Validate() error {
 	if p.PINFailBps < 3000 || p.PINFailBps > 4000 {
 		return errors.New("financing: PIN fail planning band is 30-40%")
 	}
-	if p.SMSLinkFailBps < 4000 && !p.TelcoDeductionWritten {
-		return errors.New("financing: SMS+link fail is at least 40% without a written deduction method")
+	if p.SMSLinkFailBps < 4000 {
+		return errors.New("financing: SMS+link fail is at least 40%")
 	}
 	if p.IRAClassification == "" || p.IRAClassification == "insurance" {
 		return errors.New("financing: IRA classification is a legal gate")
@@ -153,6 +153,16 @@ func (p PaymentPlanning) Validate() error {
 	}
 	if p.HybridMandateShareBps < 0 || p.HybridPINShareBps < 0 || p.HybridMandateShareBps+p.HybridPINShareBps != 10000 {
 		return errors.New("financing: hybrid shares must sum to 100%")
+	}
+	for _, bps := range []int64{
+		p.VATOnProviderFeeBps, p.SautiServiceVATBps, p.SautiServiceVATUpsideBps,
+		p.FlutterwaveFeeBps, p.PesapalFeeBps, p.PINFailBps, p.MandateCompletionBps,
+		p.MandateFeeBps, p.MandateCollectFailBps, p.SMSLinkFailBps,
+		p.HybridMandateShareBps, p.HybridPINShareBps,
+	} {
+		if bps < 0 || bps > 10000 {
+			return errors.New("financing: planning rates must stay between 0 and 100%")
+		}
 	}
 	return nil
 }

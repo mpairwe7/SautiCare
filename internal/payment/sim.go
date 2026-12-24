@@ -65,6 +65,15 @@ func (s *Simulator) Disburse(p Payout) (Payout, error) {
 	if looksLikePhone(p.Reference) || looksLikePhone(p.ResponderID) {
 		return Payout{}, fmt.Errorf("payment: payload must not carry a phone number")
 	}
+	s.mu.Lock()
+	if existing, ok := s.byRef[p.Reference]; ok {
+		s.mu.Unlock()
+		if existing.PartyID != p.ResponderID || existing.AmountUGX != p.AmountUGX {
+			return Payout{}, fmt.Errorf("payment: reference %q does not match the stored payment", p.Reference)
+		}
+		return Payout{Reference: existing.Reference, ResponderID: existing.PartyID, AmountUGX: existing.AmountUGX, Status: existing.Status, Attempts: existing.Attempts}, nil
+	}
+	s.mu.Unlock()
 	st, err := s.Submit(Request{
 		Reference: p.Reference,
 		Direction: DirectionPayout,
@@ -88,6 +97,7 @@ func (s *Simulator) Submit(req Request) (Status, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	attempts := 1
 	if existing, ok := s.byRef[req.Reference]; ok {
 		if existing.PartyID != req.PartyID || existing.AmountUGX != req.AmountUGX || (req.Direction != "" && existing.Direction != req.Direction) || existing.Network != req.Network {
 			return "", fmt.Errorf("payment: reference %q does not match the stored payment", req.Reference)
@@ -98,6 +108,7 @@ func (s *Simulator) Submit(req Request) (Status, error) {
 			// reference, never re-sent. Succeeded stays idempotent.
 			return existing.Status, nil
 		}
+		attempts = existing.Attempts + 1
 	}
 	s.SubmitCalls++
 	st := StatusSucceeded
@@ -116,7 +127,7 @@ func (s *Simulator) Submit(req Request) (Status, error) {
 				if s.forceMandateIncomplete {
 					st = StatusFailed
 				}
-			} else if s.forceSMSLinkFail || !req.MandateActive {
+			} else {
 				// No real mandate: SMS+payment-link fails. Auto-debit is never faked.
 				st = StatusFailed
 			}
@@ -130,7 +141,7 @@ func (s *Simulator) Submit(req Request) (Status, error) {
 		PartyID:   req.PartyID,
 		AmountUGX: req.AmountUGX,
 		Status:    st,
-		Attempts:  1,
+		Attempts:  attempts,
 	}
 	return st, nil
 }

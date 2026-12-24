@@ -3,6 +3,7 @@ package payment
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -21,16 +22,17 @@ type Request struct {
 
 // Record is the persisted payment state. Payload fields stay minimal.
 type Record struct {
-	Reference    string
-	Direction    Direction
-	Workflow     WorkflowKind
-	Network      Network
-	PartyID      string
-	AmountUGX    int64
-	Status       Status
-	Attempts     int
-	ManualQueue  bool
-	ReminderSent bool
+	Reference     string
+	Direction     Direction
+	Workflow      WorkflowKind
+	Network       Network
+	PartyID       string
+	AmountUGX     int64
+	Status        Status
+	Attempts      int
+	ManualQueue   bool
+	ReminderSent  bool
+	LastAttemptAt time.Time
 }
 
 // AuditEvent is a metrics/audit row with no phone number.

@@ -61,4 +61,16 @@ func TestPaymentPlanningAssumptionsStayOffRuntime(t *testing.T) {
 	if err := p.Validate(); err == nil {
 		t.Fatal("hybrid shares totalling 105% accepted")
 	}
+	p.HybridMandateShareBps = 7000
+	p.HybridPINShareBps = 3000
+	p.MandateCollectFailBps = 20000
+	if err := p.Validate(); err == nil {
+		t.Fatal("150% mandate collect-fail planning rate accepted")
+	}
+	p.MandateCollectFailBps = 1100
+	p.TelcoDeductionWritten = true
+	p.SMSLinkFailBps = 3000
+	if err := p.Validate(); err == nil {
+		t.Fatal("SMS+link fail below 40% accepted after a written deduction")
+	}
 }

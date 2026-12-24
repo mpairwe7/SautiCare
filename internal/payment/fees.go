@@ -86,7 +86,16 @@ func QuoteFlatFee(amount, feeUGX, vatBps int64, wf WorkflowKind) (FeeQuote, erro
 	if err != nil {
 		return FeeQuote{}, err
 	}
-	return FeeQuote{AmountUGX: amount, FeeUGX: feeUGX, VATUGX: vat, TotalCostUGX: feeUGX + vat, Workflow: wf}, nil
+	total := feeUGX + vat
+	var eff int64
+	if total > 0 {
+		prod, merr := checkedMul(total, bpsDenom)
+		if merr != nil {
+			return FeeQuote{}, merr
+		}
+		eff = prod / amount
+	}
+	return FeeQuote{AmountUGX: amount, FeeUGX: feeUGX, VATUGX: vat, TotalCostUGX: total, EffectiveBps: eff, Workflow: wf}, nil
 }
 
 // QuoteWorkflow returns the operational fee quote for one attempt.

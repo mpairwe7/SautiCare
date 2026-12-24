@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 )
 
 // Provider is a payment rail adapter. Lab uses the simulator. Production
@@ -27,6 +28,14 @@ type Engine struct {
 	Ledger    Ledger
 	Provider  Provider
 	LabDirect bool
+	now       func() time.Time
+}
+
+func (e *Engine) clock() time.Time {
+	if e.now != nil {
+		return e.now()
+	}
+	return time.Now()
 }
 
 // NewLabEngine returns a lab engine with the in-memory ledger and simulator.
@@ -106,6 +115,12 @@ func (e *Engine) settleExisting(existing Record, req Request) (Record, AuditEven
 				return existing, AuditFrom(existing), err
 			}
 			existing.Status = st
+			if existing.Attempts == 0 {
+				existing.Attempts = 1
+			}
+			if existing.LastAttemptAt.IsZero() {
+				existing.LastAttemptAt = e.clock()
+			}
 			if uerr := e.Ledger.Update(existing); uerr != nil {
 				return existing, AuditFrom(existing), uerr
 			}
@@ -113,14 +128,38 @@ func (e *Engine) settleExisting(existing Record, req Request) (Record, AuditEven
 		}
 		return e.query(existing)
 	case StatusUnknown:
-		return e.query(existing)
+		st, err := e.Provider.Query(existing.Reference)
+		if errors.Is(err, ErrUnknownReference) {
+			// The provider has no record of this reference, so the stored
+			// instruction was never accepted. Recover by submitting once.
+			return e.submit(existing, req)
+		}
+		if err != nil {
+			existing.Status = StatusUnknown
+			_ = e.Ledger.Update(existing)
+			return existing, AuditFrom(existing), err
+		}
+		existing.Status = st
+		if st == StatusUnknown {
+			if _, ok := NextRetry(existing.Attempts); !ok {
+				existing.ManualQueue = true
+			}
+		}
+		if uerr := e.Ledger.Update(existing); uerr != nil {
+			return existing, AuditFrom(existing), uerr
+		}
+		return existing, AuditFrom(existing), nil
 	case StatusFailed:
 		if existing.ManualQueue {
 			return existing, AuditFrom(existing), nil
 		}
-		if _, ok := NextRetry(existing.Attempts); !ok {
+		wait, ok := NextRetry(existing.Attempts)
+		if !ok {
 			existing.ManualQueue = true
 			_ = e.Ledger.Update(existing)
+			return existing, AuditFrom(existing), nil
+		}
+		if !existing.LastAttemptAt.IsZero() && e.clock().Before(existing.LastAttemptAt.Add(wait)) {
 			return existing, AuditFrom(existing), nil
 		}
 		return e.submit(existing, req)
@@ -132,6 +171,7 @@ func (e *Engine) settleExisting(existing Record, req Request) (Record, AuditEven
 func (e *Engine) submit(rec Record, req Request) (Record, AuditEvent, error) {
 	st, err := e.Provider.Submit(req)
 	rec.Attempts++
+	rec.LastAttemptAt = e.clock()
 	if err != nil || st == StatusUnknown || st == "" {
 		rec.Status = StatusUnknown
 		if uerr := e.Ledger.Update(rec); uerr != nil {
@@ -173,8 +213,7 @@ func (e *Engine) query(rec Record) (Record, AuditEvent, error) {
 	return rec, AuditFrom(rec), nil
 }
 
-// Reconcile queries every open reference. It never issues a second
-// disbursement for the same reference.
+// sameInstruction reports whether a retry matches the stored payment.
 func sameInstruction(rec Record, req Request) error {
 	dir := req.Direction
 	if dir == "" {
@@ -192,6 +231,8 @@ func sameInstruction(rec Record, req Request) error {
 	return nil
 }
 
+// Reconcile queries every open reference. It never issues a second
+// disbursement for the same reference.
 func (e *Engine) Reconcile() ([]Discrepancy, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
