@@ -199,6 +199,6 @@ PR 31 merged as `58bd77241d93372f80f9b30a95c808f55ab8669b` (head `155b16226248d3
 
 | Capability / invariant | Proof |
 |---|---|
-| A stored payout reference rejects a changed party, amount, network or empty network (PR 32 review fixes) | `internal/payment/workflow_test.go::TestExistingReferenceRejectsChangedPayment` |
-| Payment-rail file matches lab defaults; collection runtime on is refused | `internal/payment/workflow_test.go::TestLabDefaultsMatchRepositoryFile`, `cmd/payments/main_test.go::TestRunRefusesCollectionRuntime` |
+| A stored payout reference rejects a retry that changes party and amount together, a changed network, or an empty network (PR 32 review fixes) | `internal/payment/workflow_test.go::TestExistingReferenceRejectsChangedPayment` |
+| Payment-rail file matches lab defaults for Flutterwave/Pesapal fee bps, 18% VAT base and 0% upside, collection runtime off, telco deduction unwritten, aggregator auto-debit off, PIN-fail at least 30%, SMS-link fail at least 40%, mandate completion 65% and an empty egress allowlist; collection runtime on is refused | `internal/payment/workflow_test.go::TestLabDefaultsMatchRepositoryFile`, `cmd/payments/main_test.go::TestRunRefusesCollectionRuntime` |
 | Pending Tool 2 codes stay placeholders; clinical wording is not invented (ADR-0058) | `internal/field/field_test.go::TestPendingTool2CodesArePlaceholders` |
