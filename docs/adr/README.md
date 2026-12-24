@@ -59,3 +59,5 @@ Each record has the mandatory sections *Context and Problem Statement*, *Decisio
 | [ADR-0059](ADR-0059-payment-rails-payouts-and-planning-assumptions.md) | Three payment rails (direct MoMo, aggregator PIN, mandate/telco); payout-first runtime; collection and VAT/IRA figures stay planning assumptions | Accepted | 2026-12-24 |
 
 ADR-0030 to ADR-0038 are reserved by the M3 and UX-hardening plans (`docs/superpowers/plans/`).
+
+ADR-0058 landed with [PR 31](https://github.com/mpairwe7/SautiCare/pull/31) (merge `58bd77241d93372f80f9b30a95c808f55ab8669b`). ADR-0059 landed with [PR 32](https://github.com/mpairwe7/SautiCare/pull/32) (merge `7405f3f86d3b0d0d3cf46362ad1f5264bf13cc89`). Accepted records are not edited after merge; confirming tests, `main` CI and remaining production gates are in [`docs/reference/post-merge-pr31-pr32.md`](../reference/post-merge-pr31-pr32.md).

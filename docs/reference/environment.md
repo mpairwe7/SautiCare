@@ -65,4 +65,4 @@ Processes read deployment settings from the environment (12-factor), so a later 
 | `SAUTI_ASR_WHISPER_BIN` | asr-sidecar | whisper.cpp CLI used when `SAUTI_ASR_ENGINE=whisper` | `whisper-cli` |
 | `SAUTI_ASR_ENGINE` | asr-sidecar | `whisper` or `stub` (stub is DEV/TEST wiring only) | `whisper` |
 | `SAUTI_ASR_TIMEOUT` | asr-sidecar | per-request timeout; independent of the 3 s ARI operation budget. Warm-up uses at least the default 8 s budget when this value is shorter | `8s` |
-| `SAUTI_PAYMENT_RAILS` | payments | optional path to `config/payment_rails.yaml`; lab defaults apply when unset. Production still refuses without OpenBao and live credentials | — |
+| `SAUTI_PAYMENT_RAILS` | payments | optional path to `config/payment_rails.yaml`; lab defaults apply when unset. Production still refuses without OpenBao and live credentials. Collection runtime stays off; callers are never charged ([ADR-0059](../adr/ADR-0059-payment-rails-payouts-and-planning-assumptions.md), [post-merge record](post-merge-pr31-pr32.md)) | — |
