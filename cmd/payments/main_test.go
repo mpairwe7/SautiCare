@@ -19,3 +19,12 @@ func TestRunLabSimulator(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRunRefusesCollectionRuntime(t *testing.T) {
+	t.Setenv("SAUTI_ENV", "test")
+	t.Setenv("SAUTI_PAYMENT_RAILS", "testdata/collection_on.yaml")
+	err := run()
+	if err == nil || !strings.Contains(err.Error(), "collection runtime") {
+		t.Fatalf("collection runtime = %v", err)
+	}
+}

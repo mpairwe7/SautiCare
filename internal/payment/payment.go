@@ -1,7 +1,7 @@
 // Package payment is the payout bounded context: a closed status taxonomy
-// including unknown, and a lab simulator. Live MTN MoMo and Airtel Money
-// credentials are not used here. Production refuses to start without a real
-// provider and OpenBao keys (ADR-0057).
+// including unknown, three payment rails, and a lab simulator. Live MTN
+// MoMo and Airtel Money credentials are not used here. Production refuses
+// to start without a real provider and OpenBao keys (ADR-0057, ADR-0059).
 package payment
 
 import (
