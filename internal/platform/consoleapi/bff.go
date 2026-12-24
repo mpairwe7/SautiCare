@@ -333,6 +333,20 @@ func (b *bff) handleCallback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "session error", http.StatusInternalServerError)
 		return
 	}
+	if err := b.cfg.OIDC.CheckAuthorizationIssuer(r.Context(), r.URL.Query().Get("iss")); err != nil {
+		if b.metrics != nil {
+			b.metrics.authFailures.Add(1)
+		}
+		http.Error(w, "authentication failed", http.StatusUnauthorized)
+		return
+	}
+	if r.URL.Query().Get("access_token") != "" || r.URL.Query().Get("id_token") != "" {
+		if b.metrics != nil {
+			b.metrics.authFailures.Add(1)
+		}
+		http.Error(w, "implicit or hybrid responses are refused", http.StatusUnauthorized)
+		return
+	}
 	if r.URL.Query().Get("error") != "" {
 		http.Error(w, "authentication cancelled or denied", http.StatusUnauthorized)
 		return

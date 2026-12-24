@@ -48,4 +48,7 @@ Escalate persistent `op.reveal_log` failures, `SautiConsolePhoneRevealBurst`, su
 - [ADR-0049](../adr/ADR-0049-console-api-connect-v2-oidc-bff-and-m5-workflows.md)
 - [ADR-0050](../adr/ADR-0050-coordinator-console-typescript-7-1-react-19-web-app.md)
 - [ADR-0051](../adr/ADR-0051-console-m5-enterprise-hardening-and-boardhub.md)
+- [ADR-0060](../adr/ADR-0060-production-oidc-openbao-console-login.md)
+- [Production console OIDC login](console-production-oidc.md)
+- [OpenBao keys for console-api](openbao-console-keys.md)
 - [API reference](../reference/api.md)

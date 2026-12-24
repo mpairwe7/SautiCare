@@ -84,6 +84,9 @@ func TestOIDCVerifyAndPKCE(t *testing.T) {
 	if err != nil || authURL == "" {
 		t.Fatalf("auth URL failed: %v", err)
 	}
+	if !containsAll(authURL, "code_challenge_method=S256", "response_type=code") || strings.Contains(authURL, "code_challenge_method=plain") {
+		t.Fatalf("auth URL must use PKCE S256 code flow: %q", authURL)
+	}
 	stepUpURL, err := v.AuthorizationURL(context.Background(), "st1", "nc1", pkce, true)
 	if err != nil || !containsAll(stepUpURL, "prompt=login", "max_age=0") {
 		t.Fatalf("step-up auth URL missing prompt=login/max_age=0: %q err=%v", stepUpURL, err)
@@ -296,6 +299,9 @@ func TestOIDCHardeningAZPMFAMultiRoleAndLogout(t *testing.T) {
 	if satisfiesMFA("", []string{"pwd", "user"}, nil) || satisfiesMFA("", []string{"hwk", "user"}, nil) {
 		t.Fatal("user presence test must not count as a second MFA factor")
 	}
+	if satisfiesMFA("", []string{"pwd", "sms"}, nil) || satisfiesMFA("", []string{"pwd", "tel"}, nil) {
+		t.Fatal("PSTN SMS/voice must not satisfy AAL2 MFA")
+	}
 	if !satisfiesMFA("", []string{"mfa"}, nil) {
 		t.Fatal("explicit mfa claim must satisfy MFA")
 	}
@@ -304,6 +310,69 @@ func TestOIDCHardeningAZPMFAMultiRoleAndLogout(t *testing.T) {
 	}
 	if _, err := v.VerifyLogoutToken(context.Background(), bclWithNonce); err == nil {
 		t.Fatal("expected logout_token with nonce rejection")
+	}
+	bclWrongTyp := signES256(t, priv,
+		map[string]string{"alg": "ES256", "typ": "JWT", "kid": "k1"},
+		map[string]any{
+			"iss": srv.URL, "sub": "u1", "aud": "sauti-console", "iat": now.Unix(), "jti": "l3", "sid": "sid-99",
+			"events": map[string]any{backchannelLogoutEvent: map[string]any{}},
+		})
+	if _, err := v.VerifyLogoutToken(context.Background(), bclWrongTyp); err == nil {
+		t.Fatal("expected rejection for logout_token without typ logout+jwt")
+	}
+}
+
+func TestOIDCRefusesPlainPKCEAndMismatchedAuthzIss(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(Discovery{
+			Issuer:                        srv.URL,
+			AuthorizationEndpoint:         srv.URL + "/auth",
+			TokenEndpoint:                 srv.URL + "/token",
+			JWKSURI:                       srv.URL + "/jwks",
+			CodeChallengeMethodsSupported: []string{"plain"},
+			AuthorizationResponseIssParameterSupported: true,
+		})
+	}))
+	defer srv.Close()
+	v, err := NewVerifier(Config{
+		Issuer: srv.URL, ClientID: "sauti-console", RedirectURI: "http://localhost:8080/auth/callback",
+		AllowInsecureHTTP: true, RequirePKCES256: true, RequireAuthzIss: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.Discover(context.Background()); err == nil {
+		t.Fatal("expected discovery without S256 to fail")
+	}
+
+	var okSrv *httptest.Server
+	okSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(Discovery{
+			Issuer:                        okSrv.URL,
+			AuthorizationEndpoint:         okSrv.URL + "/auth",
+			TokenEndpoint:                 okSrv.URL + "/token",
+			JWKSURI:                       okSrv.URL + "/jwks",
+			CodeChallengeMethodsSupported: []string{"S256"},
+			AuthorizationResponseIssParameterSupported: true,
+		})
+	}))
+	defer okSrv.Close()
+	ok, err := NewVerifier(Config{
+		Issuer: okSrv.URL, ClientID: "sauti-console", RedirectURI: "http://localhost:8080/auth/callback",
+		AllowInsecureHTTP: true, RequirePKCES256: true, RequireAuthzIss: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ok.CheckAuthorizationIssuer(context.Background(), ""); err == nil {
+		t.Fatal("expected missing iss rejection when required")
+	}
+	if err := ok.CheckAuthorizationIssuer(context.Background(), "https://evil.example"); err == nil {
+		t.Fatal("expected mismatched iss rejection")
+	}
+	if err := ok.CheckAuthorizationIssuer(context.Background(), okSrv.URL); err != nil {
+		t.Fatal(err)
 	}
 }
 

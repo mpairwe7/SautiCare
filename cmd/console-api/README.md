@@ -25,4 +25,4 @@ export SAUTI_CONSOLE_DEV_AUTH=true
 go run ./cmd/console-api
 ```
 
-`SAUTI_CONSOLE_DEV_AUTH=true` is refused in production. Production sign-in needs a configured OIDC issuer; that is not part of the local demo. The Vite dev server proxies to `SAUTI_CONSOLE_API_URL` (see [`web/console/README.md`](../../web/console/README.md)).
+`SAUTI_CONSOLE_DEV_AUTH=true` is refused in production. Production sign-in needs a real HTTPS OIDC issuer, client secret, MFA and OpenBao; that is not part of the local demo. This repository still refuses `SAUTI_ENV=production` while protocol content is pending ([ADR-0060](../../docs/adr/ADR-0060-production-oidc-openbao-console-login.md)). The Vite dev server proxies to `SAUTI_CONSOLE_API_URL` (see [`web/console/README.md`](../../web/console/README.md)).

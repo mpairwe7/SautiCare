@@ -715,6 +715,84 @@ func TestOIDCCallbackRejectsMissingTxBindingCookie(t *testing.T) {
 	}
 }
 
+func TestOIDCCallbackRejectsMixupIssAndImplicitTokens(t *testing.T) {
+	var idp *httptest.Server
+	idp = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(oidc.Discovery{
+			Issuer:                idp.URL,
+			AuthorizationEndpoint: idp.URL + "/auth",
+			TokenEndpoint:         idp.URL + "/token",
+			JWKSURI:               idp.URL + "/jwks",
+			AuthorizationResponseIssParameterSupported: true,
+		})
+	}))
+	defer idp.Close()
+
+	verifier, err := oidc.NewVerifier(oidc.Config{
+		Issuer:            idp.URL,
+		ClientID:          "sauti-console",
+		RedirectURI:       "http://127.0.0.1/auth/callback",
+		AllowInsecureHTTP: true,
+		RequireAuthzIss:   true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHandler(ServerConfig{Store: newFakeStore(), OIDC: verifier})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	noRedir := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	loginResp, err := noRedir.Get(srv.URL + "/auth/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = loginResp.Body.Close()
+	loc := loginResp.Header.Get("Location")
+	var state string
+	for _, part := range strings.Split(strings.SplitN(loc, "?", 2)[1], "&") {
+		if after, ok := strings.CutPrefix(part, "state="); ok {
+			state = after
+		}
+	}
+	if state == "" {
+		t.Fatal("missing state in redirect URL")
+	}
+
+	mixup, err := http.Get(srv.URL + "/auth/callback?state=" + state + "&code=abc&iss=https://evil.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = mixup.Body.Close()
+	if mixup.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 mix-up iss rejection, got %d", mixup.StatusCode)
+	}
+
+	loginResp2, err := noRedir.Get(srv.URL + "/auth/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = loginResp2.Body.Close()
+	loc2 := loginResp2.Header.Get("Location")
+	state = ""
+	for _, part := range strings.Split(strings.SplitN(loc2, "?", 2)[1], "&") {
+		if after, ok := strings.CutPrefix(part, "state="); ok {
+			state = after
+		}
+	}
+	implicit, err := http.Get(srv.URL + "/auth/callback?state=" + state + "&access_token=stolen&iss=" + url.QueryEscape(idp.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = implicit.Body.Close()
+	if implicit.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 implicit token rejection, got %d", implicit.StatusCode)
+	}
+}
+
 type expiringLookupStore struct {
 	*fakeStore
 	mu    sync.Mutex

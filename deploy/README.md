@@ -4,6 +4,7 @@ Deployment templates and P0 infrastructure-as-code home (`docs/superpowers/plans
 
 Present:
 - `console-api/`: multi-stage distroless non-root `Dockerfile` and HTTP/2 unbuffered streaming `nginx-console.conf` template for `cmd/console-api` and `web/console/`.
+- `idp/`: not-live Keycloak and OpenBao operator templates for a future HTTPS issuer and key store ([ADR-0060](../docs/adr/ADR-0060-production-oidc-openbao-console-login.md)).
 
 Planned for P0 hosts in Uganda:
 - `ansible/`: the Ansible roles for every host and process;

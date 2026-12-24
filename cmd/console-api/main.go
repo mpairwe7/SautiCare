@@ -21,11 +21,15 @@
 //	SAUTI_STEP_UP_MAX_AGE       max auth_time age for RevealCallerPhone / SuspendDispatch (default 15m in OIDC mode, 0 in dev)
 //	SAUTI_OIDC_ISSUER           OIDC issuer URL (https required in production)
 //	SAUTI_OIDC_CLIENT_ID        OIDC client ID
-//	SAUTI_OIDC_CLIENT_SECRET    optional OIDC confidential client secret
+//	SAUTI_OIDC_CLIENT_SECRET    OIDC confidential client secret (required in production)
 //	SAUTI_OIDC_REDIRECT_URI     OIDC redirect URI ending in /auth/callback
 //	SAUTI_OIDC_POST_LOGOUT_URI  optional RP-Initiated Logout redirect URI
-//	SAUTI_OIDC_REQUIRE_MFA      true to require AAL2+ MFA AMR/ACR claims on ID tokens
+//	SAUTI_OIDC_REQUIRE_MFA      true to require AAL2+ MFA AMR/ACR claims on ID tokens (always on in production)
 //	SAUTI_DPOP_ENABLED          true to verify optional RFC 9449 DPoP proofs
+//	SAUTI_OPENBAO_ADDR          production OpenBao HTTPS address
+//	SAUTI_OPENBAO_TOKEN         production OpenBao token (or AppRole role/secret)
+//	SAUTI_OPENBAO_ROLE_ID       production AppRole role_id
+//	SAUTI_OPENBAO_SECRET_ID     production AppRole secret_id
 package main
 
 import (
@@ -56,6 +60,7 @@ import (
 	"sautihealth.com/sauti/internal/platform/metrics"
 	"sautihealth.com/sauti/internal/platform/obshttp"
 	"sautihealth.com/sauti/internal/platform/oidc"
+	"sautihealth.com/sauti/internal/platform/openbao"
 	"sautihealth.com/sauti/internal/platform/pg"
 	"sautihealth.com/sauti/internal/platform/pg/opstore"
 )
@@ -92,7 +97,9 @@ func run(log *slog.Logger) error {
 		if err := checkProductionOIDC(); err != nil {
 			return err
 		}
-		return errors.New("console-api: production key provider (OpenBao) arrives in P0; refusing to start")
+		if err := checkProductionOpenBao(); err != nil {
+			return err
+		}
 	}
 
 	dsn, err := env.Required("SAUTI_OP_DSN")
@@ -129,9 +136,22 @@ func run(log *slog.Logger) error {
 		roPing = func(c context.Context) error { return roPool.Ping(c) }
 	}
 
-	keys, err := devkeys.Open(env.Default("SAUTI_DEVKEYS_DIR", ".devkeys"), senv)
-	if err != nil {
-		return err
+	var keys crypto.KeyProvider
+	if senv == "production" {
+		bao, err := openbao.OpenProduction(ctx)
+		if err != nil {
+			return err
+		}
+		if _, err := bao.Current(ctx, crypto.ClassIdentifiers); err != nil {
+			return fmt.Errorf("console-api: OpenBao identifiers key: %w", err)
+		}
+		keys = bao
+	} else {
+		dev, err := devkeys.Open(env.Default("SAUTI_DEVKEYS_DIR", ".devkeys"), senv)
+		if err != nil {
+			return err
+		}
+		keys = dev
 	}
 	envCrypto := crypto.NewEnvelope(keys, rand.Reader)
 
@@ -185,9 +205,16 @@ func run(log *slog.Logger) error {
 			AllowedACRs:           env.List("SAUTI_OIDC_ALLOWED_ACRS"),
 			HTTPClient:            egress.NewClient(allowHosts, 10*time.Second),
 			AllowInsecureHTTP:     senv != "production",
+			RequireAuthzIss:       senv == "production",
+			RequirePKCES256:       senv == "production",
 		})
 		if err != nil {
 			return err
+		}
+		if senv == "production" {
+			if _, err := verifier.Discover(ctx); err != nil {
+				return fmt.Errorf("console-api: production OIDC discovery failed: %w", err)
+			}
 		}
 	}
 
@@ -197,6 +224,9 @@ func run(log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+	}
+	if senv == "production" && verifier == nil {
+		return errors.New("console-api: production requires SAUTI_OIDC_ISSUER")
 	}
 	if verifier == nil && devAuth == nil {
 		return errors.New("console-api: configure SAUTI_OIDC_ISSUER or SAUTI_CONSOLE_DEV_AUTH=true (dev/test only)")
