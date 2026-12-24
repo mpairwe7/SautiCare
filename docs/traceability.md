@@ -1,6 +1,6 @@
 # Traceability matrix
 
-**Type:** Reference (Diátaxis) · **Last updated:** 2026-12-24 (payment rails, ADR-0059) · **Checked by:** `python3 -m tools.freshness --check` (every test pointer must name a test function that exists)
+**Type:** Reference (Diátaxis) · **Last updated:** 2026-12-24 (PR 31 and PR 32 post-merge record) · **Checked by:** `python3 -m tools.freshness --check` (every test pointer must name a test function that exists)
 
 This matrix maps each policy requirement (MVP stack doc, 15 requirements), each of the 14 hard constraints (Build Prompt §3) and each of the 17 scenarios (Build Prompt §16) to the automated test or drill that proves it.
 
@@ -192,3 +192,13 @@ The demo (`cmd/demo`, a Hugging Face Space) runs the real services on synthetic 
 | Consent-gated lab export, retention destruction log, independent landmark harness, production OIDC lab-host refuse (ADR-0058) | `internal/pseudonymiser/export_test.go::TestExportRequiresConsentAndDropsIdentifiers`, `internal/retention/schedule_test.go::TestApplyWritesACodedDestructionLog`, `internal/assist/landmark_eval_test.go::TestScoreLandmarksCountsHitsMissesAndKeypad`, `cmd/console-api/prod_test.go::TestCheckProductionOIDC` |
 | Observed-only HTA unit-cost evaluator (zero caller fee), server-side blended `FundingSource` attribution and strict RBF verification gates (corroborated arrival + audit ref + `T7`) (ADR-0048) | `internal/financing/financing_test.go::TestLoadRepositoryCostRates`, `internal/financing/financing_test.go::TestEvaluateUnitCostsAndFundingSourceAttribution`, `internal/financing/financing_test.go::TestBuildRBFClaimPackEnforcesVerificationGates`, `cmd/sautictl/report_test.go::TestReportFinancingCommand` |
 | Three payment rails, persist-before-call, PIN/mandate failure handling, 18% VAT planning base case, collection runtime off (ADR-0059) | `internal/payment/workflow_test.go::TestDirectMoMoPayoutPersistsBeforeProvider`, `internal/payment/workflow_test.go::TestPendingCrashBeforeSubmitQueriesThenSendsOnce`, `internal/payment/workflow_test.go::TestPINAndMandatePersistFailureNeverCallsProvider`, `internal/payment/workflow_test.go::TestAggregatorPINFailureReminderNoAutoDebit`, `internal/payment/workflow_test.go::TestMandateDropOffAndSMSLinkNoFakeDebit`, `internal/payment/workflow_test.go::TestFeeVATMathAndHybridPlanning`, `internal/payment/workflow_test.go::TestCollectionRuntimeStaysOff`, `internal/payment/workflow_test.go::TestRailsRejectSilentZeroVATAndFakeAutoDebit`, `internal/payment/payment_test.go::TestUnknownDisburseIsNotResent`, `internal/financing/planning_test.go::TestPaymentPlanningAssumptionsStayOffRuntime`, `cmd/payments/main_test.go::TestRunRefusesProduction` |
+
+## Post-merge record (PR 31 and PR 32)
+
+PR 31 merged as `58bd77241d93372f80f9b30a95c808f55ab8669b` (head `155b16226248d3d495209f5218c001acbbe619ab`). PR 32 merged as `7405f3f86d3b0d0d3cf46362ad1f5264bf13cc89` (head `ebbd9dde24e7f81bc540676eb604141b6a4fcac5`). `main` CI passed on both merge commits. Callers are never charged, collection runtime stays off, `speech_assist` stays false, and production remains fail-closed. Merge SHAs, CI evidence, confirming tests and remaining production gates are in [`docs/reference/post-merge-pr31-pr32.md`](reference/post-merge-pr31-pr32.md). This matrix does not mark the system production-ready.
+
+| Capability / invariant | Proof |
+|---|---|
+| A stored payout reference rejects a changed party, amount, network or empty network (PR 32 review fixes) | `internal/payment/workflow_test.go::TestExistingReferenceRejectsChangedPayment` |
+| Payment-rail file matches lab defaults; collection runtime on is refused | `internal/payment/workflow_test.go::TestLabDefaultsMatchRepositoryFile`, `cmd/payments/main_test.go::TestRunRefusesCollectionRuntime` |
+| Pending Tool 2 codes stay placeholders; clinical wording is not invented (ADR-0058) | `internal/field/field_test.go::TestPendingTool2CodesArePlaceholders` |

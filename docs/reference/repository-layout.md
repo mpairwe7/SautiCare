@@ -50,7 +50,7 @@ The test fails when a present or planned path is not a directory, or when a top-
 | `tests/` USSD simulator | `internal/platform/sim/` | deviation | Moves to `tests/` in Phase B. Open pull requests import it, so it stays until they merge |
 | `tests/` load | `tests/load/` | present | M7 synthetic load scaffolding (200 sessions / 50 incidents); not a production-hardware run |
 | `tests/` drills | `tests/drills/` | present | M7 ledger/projection drill scaffolding; real-hardware runs wait for P0 (phase 9) |
-| Docs | `docs/adr/`, `docs/runbooks/` | present | Decision records and runbooks; the requirement-to-test map is [`docs/traceability.md`](../traceability.md) |
+| Docs | `docs/adr/`, `docs/runbooks/` | present | Decision records and runbooks; the requirement-to-test map is [`docs/traceability.md`](../traceability.md); merge SHAs and remaining gates after PR 31 and PR 32 are in [`docs/reference/post-merge-pr31-pr32.md`](post-merge-pr31-pr32.md) |
 | Not in the reference | `governance/`, `threat-model/` | deviation | Required paths under the owner's engineering rules: the AI risk register and AIBOM, amendment records, the threat model and their gates ([ADR-0016](../adr/ADR-0016-living-documentation-mapping.md)) |
 | Not in the reference | `config/` | deviation | Runtime and gated configuration that the services read and the amendment gate watches ([ADR-0014](../adr/ADR-0014-configuration-and-amendment-gate.md)) |
 | Not in the reference | `tools/`, `scripts/`, `build/` | deviation | The CI pipeline's tools: archcheck, amendgate and freshness; the CI steps; the pinned tool module |
