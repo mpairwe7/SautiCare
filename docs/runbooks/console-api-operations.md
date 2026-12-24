@@ -7,6 +7,7 @@
 | Alert / trigger | `SautiConsoleAPIDown`, `SautiConsoleAPIErrorBudgetFastBurn`, `SautiConsoleAPILatencyHigh`, `SautiConsolePhoneRevealBurst`, or `/readyz` failure |
 | Last reviewed: | 2026-12-23 |
 | Last drilled | not yet drilled |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 Operational procedure for diagnosing and restoring `cmd/console-api`, `op_session` / OIDC BFF session issues, `BoardHub` live `WatchBoard` streams, audited phone reveal spikes, and DHIS2 CSV reporting.

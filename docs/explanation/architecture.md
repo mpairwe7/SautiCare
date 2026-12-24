@@ -31,7 +31,7 @@ Rel(sauti, hc, "Forwarding")
 
 ```mermaid
 C4Container
-title Sauti Dispatch — containers (M0 built; others planned)
+title Sauti Dispatch — containers (laboratory MVP; production controls remain P0)
 Container(intake, "intake-gw", "Go", "USSD callbacks, sessions, (M1) Tool 1 + triage")
 Container(relay, "outbox-relay", "Go", "Outbox to audit ledger; signed checkpoints")
 Container(ctl, "sautictl", "Go CLI", "migrate, verify-ledger, verify-projections, demo")
@@ -104,9 +104,9 @@ Three properties follow from this design:
 | Egress allowlist | `internal/platform/egress/egress.go` |
 | Verifiers | `sautictl verify-ledger`, `sautictl verify-projections` |
 
-## What is not built yet
+## What is built, and what still waits
 
-M1 is built: Tool 1 on USSD and the voice line, signed triage, location, resume across channels, abandonment, and deduplication with the coordinator split. Dispatch arrives in M2, field reporting in M3, payments in M4, the console in M5, the research data path in M6, and resilience drills in M7. Infrastructure-as-code is P0, and the flagged enhancements are P2. See `docs/superpowers/plans/2026-11-12-phased-roadmap.md`.
+The laboratory path now covers Tool 1 on USSD and the voice line, signed triage, location, resume, deduplication, dispatch, USSD field-status capture with pending Tool 2 codes, assignment release, the coordinator console (including close), DSR and breach clocks, consent-gated lab export and retention logs, and local M7 drills. Production still refuses pending protocol content, pending clinical expectations, OpenBao, recorded prompts, real coordinator/trunk dial, and a real OIDC issuer. Infrastructure-as-code, Uganda hosting and the independent pentest remain P0/M7 live work. `speech_assist` stays false. See `docs/superpowers/plans/2026-11-12-phased-roadmap.md` and [ADR-0058](../adr/ADR-0058-field-verification-expectations-and-remaining-software-gates.md).
 
 ## Speech assist (flagged off)
 

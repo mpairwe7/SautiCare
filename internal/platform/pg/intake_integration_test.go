@@ -41,8 +41,12 @@ func intakeService(t *testing.T, c *pgtest.TestCluster, e env) *intake.Service {
 	if err != nil {
 		t.Fatal(err)
 	}
+	exp, err := wiring.ReadExpectations("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
 	in, err := wiring.BuildIntake(ctx, wiring.IntakeOptions{Config: b, Store: e.intake, Keys: e.keys, Rand: rand.Reader,
-		TriageDoc: doc, TriageSig: sig})
+		TriageDoc: doc, TriageSig: sig, Expectations: exp})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@
 | Alert / trigger | a coordinator or responder reports that a merged call is a different emergency |
 | Last reviewed: | 2026-11-14 |
 | Last drilled | not yet drilled |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 Calls with the same category, within `dedup_max_zone_distance` zones and `dedup_window` (defaults one zone and 15 minutes, `config/gated/intake.yaml`), are merged at T2 into the incident already dispatching (ADR-0022); calls located only to their ward are never merged. If two emergencies were merged, the coordinator splits the call off: it returns to dispatching with its own record, and the survivor's T1 is recomputed.

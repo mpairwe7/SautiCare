@@ -1,0 +1,121 @@
+stores:
+    analytic:
+        tables:
+            meds_records:
+                baseline: true
+            public.schema_migrations:
+                baseline: true
+            suppression_ledger:
+                baseline: true
+    audit:
+        tables:
+            checkpoints:
+                baseline: true
+            entries:
+                baseline: true
+            public.schema_migrations:
+                baseline: true
+    linkage:
+        tables:
+            access_log:
+                baseline: true
+            pairs:
+                baseline: true
+            public.schema_migrations:
+                baseline: true
+    media:
+        tables:
+            chunks:
+                baseline: true
+            public.schema_migrations:
+                baseline: true
+            recordings:
+                baseline: true
+    operational:
+        tables:
+            alert_attempts:
+                baseline: true
+            alerts:
+                baseline: true
+            assignments:
+                baseline: true
+            availability:
+                baseline: true
+            availability_clock:
+                baseline: true
+            breach_register:
+                baseline: true
+            bridge_calls:
+                baseline: true
+            caller_notices:
+                baseline: true
+            config_versions:
+                baseline: true
+            console_audit_events:
+                baseline: true
+            console_logout_jtis:
+                baseline: true
+            console_pending_auth:
+                baseline: true
+            console_sessions:
+                baseline: true
+            coordinator_calls:
+                baseline: true
+            dispatch_control:
+                baseline: true
+            dispatch_control_log:
+                baseline: true
+            dispatch_hubs:
+                baseline: true
+            dispatch_timers:
+                baseline: true
+            dsr_requests:
+                baseline: true
+            event_keys:
+                baseline: true
+            facilities:
+                baseline: true
+            follow_ups:
+                baseline: true
+            forward_attempts:
+                baseline: true
+            forwards:
+                baseline: true
+            gazetteer_versions:
+                baseline: true
+            incident_events:
+                baseline: true
+            incident_identifiers:
+                baseline: true
+            incident_transitions:
+                baseline: true
+            incidents:
+                baseline: true
+            key_periods:
+                baseline: true
+            landmark_aliases:
+                baseline: true
+            landmarks:
+                baseline: true
+            notice_attempts:
+                baseline: true
+            outbox:
+                baseline: true
+            public.schema_migrations:
+                baseline: true
+            responder_menu_pins:
+                baseline: true
+            responders:
+                baseline: true
+            reveal_log:
+                baseline: true
+            sessions:
+                baseline: true
+            stages:
+                baseline: true
+            ussd_steps:
+                baseline: true
+            ward_zones:
+                baseline: true
+            wards:
+                baseline: true

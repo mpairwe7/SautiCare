@@ -78,6 +78,7 @@ type OpBreachRegister struct {
 	UpdatedAt              pgtype.Timestamptz
 	PdpoForm7Ref           string
 	SubjectNoticeDirective string
+	DueImmediate           pgtype.Timestamptz
 }
 
 type OpBridgeCall struct {

@@ -89,6 +89,9 @@ func run(log *slog.Logger) error {
 		if err := cfg.ProductionReady(); err != nil {
 			return err
 		}
+		if err := checkProductionOIDC(); err != nil {
+			return err
+		}
 		return errors.New("console-api: production key provider (OpenBao) arrives in P0; refusing to start")
 	}
 

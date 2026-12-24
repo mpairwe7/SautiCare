@@ -7,6 +7,7 @@
 | Alert / trigger | `sautictl dispatch status` shows `surge: YES`; many `no_eligible_responder` or `red_no_acceptance` escalations; the console's surge view (M5) |
 | Last reviewed: | 2026-11-13 |
 | Last drilled | not yet drilled |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 In a surge, more calls are waiting for a first acceptance than there are responders free (eligible, holding no open assignment). Nothing is dropped ([ADR-0028](../adr/ADR-0028-masked-bridge-and-surge.md)):

@@ -34,6 +34,10 @@ type IntakeOptions struct {
 	Rand      io.Reader
 	TriageDoc []byte
 	TriageSig []byte
+	// Expectations is triage-rules/expected.yaml. Completeness is checked
+	// whenever the bytes are present. Production refuses a missing or
+	// pending table (EV-4, P-2).
+	Expectations []byte
 	// Production refuses placeholder Tool 1 wording, a placeholder
 	// gazetteer, a pending or dev-signed triage bundle, and a configuration
 	// with no approved bundle digest.
@@ -62,6 +66,11 @@ func ReadTriageBundle(root, rulesFile string) (doc, sig []byte, err error) {
 	return doc, sig, nil
 }
 
+// ReadExpectations reads triage-rules/expected.yaml relative to root.
+func ReadExpectations(root string) ([]byte, error) {
+	return os.ReadFile(filepath.Join(root, "triage-rules", "expected.yaml"))
+}
+
 // BuildIntake verifies and composes the intake service.
 func BuildIntake(ctx context.Context, o IntakeOptions) (Intake, error) {
 	cfg := o.Config
@@ -88,9 +97,24 @@ func BuildIntake(ctx context.Context, o IntakeOptions) (Intake, error) {
 	if err != nil {
 		return Intake{}, err
 	}
+	var expReady error
+	if len(o.Expectations) > 0 {
+		exp, err := triage.LoadExpectations(o.Expectations)
+		if err != nil {
+			return Intake{}, err
+		}
+		if err := exp.Match(engine); err != nil {
+			return Intake{}, err
+		}
+		if o.Production {
+			expReady = exp.ProductionReady()
+		}
+	} else if o.Production {
+		expReady = errors.New("triage-rules/expected.yaml is missing")
+	}
 	if o.Production {
 		var problems []error
-		for _, check := range []error{cfg.ProductionReady(), location.ProductionReady(gaz), engine.ProductionReady()} {
+		for _, check := range []error{cfg.ProductionReady(), location.ProductionReady(gaz), engine.ProductionReady(), expReady} {
 			if check != nil {
 				problems = append(problems, check)
 			}

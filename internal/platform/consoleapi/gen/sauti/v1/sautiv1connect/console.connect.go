@@ -54,6 +54,9 @@ const (
 	// ConsoleServiceRevealCallerPhoneProcedure is the procedure name of the ConsoleService's
 	// RevealCallerPhone RPC.
 	ConsoleServiceRevealCallerPhoneProcedure = "/sauti.v1.ConsoleService/RevealCallerPhone"
+	// ConsoleServiceCloseIncidentProcedure is the procedure name of the ConsoleService's CloseIncident
+	// RPC.
+	ConsoleServiceCloseIncidentProcedure = "/sauti.v1.ConsoleService/CloseIncident"
 	// ConsoleServiceListRespondersProcedure is the procedure name of the ConsoleService's
 	// ListResponders RPC.
 	ConsoleServiceListRespondersProcedure = "/sauti.v1.ConsoleService/ListResponders"
@@ -180,6 +183,13 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_sauti_v1_console_proto.Services().ByName("ConsoleService").Methods().ByName("RevealCallerPhone"),
 			Procedure:  ConsoleServiceRevealCallerPhoneProcedure,
+		}
+	})
+	consoleServiceCloseIncidentSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_sauti_v1_console_proto.Services().ByName("ConsoleService").Methods().ByName("CloseIncident"),
+			Procedure:  ConsoleServiceCloseIncidentProcedure,
 		}
 	})
 	consoleServiceListRespondersSpec = sync.OnceValue(func() connect.Spec {
@@ -316,6 +326,7 @@ type ConsoleServiceClient interface {
 	SplitIncident(context.Context, *v1.SplitIncidentRequest) (*v1.SplitIncidentResponse, error)
 	AcknowledgeEscalation(context.Context, *v1.AcknowledgeEscalationRequest) (*v1.AcknowledgeEscalationResponse, error)
 	RevealCallerPhone(context.Context, *v1.RevealCallerPhoneRequest) (*v1.RevealCallerPhoneResponse, error)
+	CloseIncident(context.Context, *v1.CloseIncidentRequest) (*v1.CloseIncidentResponse, error)
 	ListResponders(context.Context, *v1.ListRespondersRequest) (*v1.ListRespondersResponse, error)
 	GetResponderHistory(context.Context, *v1.GetResponderHistoryRequest) (*v1.GetResponderHistoryResponse, error)
 	SetResponderGates(context.Context, *v1.SetResponderGatesRequest) (*v1.SetResponderGatesResponse, error)
@@ -375,6 +386,7 @@ type ConsoleServiceHandler interface {
 	SplitIncident(context.Context, *v1.SplitIncidentRequest) (*v1.SplitIncidentResponse, error)
 	AcknowledgeEscalation(context.Context, *v1.AcknowledgeEscalationRequest) (*v1.AcknowledgeEscalationResponse, error)
 	RevealCallerPhone(context.Context, *v1.RevealCallerPhoneRequest) (*v1.RevealCallerPhoneResponse, error)
+	CloseIncident(context.Context, *v1.CloseIncidentRequest) (*v1.CloseIncidentResponse, error)
 	ListResponders(context.Context, *v1.ListRespondersRequest) (*v1.ListRespondersResponse, error)
 	GetResponderHistory(context.Context, *v1.GetResponderHistoryRequest) (*v1.GetResponderHistoryResponse, error)
 	SetResponderGates(context.Context, *v1.SetResponderGatesRequest) (*v1.SetResponderGatesResponse, error)
@@ -410,6 +422,7 @@ func RegisterConsoleServiceHandler(server *connect.Server, svc ConsoleServiceHan
 		connect.Method{Spec: consoleServiceSplitIncidentSpec(), Handler: adapter.splitIncident},
 		connect.Method{Spec: consoleServiceAcknowledgeEscalationSpec(), Handler: adapter.acknowledgeEscalation},
 		connect.Method{Spec: consoleServiceRevealCallerPhoneSpec(), Handler: adapter.revealCallerPhone},
+		connect.Method{Spec: consoleServiceCloseIncidentSpec(), Handler: adapter.closeIncident},
 		connect.Method{Spec: consoleServiceListRespondersSpec(), Handler: adapter.listResponders},
 		connect.Method{Spec: consoleServiceGetResponderHistorySpec(), Handler: adapter.getResponderHistory},
 		connect.Method{Spec: consoleServiceSetResponderGatesSpec(), Handler: adapter.setResponderGates},
@@ -491,6 +504,10 @@ func (UnimplementedConsoleServiceHandler) AcknowledgeEscalation(context.Context,
 
 func (UnimplementedConsoleServiceHandler) RevealCallerPhone(context.Context, *v1.RevealCallerPhoneRequest) (*v1.RevealCallerPhoneResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "sauti.v1.ConsoleService.RevealCallerPhone is not implemented")
+}
+
+func (UnimplementedConsoleServiceHandler) CloseIncident(context.Context, *v1.CloseIncidentRequest) (*v1.CloseIncidentResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "sauti.v1.ConsoleService.CloseIncident is not implemented")
 }
 
 func (UnimplementedConsoleServiceHandler) ListResponders(context.Context, *v1.ListRespondersRequest) (*v1.ListRespondersResponse, error) {
@@ -648,6 +665,14 @@ func (c *consoleServiceClient) AcknowledgeEscalation(ctx context.Context, req *v
 func (c *consoleServiceClient) RevealCallerPhone(ctx context.Context, req *v1.RevealCallerPhoneRequest) (*v1.RevealCallerPhoneResponse, error) {
 	var res v1.RevealCallerPhoneResponse
 	if err := c.client.CallUnary(ctx, consoleServiceRevealCallerPhoneSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *consoleServiceClient) CloseIncident(ctx context.Context, req *v1.CloseIncidentRequest) (*v1.CloseIncidentResponse, error) {
+	var res v1.CloseIncidentResponse
+	if err := c.client.CallUnary(ctx, consoleServiceCloseIncidentSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -913,6 +938,18 @@ func (h consoleServiceHandler) revealCallerPhone(ctx context.Context, _ connect.
 		return err
 	}
 	res, err := h.svc.RevealCallerPhone(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h consoleServiceHandler) closeIncident(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CloseIncidentRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CloseIncident(ctx, &req)
 	if err != nil {
 		return err
 	}

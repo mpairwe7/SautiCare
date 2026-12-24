@@ -27,7 +27,11 @@ func repoIntake(t *testing.T) wiring.IntakeOptions {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return wiring.IntakeOptions{Config: cfg, TriageDoc: doc, TriageSig: sig}
+	exp, err := wiring.ReadExpectations("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wiring.IntakeOptions{Config: cfg, TriageDoc: doc, TriageSig: sig, Expectations: exp}
 }
 
 // The signature proves who signed a bundle; the approved digest decides

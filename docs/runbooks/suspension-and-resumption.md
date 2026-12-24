@@ -7,6 +7,7 @@
 | Alert / trigger | log line `DISPATCH SUSPENDED by the stopping rule`; a `stopping_rule_breached` row in the register; `sautictl dispatch status` shows `SUSPENDED` |
 | Last reviewed: | 2026-11-14 |
 | Last drilled | not yet drilled |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 While dispatch is suspended, intake continues and records are kept, but no responder is alerted and every incident is escalated to a coordinator (O6, [ADR-0026](../adr/ADR-0026-dispatch-suspension-and-stopping-rule.md)). Dispatch is suspended either by the stopping rule (red dispatch failure above 15% across 30 consecutive red incidents, Guide §14) or by a coordinator's decision. Only a person resumes it, and that decision is logged.

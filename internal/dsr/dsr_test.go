@@ -29,6 +29,9 @@ func TestDSRClockAndTransitions(t *testing.T) {
 	if err := ValidateCreate(TypeWithdrawal, "study-abc123"); err != nil {
 		t.Fatalf("valid DSR create failed: %v", err)
 	}
+	if err := ValidateCreate(TypeReconsideration, "study-abc123"); err != nil {
+		t.Fatalf("reconsideration DSR create failed: %v", err)
+	}
 	if err := ValidateCreate(TypeAccess, "bad ref with spaces!"); err == nil {
 		t.Fatal("unsafe subject_ref accepted")
 	}
@@ -37,7 +40,7 @@ func TestDSRClockAndTransitions(t *testing.T) {
 func TestBreachTimersAndProgression(t *testing.T) {
 	at := time.Date(2026, 12, 20, 6, 0, 0, 0, time.UTC)
 	timers := ComputeBreachTimers(at)
-	if timers.Due24h.Sub(at) != 24*time.Hour ||
+	if !timers.DueImmediate.Equal(at) || timers.Due24h.Sub(at) != 24*time.Hour ||
 		timers.Due48h.Sub(at) != 48*time.Hour ||
 		timers.Due72h.Sub(at) != 72*time.Hour ||
 		timers.Due7d.Sub(at) != 7*24*time.Hour {

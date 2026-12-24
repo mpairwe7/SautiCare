@@ -23,6 +23,7 @@ service ConsoleService {
   rpc SplitIncident(SplitIncidentRequest) returns (SplitIncidentResponse);
   rpc AcknowledgeEscalation(AcknowledgeEscalationRequest) returns (AcknowledgeEscalationResponse);
   rpc RevealCallerPhone(RevealCallerPhoneRequest) returns (RevealCallerPhoneResponse);
+  rpc CloseIncident(CloseIncidentRequest) returns (CloseIncidentResponse);
 
   rpc ListResponders(ListRespondersRequest) returns (ListRespondersResponse);
   rpc GetResponderHistory(GetResponderHistoryRequest) returns (GetResponderHistoryResponse);
@@ -312,6 +313,15 @@ message SplitIncidentResponse {
   bool split = 1;
 }
 
+message CloseIncidentRequest {
+  string incident_id = 1;
+  string reason = 2;
+}
+
+message CloseIncidentResponse {
+  string state = 1;
+}
+
 message AcknowledgeEscalationRequest {
   string incident_id = 1;
   int64 seq = 2;
@@ -496,6 +506,7 @@ message BreachRecord {
   google.protobuf.Timestamp due_48h = 7;
   google.protobuf.Timestamp due_72h = 8;
   google.protobuf.Timestamp due_7d = 9;
+  google.protobuf.Timestamp due_immediate = 18;
   google.protobuf.Timestamp contained_at = 10;
   google.protobuf.Timestamp notified_authority_at = 11;
   google.protobuf.Timestamp notified_subjects_at = 12;

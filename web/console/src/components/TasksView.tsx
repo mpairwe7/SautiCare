@@ -31,7 +31,14 @@ const CONSENT_OPTIONS = [
 ] as const;
 
 const WAIVER_OPTIONS = ["deceased", "untraceable", "unable_to_understand"] as const;
-const DSR_TYPES = ["access", "rectification", "erasure", "withdrawal", "objection"] as const;
+const DSR_TYPES = [
+  "access",
+  "rectification",
+  "erasure",
+  "withdrawal",
+  "objection",
+  "reconsideration",
+] as const;
 const BREACH_SEVERITIES = ["low", "medium", "high", "critical"] as const;
 const SUBJECT_NOTICE_DIRECTIVES = [
   { value: "", label: "Directive unset" },
@@ -738,6 +745,7 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
                 ) : (
                   data?.breaches.map((b) => {
                     const next = BREACH_NEXT[b.status];
+                    const dImm = formatCountdown(b.dueImmediate, nowMs);
                     const d24 = formatCountdown(b.due24h, nowMs);
                     const d48 = formatCountdown(b.due48h, nowMs);
                     const d72 = formatCountdown(b.due72h, nowMs);
@@ -769,8 +777,14 @@ export function TasksView({ role, onMutated }: TasksViewProps) {
                           </div>
                         </div>
                         <div className="flex flex-wrap gap-3 text-muted tabular-nums">
-                          <span className="font-semibold text-ink">
-                            PDPO §23: Immediate (Form 7)
+                          <span
+                            className={
+                              dImm.overdue && b.status === "open"
+                                ? "font-bold text-t-red"
+                                : "font-semibold text-ink"
+                            }
+                          >
+                            PDPO §23: Immediate (Form 7) · {dImm.label}
                           </span>
                           <span
                             className={

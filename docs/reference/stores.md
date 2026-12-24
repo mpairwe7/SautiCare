@@ -56,6 +56,7 @@ No runtime role holds UPDATE or DELETE on events, audit entries or consent rows.
   - An answered Tool 1 field never changes: a `screen.answered` with a different value for a field the incident already holds is refused (trigger `incident_events_answer_unchanged`, migration 0006). Like the flag rule below, it holds whatever version of the write path runs.
   - A loaded gazetteer version is frozen even for the owner: no UPDATE, DELETE or TRUNCATE, and no INSERT once the version is published in `op.config_versions` (migration 0007; stages and facilities, migration 0028).
   - An `incident.flagged` event's `flag` is a JSON string (`CHECK incident_events_flag_is_string`, migration 0027). The rule is the table's, so it holds whatever version of the write path runs and on every partition, and every stored history folds.
+  - Field status order is enforced in `op.record_field_status` (migration 0048): a VHT records arrival only; departed requires arrived; at_facility requires departed. `op.record_field_exception`, `op.record_pending_tool2` and `op.flag_implausible_arrival` write existing event types. No new table is added (DPO register).
   - Lifecycle table.
   - Idempotency and per-incident sequence uniqueness in `op.event_keys`.
   - Monthly partitions with a monitored DEFAULT partition.

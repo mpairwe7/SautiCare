@@ -22,6 +22,8 @@ x
 RUNBOOK = """# Runbook: Example
 
 Last reviewed: 2026-11-12
+Last drilled: not yet drilled
+Drill every: 90 days
 
 ## Summary
 ## Triggers and detection

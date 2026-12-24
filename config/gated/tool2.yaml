@@ -1,0 +1,11 @@
+# Tool 2 form. Outcome and action codes are PENDING-TOOL2 until the clinical
+# source documents arrive. These placeholder codes are not clinical content.
+# status: placeholder blocks production. Do not invent Tool 2 wording.
+status: placeholder
+languages: [en, lg]
+prompt: {en: "PENDING-TOOL2", lg: "PENDING-TRANSLATION"}
+outcomes:
+  - {code: pending_tool2_outcome_1, label: {en: "PENDING-TOOL2", lg: "PENDING-TRANSLATION"}}
+  - {code: pending_tool2_outcome_2, label: {en: "PENDING-TOOL2", lg: "PENDING-TRANSLATION"}}
+actions:
+  - {code: pending_tool2_action_1, label: {en: "PENDING-TOOL2", lg: "PENDING-TRANSLATION"}}

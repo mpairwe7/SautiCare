@@ -59,6 +59,7 @@ var roleMatrix = map[string][]oidc.Role{
 	sautiv1connect.ConsoleServiceResumeDispatchProcedure:             {oidc.RoleCoordinator, oidc.RoleMedicalDirector},
 	sautiv1connect.ConsoleServiceSplitIncidentProcedure:              {oidc.RoleCoordinator, oidc.RoleMedicalDirector},
 	sautiv1connect.ConsoleServiceAcknowledgeEscalationProcedure:      {oidc.RoleCoordinator, oidc.RoleMedicalDirector},
+	sautiv1connect.ConsoleServiceCloseIncidentProcedure:              {oidc.RoleCoordinator, oidc.RoleMedicalDirector},
 	sautiv1connect.ConsoleServiceRevealCallerPhoneProcedure:          {oidc.RoleCoordinator, oidc.RoleDPO},
 	sautiv1connect.ConsoleServiceListRespondersProcedure:             {oidc.RoleCoordinator, oidc.RoleDPO, oidc.RolePI, oidc.RoleMedicalDirector, oidc.RoleReadonlyObserver},
 	sautiv1connect.ConsoleServiceGetResponderHistoryProcedure:        {oidc.RoleCoordinator, oidc.RoleDPO, oidc.RolePI, oidc.RoleMedicalDirector, oidc.RoleReadonlyObserver},

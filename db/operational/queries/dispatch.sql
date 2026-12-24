@@ -54,9 +54,11 @@ SELECT id, state, severity, category, age_band, t2, zone_col, zone_row, ward, lo
 SELECT id, responder_id, role, ring, wave, sent_at, outcome FROM op.alerts
 WHERE incident_id = sqlc.arg(incident_id)::uuid ORDER BY sent_at, id;
 
+-- Released roles stay in Assigned so the planner never re-alerts them and
+-- never escalates red_no_acceptance after a final field status (F-75).
 -- name: DispatchAssignments :many
 SELECT role, responder_id, accepted_at FROM op.assignments
-WHERE incident_id = sqlc.arg(incident_id)::uuid AND released_at IS NULL;
+WHERE incident_id = sqlc.arg(incident_id)::uuid;
 
 -- name: DispatchForwards :many
 SELECT facility_id, sent_at, acknowledged_at, timed_out_at FROM op.forwards

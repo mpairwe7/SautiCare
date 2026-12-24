@@ -1,0 +1,9 @@
+# Synthetic landmark cases for the independent harness. Not live caller
+# audio and not a word-error rate.
+cases:
+  - ward_id: w01
+    transcript: Test Market 1
+    expected_landmark: w01_market
+  - ward_id: w01
+    transcript: somewhere unmatched
+    expected_landmark: w01_clinic

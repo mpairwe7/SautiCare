@@ -7,6 +7,7 @@
 | Alert / trigger | the pages `SautiDispatchLeaderMissing` (no leader, or two, for 1 minute), `SautiDispatchOverdueUnreadable` (an instance cannot read the overdue wakes for 2 minutes), `SautiDispatchPassStale` (no successful pass for 2 minutes) and `SautiDispatchOverdueHigh` (a wake more than 2 minutes overdue); `/readyz` on dispatch-worker (127.0.0.1:9102) failing; no process holding advisory lock 7347004; incidents in `dispatching` with no alert more than 60 s after T2; repeated `dispatch pass failed` log lines; `dispatch_error` escalations |
 | Last reviewed: | 2026-12-23 |
 | Last drilled | not yet drilled |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 dispatch-worker decides who is alerted and records it ([ADR-0024](../adr/ADR-0024-dispatch-planners-and-postgresql-scheduler.md)). If no instance holds the leader lock, or every pass fails, incidents are recorded but nobody is alerted. Coordinators must dispatch by hand until it is back.

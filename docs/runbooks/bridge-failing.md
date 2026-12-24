@@ -7,6 +7,7 @@
 | Alert / trigger | `ivr-controller` log "bridge call failed" or "bridge call not begun"; `op.bridge_calls` results `failed` or `no_answer` rising; responders or callers reporting the bridge number does not connect |
 | Last reviewed: | 2026-11-14 |
 | Last drilled | not yet drilled |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 Responders and callers reach each other through the bridge number without learning each other's number ([ADR-0028](../adr/ADR-0028-masked-bridge-and-surge.md)). The bridge number's calls go to the outbound application (`Stasis(sauti-alerts,bridge)`), served by the outbound leader (advisory lock 7347005). Sauti places the other party's leg showing its own number (`SAUTI_ARI_CALLER_ID`) and joins both legs in a mixing bridge. Nothing is recorded.

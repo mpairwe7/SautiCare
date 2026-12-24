@@ -20,7 +20,9 @@ Sauti processes health data about people in emergencies, including children, so 
 
 **Post-quantum position.** Checkpoints use ML-DSA-65 now, because the audit and analytic records are kept for five years and NIST IR 8547 retires quantum-vulnerable signatures after 2030. TLS with the X25519MLKEM768 hybrid key exchange arrives with the P0 infrastructure.
 
+Requirement-level evidence for the ASVS 5.0 claim is in [`docs/reference/asvs-5.0-checklist.md`](../reference/asvs-5.0-checklist.md). That checklist is governance evidence, not a penetration test.
+
 **Known gaps (tracked).**
-- Production key management (OpenBao + HSM), mTLS and passkey login arrive in P0 and M5.
-- Both processes refuse `SAUTI_ENV=production` until then.
-- The independent penetration test happens before go-live (M7).
+- Production key management (OpenBao + HSM), mTLS and a deployed IdP arrive in P0. Production console-api now refuses a missing or non-https OIDC issuer before the OpenBao refuse.
+- Processes refuse `SAUTI_ENV=production` until protocol content is approved and OpenBao exists.
+- The independent penetration test happens before go-live (M7) and is not claimed here.

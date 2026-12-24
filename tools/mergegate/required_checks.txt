@@ -11,3 +11,4 @@ secret scan (full history)
 CycloneDX SBOM
 governance and living docs
 alert rules (promtool)
+console WCAG 2.2 AA

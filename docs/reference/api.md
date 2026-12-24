@@ -43,7 +43,7 @@
 | Reliability snapshot (`GET /api/v1/ops/snapshot`) | yes | yes | yes | yes | yes, without security counters |
 | `ListRevealLog` | yes | yes | yes | yes | no |
 | `RevealCallerPhone` | yes | yes | no | no | no |
-| Dispatch suspend/resume, split, ack escalation, responder mutations | yes | no | no | yes | no |
+| Dispatch suspend/resume, split, ack escalation, close incident, responder mutations | yes | no | no | yes | no |
 | `ListFollowUps` / `ListDSRs` | yes | yes | yes | yes | no |
 | `SetFollowUpConsent` / `RecordFollowUpAttempt` | yes | no | yes | yes | no |
 | `CreateDSR` / `AdvanceDSR` | yes | yes | no | no | no |

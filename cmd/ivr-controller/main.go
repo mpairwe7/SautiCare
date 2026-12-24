@@ -109,6 +109,9 @@ func run(log *slog.Logger) error {
 		if err := cfg.ProductionReady(); err != nil {
 			return err
 		}
+		if err := checkProductionVoice(env.Default("SAUTI_PROMPTS_CATALOGUE", "telephony/prompts/catalogue.yaml")); err != nil {
+			return err
+		}
 		return errors.New("ivr-controller: production key provider (OpenBao) arrives in P0; refusing to start")
 	}
 	if _, err := wiring.BuildSpeechAssist(cfg, senv, os.Getenv("SAUTI_ASR_URL")); err != nil {
@@ -135,13 +138,18 @@ func run(log *slog.Logger) error {
 	}
 	defer pool.Close()
 
-	doc, sig, err := wiring.ReadTriageBundle(env.Default("SAUTI_RULES_ROOT", "."), cfg.Triage.RulesFile)
+	root := env.Default("SAUTI_RULES_ROOT", ".")
+	doc, sig, err := wiring.ReadTriageBundle(root, cfg.Triage.RulesFile)
+	if err != nil {
+		return err
+	}
+	exp, err := wiring.ReadExpectations(root)
 	if err != nil {
 		return err
 	}
 	store := opstore.New(pool)
 	built, err := wiring.BuildIntake(ctx, wiring.IntakeOptions{Config: cfg, Store: store, Keys: keys, Rand: rand.Reader,
-		TriageDoc: doc, TriageSig: sig, Production: senv == "production"})
+		TriageDoc: doc, TriageSig: sig, Expectations: exp, Production: senv == "production"})
 	if err != nil {
 		return err
 	}

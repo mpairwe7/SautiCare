@@ -1,0 +1,689 @@
+# DPO record-category register (T-012, hard constraint 12).
+# PENDING-DPO marks categories the DPO has not yet signed. A migration that
+# adds a table or column absent from this file fails CI.
+stores:
+    analytic:
+        schema: analytic
+        tables:
+            meds_records:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - study_id
+                    - parish
+                    - landmark_code
+                    - time_of_call
+                    - category
+                    - severity
+                    - responder_types
+                    - interval_alert_to_arrival_s
+                    - first_action_code
+                    - facility_disposition
+                    - transport_mode
+                    - destination
+                    - status_24_48h
+                    - age_band
+                    - sex
+                    - s_t2
+                    - s_t3
+                    - s_t4
+                    - s_t5
+                    - s_t6
+                    - s_t7
+                    - logic_version
+                    - zone_set_version
+                    - arrival_grade
+                    - evidence_flags
+                    - consent_status
+                    - waiver_reason
+                    - exported_at
+            public.schema_migrations:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - version
+                    - sha256
+                    - applied_at
+            suppression_ledger:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - study_id
+                    - withdrawn_at
+                    - reason
+    audit:
+        schema: audit
+        tables:
+            checkpoints:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - origin
+                    - seq
+                    - head
+                    - signed_at
+                    - key_id
+                    - body
+                    - signature
+                    - recorded_at
+            entries:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - seq
+                    - entry_id
+                    - occurred_at
+                    - recorded_at
+                    - event_type
+                    - incident_id
+                    - staff_id
+                    - logic_version
+                    - payload_sha256
+                    - prev_hash
+                    - hash
+            public.schema_migrations:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - version
+                    - sha256
+                    - applied_at
+    linkage:
+        schema: linkage
+        tables:
+            access_log:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - at
+                    - session_role
+                    - accessor
+                    - reason
+                    - study_id
+                    - incident_id
+                    - granted
+            pairs:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - study_id
+                    - incident_id
+                    - created_at
+            public.schema_migrations:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - version
+                    - sha256
+                    - applied_at
+    media:
+        schema: media
+        tables:
+            chunks:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - recording_id
+                    - "n"
+                    - ciphertext
+            public.schema_migrations:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - version
+                    - sha256
+                    - applied_at
+            recordings:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - key_id
+                    - consent_ref
+                    - study_id
+                    - created_at
+                    - transcript_checked_at
+                    - destroy_by
+    operational:
+        schema: op
+        tables:
+            alert_attempts:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - alert_id
+                    - purpose
+                    - channel
+                    - status
+                    - provider_ref
+                    - claimed_at
+                    - settled_at
+                    - delivery_status
+                    - delivery_failure
+                    - delivery_final
+                    - delivery_at
+            alerts:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - incident_id
+                    - responder_id
+                    - role
+                    - ring
+                    - wave
+                    - sent_at
+                    - logic_version
+                    - outcome
+                    - decline_reason
+                    - responded_at
+                    - closed_at
+            assignments:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - incident_id
+                    - role
+                    - responder_id
+                    - alert_id
+                    - accepted_at
+                    - released_at
+            availability:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - responder_id
+                    - period
+                    - source
+                    - reminded_at
+            availability_clock:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - version
+                    - changed_at
+            breach_register:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - summary_code
+                    - severity
+                    - status
+                    - detected_at
+                    - due_24h
+                    - due_48h
+                    - due_72h
+                    - due_7d
+                    - contained_at
+                    - notified_authority_at
+                    - notified_subjects_at
+                    - closed_at
+                    - owner_staff_id
+                    - updated_at
+                    - pdpo_form7_ref
+                    - subject_notice_directive
+                    - due_immediate
+            bridge_calls:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - incident_id
+                    - initiated_by
+                    - started_at
+                    - answered_at
+                    - ended_at
+                    - result
+            caller_notices:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - incident_id
+                    - kind
+                    - facility_id
+                    - created_at
+            config_versions:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - kind
+                    - version
+                    - fingerprint
+                    - effective_from
+                    - amendment_ref
+                    - amendment_date
+            console_audit_events:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - event_id
+                    - occurred_at
+                    - event_type
+                    - incident_id
+                    - staff_id
+                    - payload
+                    - payload_salt
+                    - payload_sha256
+            console_logout_jtis:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - issuer
+                    - jti
+                    - expires_at
+            console_pending_auth:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - state_hash
+                    - nonce
+                    - verifier
+                    - binding_hash
+                    - expires_at
+            console_sessions:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id_hash
+                    - staff_id
+                    - role
+                    - display_name
+                    - dpop_jkt
+                    - created_at
+                    - last_seen_at
+                    - expires_at
+                    - subject
+                    - sid
+                    - auth_time
+                    - acr
+                    - amr
+                    - idle_expires_at
+            coordinator_calls:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - incident_id
+                    - acked_seq
+                    - calls
+                    - last_call_at
+                    - acknowledged_at
+            dispatch_control:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - suspended
+                    - reason
+                    - staff_id
+                    - changed_at
+            dispatch_control_log:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - recorded_at
+                    - action
+                    - reason
+                    - staff_id
+                    - failures
+                    - window_size
+                    - payload_salt
+            dispatch_hubs:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - version
+                    - id
+                    - list_order
+                    - hub_code
+                    - name_en
+                    - name_lg
+                    - phone
+                    - active
+            dispatch_timers:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - incident_id
+                    - due_at
+                    - gen
+                    - lease_until
+            dsr_requests:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - request_type
+                    - status
+                    - incident_id
+                    - subject_ref
+                    - resolution_code
+                    - received_at
+                    - due_at
+                    - resolved_at
+                    - staff_id
+                    - updated_at
+            event_keys:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - incident_id
+                    - idem_key
+                    - event_id
+                    - seq
+                    - recorded_at
+            facilities:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - version
+                    - id
+                    - list_order
+                    - name_en
+                    - name_lg
+                    - lat
+                    - lon
+                    - zone_col
+                    - zone_row
+                    - phone
+                    - forwarding_enabled
+                    - mfl_code
+                    - dhis2_orgunit_id
+                    - facility_level
+                    - capabilities
+                    - operating_hours
+            follow_ups:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - incident_id
+                    - consent_status
+                    - waiver_reason
+                    - status
+                    - attempt_count
+                    - late_contact
+                    - outcome_code
+                    - last_attempt_at
+                    - next_attempt_at
+                    - updated_by
+                    - updated_at
+            forward_attempts:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - incident_id
+                    - facility_id
+                    - channel
+                    - status
+                    - provider_ref
+                    - claimed_at
+                    - settled_at
+                    - delivery_status
+                    - delivery_failure
+                    - delivery_final
+                    - delivery_at
+            forwards:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - incident_id
+                    - facility_id
+                    - gazetteer_version
+                    - sent_at
+                    - acknowledged_at
+                    - timed_out_at
+            gazetteer_versions:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - version
+                    - sha256
+                    - status
+                    - loaded_at
+            incident_events:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - incident_id
+                    - seq
+                    - type
+                    - recorded_at
+                    - actor_kind
+                    - staff_id
+                    - payload
+                    - idem_key
+                    - logic_version
+                    - payload_salt
+            incident_identifiers:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - incident_id
+                    - kind
+                    - ct
+                    - key_id
+                    - idem_key
+                    - created_at
+            incident_transitions:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - from_state
+                    - event_type
+                    - to_state
+            incidents:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - reference
+                    - channel
+                    - state
+                    - version
+                    - severity
+                    - logic_version
+                    - t1
+                    - t2
+                    - t3
+                    - t4
+                    - t5
+                    - t6
+                    - t7
+                    - escalated
+                    - flags
+                    - merged_into
+                    - created_at
+                    - updated_at
+                    - language
+                    - danger
+                    - category
+                    - age_band
+                    - specific_danger
+                    - ward
+                    - landmark
+                    - last_screen
+                    - zone_col
+                    - zone_row
+                    - location_quality
+                    - absorbed
+            key_periods:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - class
+                    - starts_at
+                    - ends_at
+                    - destroyed_at
+            landmark_aliases:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - version
+                    - landmark_id
+                    - alias_order
+                    - ward_id
+                    - alias_norm
+            landmarks:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - version
+                    - id
+                    - list_order
+                    - ward_id
+                    - name_en
+                    - name_lg
+                    - lat
+                    - lon
+                    - zone_col
+                    - zone_row
+                    - menu
+            notice_attempts:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - incident_id
+                    - kind
+                    - channel
+                    - status
+                    - provider_ref
+                    - claimed_at
+                    - settled_at
+                    - delivery_status
+                    - delivery_failure
+                    - delivery_final
+                    - delivery_at
+            outbox:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - topic
+                    - created_at
+                    - payload
+                    - delivered_at
+            public.schema_migrations:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - version
+                    - sha256
+                    - applied_at
+            responder_menu_pins:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - session_key
+                    - responder_id
+                    - alert_id
+                    - pinned_at
+            responders:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - role
+                    - name_ct
+                    - name_key_id
+                    - phone_ct
+                    - phone_key_id
+                    - phone_mac
+                    - phone_mac_key_id
+                    - ward
+                    - stage
+                    - certified_at
+                    - insured_until
+                    - kit_ok
+                    - research_consent
+                    - status
+                    - created_at
+                    - updated_at
+                    - certified_until
+                    - skills
+                    - scope_of_practice
+                    - cadre_affiliation
+            reveal_log:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - incident_id
+                    - staff_id
+                    - reason
+                    - revealed_at
+                    - payload_salt
+            sessions:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - id
+                    - incident_id
+                    - channel
+                    - provider_session_id
+                    - phone_ct
+                    - phone_key_id
+                    - phone_mac
+                    - phone_mac_key_id
+                    - network_code
+                    - started_at
+            stages:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - version
+                    - id
+                    - list_order
+                    - ward_id
+                    - name_en
+                    - name_lg
+                    - lat
+                    - lon
+                    - zone_col
+                    - zone_row
+            ussd_steps:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - provider
+                    - provider_session_id
+                    - response
+                    - end_session
+                    - incident_id
+                    - created_at
+                    - input_mac
+                    - mac_key_id
+                    - consumed_len
+                    - prompt_kind
+                    - matched_landmark
+            ward_zones:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - version
+                    - ward_id
+                    - zone_col
+                    - zone_row
+            wards:
+                category: PENDING-DPO
+                dpo_status: pending
+                columns:
+                    - version
+                    - id
+                    - menu_order
+                    - name_en
+                    - name_lg
+                    - centre_col
+                    - centre_row
+                    - dhis2_orgunit_id
+                    - dispatch_hub_id

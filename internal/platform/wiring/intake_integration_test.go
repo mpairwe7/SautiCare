@@ -31,6 +31,10 @@ func options(t *testing.T, c *pgtest.TestCluster, production bool) wiring.Intake
 	if err != nil {
 		t.Fatal(err)
 	}
+	exp, err := wiring.ReadExpectations("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir() + "/k"
 	if err := devkeys.Generate(dir, rand.Reader); err != nil {
 		t.Fatal(err)
@@ -45,7 +49,7 @@ func options(t *testing.T, c *pgtest.TestCluster, production bool) wiring.Intake
 	}
 	t.Cleanup(pool.Close)
 	return wiring.IntakeOptions{Config: cfg, Store: opstore.New(pool), Keys: keys, Rand: rand.Reader,
-		TriageDoc: doc, TriageSig: sig, Production: production}
+		TriageDoc: doc, TriageSig: sig, Expectations: exp, Production: production}
 }
 
 func loadRepoGazetteer(t *testing.T, c *pgtest.TestCluster) {
@@ -90,7 +94,7 @@ func TestBuildIntakeRefusesPlaceholdersInProduction(t *testing.T) {
 	if err == nil {
 		t.Fatal("production build accepted placeholder content")
 	}
-	for _, want := range []string{"protocol_status", "gazetteer", "triage"} {
+	for _, want := range []string{"protocol_status", "gazetteer", "triage", "expectations"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("production refusal %q does not name %s", err, want)
 		}

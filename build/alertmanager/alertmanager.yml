@@ -1,0 +1,22 @@
+# Lab Alertmanager routing as code. This file does not deploy paging hardware
+# and does not claim a Uganda-hosted receiver. The Watchdog is routed to the
+# dead-man receiver; every other page goes to the on-call webhook placeholder.
+# P0 replaces the placeholder URL. Do not commit a live paging token.
+route:
+  receiver: oncall
+  group_by: [alertname]
+  routes:
+    - matchers:
+        - alertname = Watchdog
+      receiver: deadman
+      group_wait: 0s
+      repeat_interval: 1m
+receivers:
+  - name: oncall
+    webhook_configs:
+      - url: http://127.0.0.1:9099/oncall
+        send_resolved: true
+  - name: deadman
+    webhook_configs:
+      - url: http://127.0.0.1:9099/deadman
+        send_resolved: false

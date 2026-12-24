@@ -626,7 +626,7 @@ func (q *Queries) DispatchAlerts(ctx context.Context, incidentID pgtype.UUID) ([
 
 const dispatchAssignments = `-- name: DispatchAssignments :many
 SELECT role, responder_id, accepted_at FROM op.assignments
-WHERE incident_id = $1::uuid AND released_at IS NULL
+WHERE incident_id = $1::uuid
 `
 
 type DispatchAssignmentsRow struct {
@@ -635,6 +635,8 @@ type DispatchAssignmentsRow struct {
 	AcceptedAt  pgtype.Timestamptz
 }
 
+// Released roles stay in Assigned so the planner never re-alerts them and
+// never escalates red_no_acceptance after a final field status (F-75).
 func (q *Queries) DispatchAssignments(ctx context.Context, incidentID pgtype.UUID) ([]DispatchAssignmentsRow, error) {
 	rows, err := q.db.Query(ctx, dispatchAssignments, incidentID)
 	if err != nil {

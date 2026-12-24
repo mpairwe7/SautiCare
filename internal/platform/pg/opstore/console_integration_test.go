@@ -208,6 +208,9 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 		t.Fatalf("waiver attempt failed: %+v err=%v", wfu, err)
 	}
 
+	if _, err := console.ConsoleCreateDSR(ctx, dsr.TypeReconsideration, &opened.IncidentID, "SUBJ-RECON-001", staff); err != nil {
+		t.Fatalf("reconsideration DSR: %v", err)
+	}
 	d, err := console.ConsoleCreateDSR(ctx, dsr.TypeAccess, &opened.IncidentID, "SUBJ-001", staff)
 	if err != nil {
 		t.Fatal(err)
@@ -231,7 +234,7 @@ func TestConsoleM5SecurityAndWorkflows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Due24h.Sub(b.DetectedAt) != 24*time.Hour || b.Due48h.Sub(b.DetectedAt) != 48*time.Hour ||
+	if !b.DueImmediate.Equal(b.DetectedAt) || b.Due24h.Sub(b.DetectedAt) != 24*time.Hour || b.Due48h.Sub(b.DetectedAt) != 48*time.Hour ||
 		b.Due72h.Sub(b.DetectedAt) != 72*time.Hour || b.Due7d.Sub(b.DetectedAt) != 7*24*time.Hour {
 		t.Fatalf("unexpected breach timers: %+v", b)
 	}

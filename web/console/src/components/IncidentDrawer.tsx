@@ -74,6 +74,21 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
     },
   });
 
+  const closeMut = useMutation({
+    mutationFn: async () => {
+      if (!incidentId) return;
+      await consoleClient.closeIncident({ incidentId, reason: "coordinator_closed" });
+    },
+    onSuccess: () => {
+      setActionMsg("Incident closed. Assigned responders are released.");
+      void query.refetch();
+      onMutated();
+    },
+    onError: (err) => {
+      setActionMsg(err instanceof Error ? err.message : "Close rejected.");
+    },
+  });
+
   const splitMut = useMutation({
     mutationFn: async () => {
       if (!incidentId) return;
@@ -176,6 +191,19 @@ export function IncidentDrawer({ incidentId, role, onClose, onMutated }: Inciden
                     >
                       <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                       Reveal caller phone
+                    </button>
+                  ) : null}
+                  {canControlDispatch(role) &&
+                  inc &&
+                  inc.state !== "closed" &&
+                  inc.state !== "merged" ? (
+                    <button
+                      type="button"
+                      onClick={() => closeMut.mutate()}
+                      disabled={closeMut.isPending}
+                      className="inline-flex items-center gap-2 rounded-lg border border-line-strong bg-panel px-3 py-2 text-base font-bold text-ink hover:bg-lime-tint disabled:opacity-50"
+                    >
+                      Close incident
                     </button>
                   ) : null}
                   {canControlDispatch(role) && latestEscSeq > 0n ? (

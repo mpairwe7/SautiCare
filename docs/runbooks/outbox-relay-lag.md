@@ -7,6 +7,7 @@
 | Alert / trigger | `SautiOutboxRelayLag`, `SautiOutboxLeaderMissing`; `sauti_outbox_lag_seconds` > 60 for 5 minutes on the active outbox-relay; the oldest pending audit outbox row, measured in the database, older than 60 s for 5 minutes; no session holding the relay leader lock for 1 minute |
 | Last reviewed: | 2026-12-23 |
 | Last drilled | Not yet drilled (M0, development only) |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 

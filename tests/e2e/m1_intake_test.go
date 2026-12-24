@@ -93,8 +93,12 @@ func newIntakeRig(t *testing.T) *intakeRig {
 	if err != nil {
 		t.Fatal(err)
 	}
+	exp, err := wiring.ReadExpectations("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
 	built, err := wiring.BuildIntake(ctx, wiring.IntakeOptions{Config: cfg, Store: opstore.New(pool), Keys: keys,
-		Rand: rand.Reader, TriageDoc: doc, TriageSig: sig})
+		Rand: rand.Reader, TriageDoc: doc, TriageSig: sig, Expectations: exp})
 	if err != nil {
 		t.Fatal(err)
 	}
