@@ -7,6 +7,7 @@
 | Alert / trigger | `SautiAuditChainDiverged`; `sautictl verify-ledger` exits non-zero (nightly job, restore drill, or manual run) |
 | Last reviewed: | 2026-12-23 |
 | Last drilled | Not yet drilled (M0, development only) |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 
@@ -46,7 +47,7 @@ The hash-chained audit ledger (ADR-0005) no longer verifies: an entry's hash doe
 
 * Immediately: the DPO and the Company Secretary, by voice.
 * Within 24 hours: internal notice to the CEO, DPO, Company Secretary and PI (ISP §7).
-* Within 48 hours: the assessment. Within 72 hours: PDPO notification if the threshold is met. Within 7 days: the ethics committee, for study data.
+* Immediately: PDPO notification under DPPA s.23 (`due_immediate` on the breach register; Form 7). R12's 24 h / 48 h / 72 h / 7 day clocks remain internal ISP timers. Within 7 days: the ethics committee, for study data. PDPO registration itself is out of scope.
 
 ## Verification
 

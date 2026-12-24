@@ -13,3 +13,4 @@
 5. Write the integration test first, then run it: `go test -tags integration ./internal/platform/pg/...`.
 6. For `db/analytic/`: the PI must approve the pull request (CODEOWNERS, not enforced, by the owner's decision O-1 in the evaluation audit), and during the study window an amendment record is required.
 7. Update `docs/reference/stores.md` if roles or invariants changed.
+8. Add every new table and column to `governance/record-categories.yaml`. A table absent from `governance/record-categories.baseline.yaml` needs `dpo_status: approved`. CI fails when a migration adds a table or column the register does not list (T-012).

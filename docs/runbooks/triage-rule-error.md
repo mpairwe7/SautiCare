@@ -7,6 +7,7 @@
 | Alert / trigger | an `incident.flagged` event with flag `triage_rule_error` (and its `incident.escalated`); intake-gw refusing to start with a triage bundle error |
 | Last reviewed: | 2026-11-15 |
 | Last drilled | not yet drilled |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 The signed triage table could not classify an incident: an evaluation error, no matching row, or an answer outside the bundle's declared values. The incident was made **red**, flagged and escalated (Build Prompt §14), so dispatch is not delayed. This runbook finds the cause and restores a correct bundle.

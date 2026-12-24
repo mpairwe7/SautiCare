@@ -2697,6 +2697,102 @@ func (x *SplitIncidentResponse) GetSplit() bool {
 	return false
 }
 
+type CloseIncidentRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	IncidentId    string                 `protobuf:"bytes,1,opt,name=incident_id,json=incidentId,proto3" json:"incident_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CloseIncidentRequest) Reset() {
+	*x = CloseIncidentRequest{}
+	mi := &file_sauti_v1_console_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CloseIncidentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CloseIncidentRequest) ProtoMessage() {}
+
+func (x *CloseIncidentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_sauti_v1_console_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CloseIncidentRequest.ProtoReflect.Descriptor instead.
+func (*CloseIncidentRequest) Descriptor() ([]byte, []int) {
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *CloseIncidentRequest) GetIncidentId() string {
+	if x != nil {
+		return x.IncidentId
+	}
+	return ""
+}
+
+func (x *CloseIncidentRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type CloseIncidentResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CloseIncidentResponse) Reset() {
+	*x = CloseIncidentResponse{}
+	mi := &file_sauti_v1_console_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CloseIncidentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CloseIncidentResponse) ProtoMessage() {}
+
+func (x *CloseIncidentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_sauti_v1_console_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CloseIncidentResponse.ProtoReflect.Descriptor instead.
+func (*CloseIncidentResponse) Descriptor() ([]byte, []int) {
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *CloseIncidentResponse) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
 type AcknowledgeEscalationRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	IncidentId    string                 `protobuf:"bytes,1,opt,name=incident_id,json=incidentId,proto3" json:"incident_id,omitempty"`
@@ -2707,7 +2803,7 @@ type AcknowledgeEscalationRequest struct {
 
 func (x *AcknowledgeEscalationRequest) Reset() {
 	*x = AcknowledgeEscalationRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[41]
+	mi := &file_sauti_v1_console_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2719,7 +2815,7 @@ func (x *AcknowledgeEscalationRequest) String() string {
 func (*AcknowledgeEscalationRequest) ProtoMessage() {}
 
 func (x *AcknowledgeEscalationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[41]
+	mi := &file_sauti_v1_console_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2732,7 +2828,7 @@ func (x *AcknowledgeEscalationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcknowledgeEscalationRequest.ProtoReflect.Descriptor instead.
 func (*AcknowledgeEscalationRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{41}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *AcknowledgeEscalationRequest) GetIncidentId() string {
@@ -2758,7 +2854,7 @@ type AcknowledgeEscalationResponse struct {
 
 func (x *AcknowledgeEscalationResponse) Reset() {
 	*x = AcknowledgeEscalationResponse{}
-	mi := &file_sauti_v1_console_proto_msgTypes[42]
+	mi := &file_sauti_v1_console_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2770,7 +2866,7 @@ func (x *AcknowledgeEscalationResponse) String() string {
 func (*AcknowledgeEscalationResponse) ProtoMessage() {}
 
 func (x *AcknowledgeEscalationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[42]
+	mi := &file_sauti_v1_console_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2783,7 +2879,7 @@ func (x *AcknowledgeEscalationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcknowledgeEscalationResponse.ProtoReflect.Descriptor instead.
 func (*AcknowledgeEscalationResponse) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{42}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *AcknowledgeEscalationResponse) GetAcknowledged() bool {
@@ -2803,7 +2899,7 @@ type RevealCallerPhoneRequest struct {
 
 func (x *RevealCallerPhoneRequest) Reset() {
 	*x = RevealCallerPhoneRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[43]
+	mi := &file_sauti_v1_console_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2815,7 +2911,7 @@ func (x *RevealCallerPhoneRequest) String() string {
 func (*RevealCallerPhoneRequest) ProtoMessage() {}
 
 func (x *RevealCallerPhoneRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[43]
+	mi := &file_sauti_v1_console_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2828,7 +2924,7 @@ func (x *RevealCallerPhoneRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevealCallerPhoneRequest.ProtoReflect.Descriptor instead.
 func (*RevealCallerPhoneRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{43}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *RevealCallerPhoneRequest) GetIncidentId() string {
@@ -2857,7 +2953,7 @@ type RevealCallerPhoneResponse struct {
 
 func (x *RevealCallerPhoneResponse) Reset() {
 	*x = RevealCallerPhoneResponse{}
-	mi := &file_sauti_v1_console_proto_msgTypes[44]
+	mi := &file_sauti_v1_console_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2869,7 +2965,7 @@ func (x *RevealCallerPhoneResponse) String() string {
 func (*RevealCallerPhoneResponse) ProtoMessage() {}
 
 func (x *RevealCallerPhoneResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[44]
+	mi := &file_sauti_v1_console_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2882,7 +2978,7 @@ func (x *RevealCallerPhoneResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevealCallerPhoneResponse.ProtoReflect.Descriptor instead.
 func (*RevealCallerPhoneResponse) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{44}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *RevealCallerPhoneResponse) GetIncidentId() string {
@@ -2921,7 +3017,7 @@ type ListRespondersRequest struct {
 
 func (x *ListRespondersRequest) Reset() {
 	*x = ListRespondersRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[45]
+	mi := &file_sauti_v1_console_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2933,7 +3029,7 @@ func (x *ListRespondersRequest) String() string {
 func (*ListRespondersRequest) ProtoMessage() {}
 
 func (x *ListRespondersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[45]
+	mi := &file_sauti_v1_console_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2946,7 +3042,7 @@ func (x *ListRespondersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRespondersRequest.ProtoReflect.Descriptor instead.
 func (*ListRespondersRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{45}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{47}
 }
 
 type ResponderSummary struct {
@@ -2975,7 +3071,7 @@ type ResponderSummary struct {
 
 func (x *ResponderSummary) Reset() {
 	*x = ResponderSummary{}
-	mi := &file_sauti_v1_console_proto_msgTypes[46]
+	mi := &file_sauti_v1_console_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2987,7 +3083,7 @@ func (x *ResponderSummary) String() string {
 func (*ResponderSummary) ProtoMessage() {}
 
 func (x *ResponderSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[46]
+	mi := &file_sauti_v1_console_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3000,7 +3096,7 @@ func (x *ResponderSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResponderSummary.ProtoReflect.Descriptor instead.
 func (*ResponderSummary) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{46}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ResponderSummary) GetId() string {
@@ -3138,7 +3234,7 @@ type ListRespondersResponse struct {
 
 func (x *ListRespondersResponse) Reset() {
 	*x = ListRespondersResponse{}
-	mi := &file_sauti_v1_console_proto_msgTypes[47]
+	mi := &file_sauti_v1_console_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3150,7 +3246,7 @@ func (x *ListRespondersResponse) String() string {
 func (*ListRespondersResponse) ProtoMessage() {}
 
 func (x *ListRespondersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[47]
+	mi := &file_sauti_v1_console_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3163,7 +3259,7 @@ func (x *ListRespondersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRespondersResponse.ProtoReflect.Descriptor instead.
 func (*ListRespondersResponse) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{47}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ListRespondersResponse) GetResponders() []*ResponderSummary {
@@ -3183,7 +3279,7 @@ type GetResponderHistoryRequest struct {
 
 func (x *GetResponderHistoryRequest) Reset() {
 	*x = GetResponderHistoryRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[48]
+	mi := &file_sauti_v1_console_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3195,7 +3291,7 @@ func (x *GetResponderHistoryRequest) String() string {
 func (*GetResponderHistoryRequest) ProtoMessage() {}
 
 func (x *GetResponderHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[48]
+	mi := &file_sauti_v1_console_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3208,7 +3304,7 @@ func (x *GetResponderHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetResponderHistoryRequest.ProtoReflect.Descriptor instead.
 func (*GetResponderHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{48}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *GetResponderHistoryRequest) GetResponderId() string {
@@ -3240,7 +3336,7 @@ type ResponderAlertHistoryItem struct {
 
 func (x *ResponderAlertHistoryItem) Reset() {
 	*x = ResponderAlertHistoryItem{}
-	mi := &file_sauti_v1_console_proto_msgTypes[49]
+	mi := &file_sauti_v1_console_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3252,7 +3348,7 @@ func (x *ResponderAlertHistoryItem) String() string {
 func (*ResponderAlertHistoryItem) ProtoMessage() {}
 
 func (x *ResponderAlertHistoryItem) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[49]
+	mi := &file_sauti_v1_console_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3265,7 +3361,7 @@ func (x *ResponderAlertHistoryItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResponderAlertHistoryItem.ProtoReflect.Descriptor instead.
 func (*ResponderAlertHistoryItem) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{49}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ResponderAlertHistoryItem) GetAlertId() string {
@@ -3326,7 +3422,7 @@ type GetResponderHistoryResponse struct {
 
 func (x *GetResponderHistoryResponse) Reset() {
 	*x = GetResponderHistoryResponse{}
-	mi := &file_sauti_v1_console_proto_msgTypes[50]
+	mi := &file_sauti_v1_console_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3338,7 +3434,7 @@ func (x *GetResponderHistoryResponse) String() string {
 func (*GetResponderHistoryResponse) ProtoMessage() {}
 
 func (x *GetResponderHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[50]
+	mi := &file_sauti_v1_console_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3351,7 +3447,7 @@ func (x *GetResponderHistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetResponderHistoryResponse.ProtoReflect.Descriptor instead.
 func (*GetResponderHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{50}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *GetResponderHistoryResponse) GetItems() []*ResponderAlertHistoryItem {
@@ -3374,7 +3470,7 @@ type SetResponderGatesRequest struct {
 
 func (x *SetResponderGatesRequest) Reset() {
 	*x = SetResponderGatesRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[51]
+	mi := &file_sauti_v1_console_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3386,7 +3482,7 @@ func (x *SetResponderGatesRequest) String() string {
 func (*SetResponderGatesRequest) ProtoMessage() {}
 
 func (x *SetResponderGatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[51]
+	mi := &file_sauti_v1_console_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3399,7 +3495,7 @@ func (x *SetResponderGatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetResponderGatesRequest.ProtoReflect.Descriptor instead.
 func (*SetResponderGatesRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{51}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *SetResponderGatesRequest) GetResponderId() string {
@@ -3450,7 +3546,7 @@ type SetResponderQualificationsRequest struct {
 
 func (x *SetResponderQualificationsRequest) Reset() {
 	*x = SetResponderQualificationsRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[52]
+	mi := &file_sauti_v1_console_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3462,7 +3558,7 @@ func (x *SetResponderQualificationsRequest) String() string {
 func (*SetResponderQualificationsRequest) ProtoMessage() {}
 
 func (x *SetResponderQualificationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[52]
+	mi := &file_sauti_v1_console_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3475,7 +3571,7 @@ func (x *SetResponderQualificationsRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SetResponderQualificationsRequest.ProtoReflect.Descriptor instead.
 func (*SetResponderQualificationsRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{52}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *SetResponderQualificationsRequest) GetResponderId() string {
@@ -3523,7 +3619,7 @@ type SetResponderAvailabilityRequest struct {
 
 func (x *SetResponderAvailabilityRequest) Reset() {
 	*x = SetResponderAvailabilityRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[53]
+	mi := &file_sauti_v1_console_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3535,7 +3631,7 @@ func (x *SetResponderAvailabilityRequest) String() string {
 func (*SetResponderAvailabilityRequest) ProtoMessage() {}
 
 func (x *SetResponderAvailabilityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[53]
+	mi := &file_sauti_v1_console_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3548,7 +3644,7 @@ func (x *SetResponderAvailabilityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetResponderAvailabilityRequest.ProtoReflect.Descriptor instead.
 func (*SetResponderAvailabilityRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{53}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *SetResponderAvailabilityRequest) GetResponderId() string {
@@ -3574,7 +3670,7 @@ type ListFollowUpsRequest struct {
 
 func (x *ListFollowUpsRequest) Reset() {
 	*x = ListFollowUpsRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[54]
+	mi := &file_sauti_v1_console_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3586,7 +3682,7 @@ func (x *ListFollowUpsRequest) String() string {
 func (*ListFollowUpsRequest) ProtoMessage() {}
 
 func (x *ListFollowUpsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[54]
+	mi := &file_sauti_v1_console_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3599,7 +3695,7 @@ func (x *ListFollowUpsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFollowUpsRequest.ProtoReflect.Descriptor instead.
 func (*ListFollowUpsRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{54}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ListFollowUpsRequest) GetLimit() int32 {
@@ -3632,7 +3728,7 @@ type FollowUpRecord struct {
 
 func (x *FollowUpRecord) Reset() {
 	*x = FollowUpRecord{}
-	mi := &file_sauti_v1_console_proto_msgTypes[55]
+	mi := &file_sauti_v1_console_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3644,7 +3740,7 @@ func (x *FollowUpRecord) String() string {
 func (*FollowUpRecord) ProtoMessage() {}
 
 func (x *FollowUpRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[55]
+	mi := &file_sauti_v1_console_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3657,7 +3753,7 @@ func (x *FollowUpRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FollowUpRecord.ProtoReflect.Descriptor instead.
 func (*FollowUpRecord) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{55}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *FollowUpRecord) GetIncidentId() string {
@@ -3775,7 +3871,7 @@ type ListFollowUpsResponse struct {
 
 func (x *ListFollowUpsResponse) Reset() {
 	*x = ListFollowUpsResponse{}
-	mi := &file_sauti_v1_console_proto_msgTypes[56]
+	mi := &file_sauti_v1_console_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3787,7 +3883,7 @@ func (x *ListFollowUpsResponse) String() string {
 func (*ListFollowUpsResponse) ProtoMessage() {}
 
 func (x *ListFollowUpsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[56]
+	mi := &file_sauti_v1_console_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3800,7 +3896,7 @@ func (x *ListFollowUpsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFollowUpsResponse.ProtoReflect.Descriptor instead.
 func (*ListFollowUpsResponse) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{56}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ListFollowUpsResponse) GetRecords() []*FollowUpRecord {
@@ -3828,7 +3924,7 @@ type SetFollowUpConsentRequest struct {
 
 func (x *SetFollowUpConsentRequest) Reset() {
 	*x = SetFollowUpConsentRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[57]
+	mi := &file_sauti_v1_console_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3840,7 +3936,7 @@ func (x *SetFollowUpConsentRequest) String() string {
 func (*SetFollowUpConsentRequest) ProtoMessage() {}
 
 func (x *SetFollowUpConsentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[57]
+	mi := &file_sauti_v1_console_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3853,7 +3949,7 @@ func (x *SetFollowUpConsentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetFollowUpConsentRequest.ProtoReflect.Descriptor instead.
 func (*SetFollowUpConsentRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{57}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *SetFollowUpConsentRequest) GetIncidentId() string {
@@ -3888,7 +3984,7 @@ type RecordFollowUpAttemptRequest struct {
 
 func (x *RecordFollowUpAttemptRequest) Reset() {
 	*x = RecordFollowUpAttemptRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[58]
+	mi := &file_sauti_v1_console_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3900,7 +3996,7 @@ func (x *RecordFollowUpAttemptRequest) String() string {
 func (*RecordFollowUpAttemptRequest) ProtoMessage() {}
 
 func (x *RecordFollowUpAttemptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[58]
+	mi := &file_sauti_v1_console_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3913,7 +4009,7 @@ func (x *RecordFollowUpAttemptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordFollowUpAttemptRequest.ProtoReflect.Descriptor instead.
 func (*RecordFollowUpAttemptRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{58}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *RecordFollowUpAttemptRequest) GetIncidentId() string {
@@ -3946,7 +4042,7 @@ type ListDSRsRequest struct {
 
 func (x *ListDSRsRequest) Reset() {
 	*x = ListDSRsRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[59]
+	mi := &file_sauti_v1_console_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3958,7 +4054,7 @@ func (x *ListDSRsRequest) String() string {
 func (*ListDSRsRequest) ProtoMessage() {}
 
 func (x *ListDSRsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[59]
+	mi := &file_sauti_v1_console_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3971,7 +4067,7 @@ func (x *ListDSRsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDSRsRequest.ProtoReflect.Descriptor instead.
 func (*ListDSRsRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{59}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ListDSRsRequest) GetLimit() int32 {
@@ -4001,7 +4097,7 @@ type DSRRecord struct {
 
 func (x *DSRRecord) Reset() {
 	*x = DSRRecord{}
-	mi := &file_sauti_v1_console_proto_msgTypes[60]
+	mi := &file_sauti_v1_console_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4013,7 +4109,7 @@ func (x *DSRRecord) String() string {
 func (*DSRRecord) ProtoMessage() {}
 
 func (x *DSRRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[60]
+	mi := &file_sauti_v1_console_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4026,7 +4122,7 @@ func (x *DSRRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DSRRecord.ProtoReflect.Descriptor instead.
 func (*DSRRecord) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{60}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *DSRRecord) GetId() string {
@@ -4122,7 +4218,7 @@ type ListDSRsResponse struct {
 
 func (x *ListDSRsResponse) Reset() {
 	*x = ListDSRsResponse{}
-	mi := &file_sauti_v1_console_proto_msgTypes[61]
+	mi := &file_sauti_v1_console_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4134,7 +4230,7 @@ func (x *ListDSRsResponse) String() string {
 func (*ListDSRsResponse) ProtoMessage() {}
 
 func (x *ListDSRsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[61]
+	mi := &file_sauti_v1_console_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4147,7 +4243,7 @@ func (x *ListDSRsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDSRsResponse.ProtoReflect.Descriptor instead.
 func (*ListDSRsResponse) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{61}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *ListDSRsResponse) GetRecords() []*DSRRecord {
@@ -4168,7 +4264,7 @@ type CreateDSRRequest struct {
 
 func (x *CreateDSRRequest) Reset() {
 	*x = CreateDSRRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[62]
+	mi := &file_sauti_v1_console_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4180,7 +4276,7 @@ func (x *CreateDSRRequest) String() string {
 func (*CreateDSRRequest) ProtoMessage() {}
 
 func (x *CreateDSRRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[62]
+	mi := &file_sauti_v1_console_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4193,7 +4289,7 @@ func (x *CreateDSRRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDSRRequest.ProtoReflect.Descriptor instead.
 func (*CreateDSRRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{62}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *CreateDSRRequest) GetRequestType() string {
@@ -4228,7 +4324,7 @@ type AdvanceDSRRequest struct {
 
 func (x *AdvanceDSRRequest) Reset() {
 	*x = AdvanceDSRRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[63]
+	mi := &file_sauti_v1_console_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4240,7 +4336,7 @@ func (x *AdvanceDSRRequest) String() string {
 func (*AdvanceDSRRequest) ProtoMessage() {}
 
 func (x *AdvanceDSRRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[63]
+	mi := &file_sauti_v1_console_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4253,7 +4349,7 @@ func (x *AdvanceDSRRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdvanceDSRRequest.ProtoReflect.Descriptor instead.
 func (*AdvanceDSRRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{63}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *AdvanceDSRRequest) GetId() string {
@@ -4286,7 +4382,7 @@ type ListBreachesRequest struct {
 
 func (x *ListBreachesRequest) Reset() {
 	*x = ListBreachesRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[64]
+	mi := &file_sauti_v1_console_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4298,7 +4394,7 @@ func (x *ListBreachesRequest) String() string {
 func (*ListBreachesRequest) ProtoMessage() {}
 
 func (x *ListBreachesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[64]
+	mi := &file_sauti_v1_console_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4311,7 +4407,7 @@ func (x *ListBreachesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBreachesRequest.ProtoReflect.Descriptor instead.
 func (*ListBreachesRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{64}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *ListBreachesRequest) GetLimit() int32 {
@@ -4332,6 +4428,7 @@ type BreachRecord struct {
 	Due_48H                *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=due_48h,json=due48h,proto3" json:"due_48h,omitempty"`
 	Due_72H                *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=due_72h,json=due72h,proto3" json:"due_72h,omitempty"`
 	Due_7D                 *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=due_7d,json=due7d,proto3" json:"due_7d,omitempty"`
+	DueImmediate           *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=due_immediate,json=dueImmediate,proto3" json:"due_immediate,omitempty"`
 	ContainedAt            *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=contained_at,json=containedAt,proto3" json:"contained_at,omitempty"`
 	NotifiedAuthorityAt    *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=notified_authority_at,json=notifiedAuthorityAt,proto3" json:"notified_authority_at,omitempty"`
 	NotifiedSubjectsAt     *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=notified_subjects_at,json=notifiedSubjectsAt,proto3" json:"notified_subjects_at,omitempty"`
@@ -4346,7 +4443,7 @@ type BreachRecord struct {
 
 func (x *BreachRecord) Reset() {
 	*x = BreachRecord{}
-	mi := &file_sauti_v1_console_proto_msgTypes[65]
+	mi := &file_sauti_v1_console_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4358,7 +4455,7 @@ func (x *BreachRecord) String() string {
 func (*BreachRecord) ProtoMessage() {}
 
 func (x *BreachRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[65]
+	mi := &file_sauti_v1_console_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4371,7 +4468,7 @@ func (x *BreachRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BreachRecord.ProtoReflect.Descriptor instead.
 func (*BreachRecord) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{65}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *BreachRecord) GetId() string {
@@ -4433,6 +4530,13 @@ func (x *BreachRecord) GetDue_72H() *timestamppb.Timestamp {
 func (x *BreachRecord) GetDue_7D() *timestamppb.Timestamp {
 	if x != nil {
 		return x.Due_7D
+	}
+	return nil
+}
+
+func (x *BreachRecord) GetDueImmediate() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DueImmediate
 	}
 	return nil
 }
@@ -4502,7 +4606,7 @@ type ListBreachesResponse struct {
 
 func (x *ListBreachesResponse) Reset() {
 	*x = ListBreachesResponse{}
-	mi := &file_sauti_v1_console_proto_msgTypes[66]
+	mi := &file_sauti_v1_console_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4514,7 +4618,7 @@ func (x *ListBreachesResponse) String() string {
 func (*ListBreachesResponse) ProtoMessage() {}
 
 func (x *ListBreachesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[66]
+	mi := &file_sauti_v1_console_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4527,7 +4631,7 @@ func (x *ListBreachesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBreachesResponse.ProtoReflect.Descriptor instead.
 func (*ListBreachesResponse) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{66}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *ListBreachesResponse) GetRecords() []*BreachRecord {
@@ -4547,7 +4651,7 @@ type RecordBreachRequest struct {
 
 func (x *RecordBreachRequest) Reset() {
 	*x = RecordBreachRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[67]
+	mi := &file_sauti_v1_console_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4559,7 +4663,7 @@ func (x *RecordBreachRequest) String() string {
 func (*RecordBreachRequest) ProtoMessage() {}
 
 func (x *RecordBreachRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[67]
+	mi := &file_sauti_v1_console_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4572,7 +4676,7 @@ func (x *RecordBreachRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordBreachRequest.ProtoReflect.Descriptor instead.
 func (*RecordBreachRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{67}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *RecordBreachRequest) GetSummaryCode() string {
@@ -4601,7 +4705,7 @@ type UpdateBreachStageRequest struct {
 
 func (x *UpdateBreachStageRequest) Reset() {
 	*x = UpdateBreachStageRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[68]
+	mi := &file_sauti_v1_console_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4613,7 +4717,7 @@ func (x *UpdateBreachStageRequest) String() string {
 func (*UpdateBreachStageRequest) ProtoMessage() {}
 
 func (x *UpdateBreachStageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[68]
+	mi := &file_sauti_v1_console_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4626,7 +4730,7 @@ func (x *UpdateBreachStageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateBreachStageRequest.ProtoReflect.Descriptor instead.
 func (*UpdateBreachStageRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{68}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *UpdateBreachStageRequest) GetId() string {
@@ -4665,7 +4769,7 @@ type GetGazetteerRequest struct {
 
 func (x *GetGazetteerRequest) Reset() {
 	*x = GetGazetteerRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[69]
+	mi := &file_sauti_v1_console_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4677,7 +4781,7 @@ func (x *GetGazetteerRequest) String() string {
 func (*GetGazetteerRequest) ProtoMessage() {}
 
 func (x *GetGazetteerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[69]
+	mi := &file_sauti_v1_console_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4690,7 +4794,7 @@ func (x *GetGazetteerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGazetteerRequest.ProtoReflect.Descriptor instead.
 func (*GetGazetteerRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{69}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{71}
 }
 
 type DispatchHubView struct {
@@ -4707,7 +4811,7 @@ type DispatchHubView struct {
 
 func (x *DispatchHubView) Reset() {
 	*x = DispatchHubView{}
-	mi := &file_sauti_v1_console_proto_msgTypes[70]
+	mi := &file_sauti_v1_console_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4719,7 +4823,7 @@ func (x *DispatchHubView) String() string {
 func (*DispatchHubView) ProtoMessage() {}
 
 func (x *DispatchHubView) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[70]
+	mi := &file_sauti_v1_console_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4732,7 +4836,7 @@ func (x *DispatchHubView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DispatchHubView.ProtoReflect.Descriptor instead.
 func (*DispatchHubView) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{70}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *DispatchHubView) GetId() string {
@@ -4792,7 +4896,7 @@ type WardView struct {
 
 func (x *WardView) Reset() {
 	*x = WardView{}
-	mi := &file_sauti_v1_console_proto_msgTypes[71]
+	mi := &file_sauti_v1_console_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4804,7 +4908,7 @@ func (x *WardView) String() string {
 func (*WardView) ProtoMessage() {}
 
 func (x *WardView) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[71]
+	mi := &file_sauti_v1_console_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4817,7 +4921,7 @@ func (x *WardView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WardView.ProtoReflect.Descriptor instead.
 func (*WardView) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{71}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *WardView) GetId() string {
@@ -4886,7 +4990,7 @@ type LandmarkView struct {
 
 func (x *LandmarkView) Reset() {
 	*x = LandmarkView{}
-	mi := &file_sauti_v1_console_proto_msgTypes[72]
+	mi := &file_sauti_v1_console_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4898,7 +5002,7 @@ func (x *LandmarkView) String() string {
 func (*LandmarkView) ProtoMessage() {}
 
 func (x *LandmarkView) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[72]
+	mi := &file_sauti_v1_console_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4911,7 +5015,7 @@ func (x *LandmarkView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LandmarkView.ProtoReflect.Descriptor instead.
 func (*LandmarkView) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{72}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *LandmarkView) GetId() string {
@@ -4999,7 +5103,7 @@ type FacilityView struct {
 
 func (x *FacilityView) Reset() {
 	*x = FacilityView{}
-	mi := &file_sauti_v1_console_proto_msgTypes[73]
+	mi := &file_sauti_v1_console_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5011,7 +5115,7 @@ func (x *FacilityView) String() string {
 func (*FacilityView) ProtoMessage() {}
 
 func (x *FacilityView) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[73]
+	mi := &file_sauti_v1_console_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5024,7 +5128,7 @@ func (x *FacilityView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FacilityView.ProtoReflect.Descriptor instead.
 func (*FacilityView) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{73}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *FacilityView) GetId() string {
@@ -5139,7 +5243,7 @@ type GetGazetteerResponse struct {
 
 func (x *GetGazetteerResponse) Reset() {
 	*x = GetGazetteerResponse{}
-	mi := &file_sauti_v1_console_proto_msgTypes[74]
+	mi := &file_sauti_v1_console_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5151,7 +5255,7 @@ func (x *GetGazetteerResponse) String() string {
 func (*GetGazetteerResponse) ProtoMessage() {}
 
 func (x *GetGazetteerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[74]
+	mi := &file_sauti_v1_console_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5164,7 +5268,7 @@ func (x *GetGazetteerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGazetteerResponse.ProtoReflect.Descriptor instead.
 func (*GetGazetteerResponse) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{74}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *GetGazetteerResponse) GetVersion() string {
@@ -5220,7 +5324,7 @@ type GetMoHReportRequest struct {
 
 func (x *GetMoHReportRequest) Reset() {
 	*x = GetMoHReportRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[75]
+	mi := &file_sauti_v1_console_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5232,7 +5336,7 @@ func (x *GetMoHReportRequest) String() string {
 func (*GetMoHReportRequest) ProtoMessage() {}
 
 func (x *GetMoHReportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[75]
+	mi := &file_sauti_v1_console_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5245,7 +5349,7 @@ func (x *GetMoHReportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMoHReportRequest.ProtoReflect.Descriptor instead.
 func (*GetMoHReportRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{75}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *GetMoHReportRequest) GetFiscalYear() string {
@@ -5280,7 +5384,7 @@ type CellValueView struct {
 
 func (x *CellValueView) Reset() {
 	*x = CellValueView{}
-	mi := &file_sauti_v1_console_proto_msgTypes[76]
+	mi := &file_sauti_v1_console_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5292,7 +5396,7 @@ func (x *CellValueView) String() string {
 func (*CellValueView) ProtoMessage() {}
 
 func (x *CellValueView) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[76]
+	mi := &file_sauti_v1_console_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5305,7 +5409,7 @@ func (x *CellValueView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CellValueView.ProtoReflect.Descriptor instead.
 func (*CellValueView) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{76}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *CellValueView) GetCount() int32 {
@@ -5340,7 +5444,7 @@ type IntervalStatsView struct {
 
 func (x *IntervalStatsView) Reset() {
 	*x = IntervalStatsView{}
-	mi := &file_sauti_v1_console_proto_msgTypes[77]
+	mi := &file_sauti_v1_console_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5352,7 +5456,7 @@ func (x *IntervalStatsView) String() string {
 func (*IntervalStatsView) ProtoMessage() {}
 
 func (x *IntervalStatsView) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[77]
+	mi := &file_sauti_v1_console_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5365,7 +5469,7 @@ func (x *IntervalStatsView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntervalStatsView.ProtoReflect.Descriptor instead.
 func (*IntervalStatsView) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{77}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *IntervalStatsView) GetCount() int32 {
@@ -5437,7 +5541,7 @@ type GetMoHReportResponse struct {
 
 func (x *GetMoHReportResponse) Reset() {
 	*x = GetMoHReportResponse{}
-	mi := &file_sauti_v1_console_proto_msgTypes[78]
+	mi := &file_sauti_v1_console_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5449,7 +5553,7 @@ func (x *GetMoHReportResponse) String() string {
 func (*GetMoHReportResponse) ProtoMessage() {}
 
 func (x *GetMoHReportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[78]
+	mi := &file_sauti_v1_console_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5462,7 +5566,7 @@ func (x *GetMoHReportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMoHReportResponse.ProtoReflect.Descriptor instead.
 func (*GetMoHReportResponse) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{78}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *GetMoHReportResponse) GetFiscalYear() string {
@@ -5757,7 +5861,7 @@ type GetFinancingSummaryRequest struct {
 
 func (x *GetFinancingSummaryRequest) Reset() {
 	*x = GetFinancingSummaryRequest{}
-	mi := &file_sauti_v1_console_proto_msgTypes[79]
+	mi := &file_sauti_v1_console_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5769,7 +5873,7 @@ func (x *GetFinancingSummaryRequest) String() string {
 func (*GetFinancingSummaryRequest) ProtoMessage() {}
 
 func (x *GetFinancingSummaryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[79]
+	mi := &file_sauti_v1_console_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5782,7 +5886,7 @@ func (x *GetFinancingSummaryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFinancingSummaryRequest.ProtoReflect.Descriptor instead.
 func (*GetFinancingSummaryRequest) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{79}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *GetFinancingSummaryRequest) GetFiscalYear() string {
@@ -5824,7 +5928,7 @@ type FundingSliceView struct {
 
 func (x *FundingSliceView) Reset() {
 	*x = FundingSliceView{}
-	mi := &file_sauti_v1_console_proto_msgTypes[80]
+	mi := &file_sauti_v1_console_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5836,7 +5940,7 @@ func (x *FundingSliceView) String() string {
 func (*FundingSliceView) ProtoMessage() {}
 
 func (x *FundingSliceView) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[80]
+	mi := &file_sauti_v1_console_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5849,7 +5953,7 @@ func (x *FundingSliceView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FundingSliceView.ProtoReflect.Descriptor instead.
 func (*FundingSliceView) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{80}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *FundingSliceView) GetFundingSource() string {
@@ -5886,7 +5990,7 @@ type RBFClaimLineView struct {
 
 func (x *RBFClaimLineView) Reset() {
 	*x = RBFClaimLineView{}
-	mi := &file_sauti_v1_console_proto_msgTypes[81]
+	mi := &file_sauti_v1_console_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5898,7 +6002,7 @@ func (x *RBFClaimLineView) String() string {
 func (*RBFClaimLineView) ProtoMessage() {}
 
 func (x *RBFClaimLineView) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[81]
+	mi := &file_sauti_v1_console_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5911,7 +6015,7 @@ func (x *RBFClaimLineView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RBFClaimLineView.ProtoReflect.Descriptor instead.
 func (*RBFClaimLineView) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{81}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *RBFClaimLineView) GetFacilityId() string {
@@ -5979,7 +6083,7 @@ type GetFinancingSummaryResponse struct {
 
 func (x *GetFinancingSummaryResponse) Reset() {
 	*x = GetFinancingSummaryResponse{}
-	mi := &file_sauti_v1_console_proto_msgTypes[82]
+	mi := &file_sauti_v1_console_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5991,7 +6095,7 @@ func (x *GetFinancingSummaryResponse) String() string {
 func (*GetFinancingSummaryResponse) ProtoMessage() {}
 
 func (x *GetFinancingSummaryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sauti_v1_console_proto_msgTypes[82]
+	mi := &file_sauti_v1_console_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6004,7 +6108,7 @@ func (x *GetFinancingSummaryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFinancingSummaryResponse.ProtoReflect.Descriptor instead.
 func (*GetFinancingSummaryResponse) Descriptor() ([]byte, []int) {
-	return file_sauti_v1_console_proto_rawDescGZIP(), []int{82}
+	return file_sauti_v1_console_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *GetFinancingSummaryResponse) GetCurrency() string {
@@ -6374,7 +6478,13 @@ const file_sauti_v1_console_proto_rawDesc = "" +
 	"\tmember_id\x18\x02 \x01(\tR\bmemberId\x12,\n" +
 	"\x12expected_merge_seq\x18\x03 \x01(\x03R\x10expectedMergeSeq\"-\n" +
 	"\x15SplitIncidentResponse\x12\x14\n" +
-	"\x05split\x18\x01 \x01(\bR\x05split\"Q\n" +
+	"\x05split\x18\x01 \x01(\bR\x05split\"O\n" +
+	"\x14CloseIncidentRequest\x12\x1f\n" +
+	"\vincident_id\x18\x01 \x01(\tR\n" +
+	"incidentId\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"-\n" +
+	"\x15CloseIncidentResponse\x12\x14\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\"Q\n" +
 	"\x1cAcknowledgeEscalationRequest\x12\x1f\n" +
 	"\vincident_id\x18\x01 \x01(\tR\n" +
 	"incidentId\x12\x10\n" +
@@ -6518,7 +6628,7 @@ const file_sauti_v1_console_proto_rawDesc = "" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12'\n" +
 	"\x0fresolution_code\x18\x03 \x01(\tR\x0eresolutionCode\"+\n" +
 	"\x13ListBreachesRequest\x12\x14\n" +
-	"\x05limit\x18\x01 \x01(\x05R\x05limit\"\xdb\x06\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\"\x9c\a\n" +
 	"\fBreachRecord\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fsummary_code\x18\x02 \x01(\tR\vsummaryCode\x12\x1a\n" +
@@ -6529,7 +6639,8 @@ const file_sauti_v1_console_proto_rawDesc = "" +
 	"\adue_24h\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x06due24h\x123\n" +
 	"\adue_48h\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x06due48h\x123\n" +
 	"\adue_72h\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x06due72h\x121\n" +
-	"\x06due_7d\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x05due7d\x12=\n" +
+	"\x06due_7d\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x05due7d\x12?\n" +
+	"\rdue_immediate\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\fdueImmediate\x12=\n" +
 	"\fcontained_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\vcontainedAt\x12N\n" +
 	"\x15notified_authority_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x13notifiedAuthorityAt\x12L\n" +
@@ -6724,7 +6835,7 @@ const file_sauti_v1_console_proto_rawDesc = "" +
 	"\x16REVEAL_REASON_CALLBACK\x10\x01\x12#\n" +
 	"\x1fREVEAL_REASON_SAFETY_ESCALATION\x10\x02\x12\"\n" +
 	"\x1eREVEAL_REASON_DSR_VERIFICATION\x10\x03\x12\x1d\n" +
-	"\x19REVEAL_REASON_LEGAL_ORDER\x10\x042\xa6\x13\n" +
+	"\x19REVEAL_REASON_LEGAL_ORDER\x10\x042\xf8\x13\n" +
 	"\x0eConsoleService\x12Y\n" +
 	"\x10GetBoardSnapshot\x12!.sauti.v1.GetBoardSnapshotRequest\x1a\".sauti.v1.GetBoardSnapshotResponse\x12I\n" +
 	"\n" +
@@ -6737,7 +6848,8 @@ const file_sauti_v1_console_proto_rawDesc = "" +
 	"\x0eResumeDispatch\x12\x1f.sauti.v1.ResumeDispatchRequest\x1a .sauti.v1.ResumeDispatchResponse\x12P\n" +
 	"\rSplitIncident\x12\x1e.sauti.v1.SplitIncidentRequest\x1a\x1f.sauti.v1.SplitIncidentResponse\x12h\n" +
 	"\x15AcknowledgeEscalation\x12&.sauti.v1.AcknowledgeEscalationRequest\x1a'.sauti.v1.AcknowledgeEscalationResponse\x12\\\n" +
-	"\x11RevealCallerPhone\x12\".sauti.v1.RevealCallerPhoneRequest\x1a#.sauti.v1.RevealCallerPhoneResponse\x12S\n" +
+	"\x11RevealCallerPhone\x12\".sauti.v1.RevealCallerPhoneRequest\x1a#.sauti.v1.RevealCallerPhoneResponse\x12P\n" +
+	"\rCloseIncident\x12\x1e.sauti.v1.CloseIncidentRequest\x1a\x1f.sauti.v1.CloseIncidentResponse\x12S\n" +
 	"\x0eListResponders\x12\x1f.sauti.v1.ListRespondersRequest\x1a .sauti.v1.ListRespondersResponse\x12b\n" +
 	"\x13GetResponderHistory\x12$.sauti.v1.GetResponderHistoryRequest\x1a%.sauti.v1.GetResponderHistoryResponse\x12\\\n" +
 	"\x11SetResponderGates\x12\".sauti.v1.SetResponderGatesRequest\x1a#.sauti.v1.SetResponderGatesResponse\x12w\n" +
@@ -6770,7 +6882,7 @@ func file_sauti_v1_console_proto_rawDescGZIP() []byte {
 }
 
 var file_sauti_v1_console_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_sauti_v1_console_proto_msgTypes = make([]protoimpl.MessageInfo, 86)
+var file_sauti_v1_console_proto_msgTypes = make([]protoimpl.MessageInfo, 88)
 var file_sauti_v1_console_proto_goTypes = []any{
 	(RevealReason)(0),                          // 0: sauti.v1.RevealReason
 	(*GetBoardSnapshotResponse)(nil),           // 1: sauti.v1.GetBoardSnapshotResponse
@@ -6814,52 +6926,54 @@ var file_sauti_v1_console_proto_goTypes = []any{
 	(*ResumeDispatchRequest)(nil),              // 39: sauti.v1.ResumeDispatchRequest
 	(*SplitIncidentRequest)(nil),               // 40: sauti.v1.SplitIncidentRequest
 	(*SplitIncidentResponse)(nil),              // 41: sauti.v1.SplitIncidentResponse
-	(*AcknowledgeEscalationRequest)(nil),       // 42: sauti.v1.AcknowledgeEscalationRequest
-	(*AcknowledgeEscalationResponse)(nil),      // 43: sauti.v1.AcknowledgeEscalationResponse
-	(*RevealCallerPhoneRequest)(nil),           // 44: sauti.v1.RevealCallerPhoneRequest
-	(*RevealCallerPhoneResponse)(nil),          // 45: sauti.v1.RevealCallerPhoneResponse
-	(*ListRespondersRequest)(nil),              // 46: sauti.v1.ListRespondersRequest
-	(*ResponderSummary)(nil),                   // 47: sauti.v1.ResponderSummary
-	(*ListRespondersResponse)(nil),             // 48: sauti.v1.ListRespondersResponse
-	(*GetResponderHistoryRequest)(nil),         // 49: sauti.v1.GetResponderHistoryRequest
-	(*ResponderAlertHistoryItem)(nil),          // 50: sauti.v1.ResponderAlertHistoryItem
-	(*GetResponderHistoryResponse)(nil),        // 51: sauti.v1.GetResponderHistoryResponse
-	(*SetResponderGatesRequest)(nil),           // 52: sauti.v1.SetResponderGatesRequest
-	(*SetResponderQualificationsRequest)(nil),  // 53: sauti.v1.SetResponderQualificationsRequest
-	(*SetResponderAvailabilityRequest)(nil),    // 54: sauti.v1.SetResponderAvailabilityRequest
-	(*ListFollowUpsRequest)(nil),               // 55: sauti.v1.ListFollowUpsRequest
-	(*FollowUpRecord)(nil),                     // 56: sauti.v1.FollowUpRecord
-	(*ListFollowUpsResponse)(nil),              // 57: sauti.v1.ListFollowUpsResponse
-	(*SetFollowUpConsentRequest)(nil),          // 58: sauti.v1.SetFollowUpConsentRequest
-	(*RecordFollowUpAttemptRequest)(nil),       // 59: sauti.v1.RecordFollowUpAttemptRequest
-	(*ListDSRsRequest)(nil),                    // 60: sauti.v1.ListDSRsRequest
-	(*DSRRecord)(nil),                          // 61: sauti.v1.DSRRecord
-	(*ListDSRsResponse)(nil),                   // 62: sauti.v1.ListDSRsResponse
-	(*CreateDSRRequest)(nil),                   // 63: sauti.v1.CreateDSRRequest
-	(*AdvanceDSRRequest)(nil),                  // 64: sauti.v1.AdvanceDSRRequest
-	(*ListBreachesRequest)(nil),                // 65: sauti.v1.ListBreachesRequest
-	(*BreachRecord)(nil),                       // 66: sauti.v1.BreachRecord
-	(*ListBreachesResponse)(nil),               // 67: sauti.v1.ListBreachesResponse
-	(*RecordBreachRequest)(nil),                // 68: sauti.v1.RecordBreachRequest
-	(*UpdateBreachStageRequest)(nil),           // 69: sauti.v1.UpdateBreachStageRequest
-	(*GetGazetteerRequest)(nil),                // 70: sauti.v1.GetGazetteerRequest
-	(*DispatchHubView)(nil),                    // 71: sauti.v1.DispatchHubView
-	(*WardView)(nil),                           // 72: sauti.v1.WardView
-	(*LandmarkView)(nil),                       // 73: sauti.v1.LandmarkView
-	(*FacilityView)(nil),                       // 74: sauti.v1.FacilityView
-	(*GetGazetteerResponse)(nil),               // 75: sauti.v1.GetGazetteerResponse
-	(*GetMoHReportRequest)(nil),                // 76: sauti.v1.GetMoHReportRequest
-	(*CellValueView)(nil),                      // 77: sauti.v1.CellValueView
-	(*IntervalStatsView)(nil),                  // 78: sauti.v1.IntervalStatsView
-	(*GetMoHReportResponse)(nil),               // 79: sauti.v1.GetMoHReportResponse
-	(*GetFinancingSummaryRequest)(nil),         // 80: sauti.v1.GetFinancingSummaryRequest
-	(*FundingSliceView)(nil),                   // 81: sauti.v1.FundingSliceView
-	(*RBFClaimLineView)(nil),                   // 82: sauti.v1.RBFClaimLineView
-	(*GetFinancingSummaryResponse)(nil),        // 83: sauti.v1.GetFinancingSummaryResponse
-	nil,                                        // 84: sauti.v1.GetMoHReportResponse.CaseloadBySeverityEntry
-	nil,                                        // 85: sauti.v1.GetMoHReportResponse.CaseloadByCategoryEntry
-	nil,                                        // 86: sauti.v1.GetMoHReportResponse.CaseloadByAgeBandEntry
-	(*timestamppb.Timestamp)(nil),              // 87: google.protobuf.Timestamp
+	(*CloseIncidentRequest)(nil),               // 42: sauti.v1.CloseIncidentRequest
+	(*CloseIncidentResponse)(nil),              // 43: sauti.v1.CloseIncidentResponse
+	(*AcknowledgeEscalationRequest)(nil),       // 44: sauti.v1.AcknowledgeEscalationRequest
+	(*AcknowledgeEscalationResponse)(nil),      // 45: sauti.v1.AcknowledgeEscalationResponse
+	(*RevealCallerPhoneRequest)(nil),           // 46: sauti.v1.RevealCallerPhoneRequest
+	(*RevealCallerPhoneResponse)(nil),          // 47: sauti.v1.RevealCallerPhoneResponse
+	(*ListRespondersRequest)(nil),              // 48: sauti.v1.ListRespondersRequest
+	(*ResponderSummary)(nil),                   // 49: sauti.v1.ResponderSummary
+	(*ListRespondersResponse)(nil),             // 50: sauti.v1.ListRespondersResponse
+	(*GetResponderHistoryRequest)(nil),         // 51: sauti.v1.GetResponderHistoryRequest
+	(*ResponderAlertHistoryItem)(nil),          // 52: sauti.v1.ResponderAlertHistoryItem
+	(*GetResponderHistoryResponse)(nil),        // 53: sauti.v1.GetResponderHistoryResponse
+	(*SetResponderGatesRequest)(nil),           // 54: sauti.v1.SetResponderGatesRequest
+	(*SetResponderQualificationsRequest)(nil),  // 55: sauti.v1.SetResponderQualificationsRequest
+	(*SetResponderAvailabilityRequest)(nil),    // 56: sauti.v1.SetResponderAvailabilityRequest
+	(*ListFollowUpsRequest)(nil),               // 57: sauti.v1.ListFollowUpsRequest
+	(*FollowUpRecord)(nil),                     // 58: sauti.v1.FollowUpRecord
+	(*ListFollowUpsResponse)(nil),              // 59: sauti.v1.ListFollowUpsResponse
+	(*SetFollowUpConsentRequest)(nil),          // 60: sauti.v1.SetFollowUpConsentRequest
+	(*RecordFollowUpAttemptRequest)(nil),       // 61: sauti.v1.RecordFollowUpAttemptRequest
+	(*ListDSRsRequest)(nil),                    // 62: sauti.v1.ListDSRsRequest
+	(*DSRRecord)(nil),                          // 63: sauti.v1.DSRRecord
+	(*ListDSRsResponse)(nil),                   // 64: sauti.v1.ListDSRsResponse
+	(*CreateDSRRequest)(nil),                   // 65: sauti.v1.CreateDSRRequest
+	(*AdvanceDSRRequest)(nil),                  // 66: sauti.v1.AdvanceDSRRequest
+	(*ListBreachesRequest)(nil),                // 67: sauti.v1.ListBreachesRequest
+	(*BreachRecord)(nil),                       // 68: sauti.v1.BreachRecord
+	(*ListBreachesResponse)(nil),               // 69: sauti.v1.ListBreachesResponse
+	(*RecordBreachRequest)(nil),                // 70: sauti.v1.RecordBreachRequest
+	(*UpdateBreachStageRequest)(nil),           // 71: sauti.v1.UpdateBreachStageRequest
+	(*GetGazetteerRequest)(nil),                // 72: sauti.v1.GetGazetteerRequest
+	(*DispatchHubView)(nil),                    // 73: sauti.v1.DispatchHubView
+	(*WardView)(nil),                           // 74: sauti.v1.WardView
+	(*LandmarkView)(nil),                       // 75: sauti.v1.LandmarkView
+	(*FacilityView)(nil),                       // 76: sauti.v1.FacilityView
+	(*GetGazetteerResponse)(nil),               // 77: sauti.v1.GetGazetteerResponse
+	(*GetMoHReportRequest)(nil),                // 78: sauti.v1.GetMoHReportRequest
+	(*CellValueView)(nil),                      // 79: sauti.v1.CellValueView
+	(*IntervalStatsView)(nil),                  // 80: sauti.v1.IntervalStatsView
+	(*GetMoHReportResponse)(nil),               // 81: sauti.v1.GetMoHReportResponse
+	(*GetFinancingSummaryRequest)(nil),         // 82: sauti.v1.GetFinancingSummaryRequest
+	(*FundingSliceView)(nil),                   // 83: sauti.v1.FundingSliceView
+	(*RBFClaimLineView)(nil),                   // 84: sauti.v1.RBFClaimLineView
+	(*GetFinancingSummaryResponse)(nil),        // 85: sauti.v1.GetFinancingSummaryResponse
+	nil,                                        // 86: sauti.v1.GetMoHReportResponse.CaseloadBySeverityEntry
+	nil,                                        // 87: sauti.v1.GetMoHReportResponse.CaseloadByCategoryEntry
+	nil,                                        // 88: sauti.v1.GetMoHReportResponse.CaseloadByAgeBandEntry
+	(*timestamppb.Timestamp)(nil),              // 89: google.protobuf.Timestamp
 }
 var file_sauti_v1_console_proto_depIdxs = []int32{
 	22,  // 0: sauti.v1.GetBoardSnapshotResponse.snapshot:type_name -> sauti.v1.BoardSnapshot
@@ -6867,173 +6981,176 @@ var file_sauti_v1_console_proto_depIdxs = []int32{
 	28,  // 2: sauti.v1.GetIncidentResponse.detail:type_name -> sauti.v1.IncidentDetail
 	17,  // 3: sauti.v1.SuspendDispatchResponse.control:type_name -> sauti.v1.DispatchControlState
 	17,  // 4: sauti.v1.ResumeDispatchResponse.control:type_name -> sauti.v1.DispatchControlState
-	47,  // 5: sauti.v1.SetResponderGatesResponse.responder:type_name -> sauti.v1.ResponderSummary
-	47,  // 6: sauti.v1.SetResponderQualificationsResponse.responder:type_name -> sauti.v1.ResponderSummary
-	47,  // 7: sauti.v1.SetResponderAvailabilityResponse.responder:type_name -> sauti.v1.ResponderSummary
-	56,  // 8: sauti.v1.SetFollowUpConsentResponse.record:type_name -> sauti.v1.FollowUpRecord
-	56,  // 9: sauti.v1.RecordFollowUpAttemptResponse.record:type_name -> sauti.v1.FollowUpRecord
-	61,  // 10: sauti.v1.CreateDSRResponse.record:type_name -> sauti.v1.DSRRecord
-	61,  // 11: sauti.v1.AdvanceDSRResponse.record:type_name -> sauti.v1.DSRRecord
-	66,  // 12: sauti.v1.RecordBreachResponse.record:type_name -> sauti.v1.BreachRecord
-	66,  // 13: sauti.v1.UpdateBreachStageResponse.record:type_name -> sauti.v1.BreachRecord
-	87,  // 14: sauti.v1.DispatchControlState.changed_at:type_name -> google.protobuf.Timestamp
-	87,  // 15: sauti.v1.IncidentSummary.t1:type_name -> google.protobuf.Timestamp
-	87,  // 16: sauti.v1.IncidentSummary.t2:type_name -> google.protobuf.Timestamp
-	87,  // 17: sauti.v1.IncidentSummary.t3:type_name -> google.protobuf.Timestamp
-	87,  // 18: sauti.v1.IncidentSummary.t4:type_name -> google.protobuf.Timestamp
-	87,  // 19: sauti.v1.IncidentSummary.t5:type_name -> google.protobuf.Timestamp
-	87,  // 20: sauti.v1.IncidentSummary.t6:type_name -> google.protobuf.Timestamp
-	87,  // 21: sauti.v1.IncidentSummary.t7:type_name -> google.protobuf.Timestamp
-	87,  // 22: sauti.v1.IncidentSummary.updated_at:type_name -> google.protobuf.Timestamp
-	87,  // 23: sauti.v1.EscalationItem.oldest_at:type_name -> google.protobuf.Timestamp
-	87,  // 24: sauti.v1.EscalationItem.last_call_at:type_name -> google.protobuf.Timestamp
-	87,  // 25: sauti.v1.BoardSnapshot.generated_at:type_name -> google.protobuf.Timestamp
+	49,  // 5: sauti.v1.SetResponderGatesResponse.responder:type_name -> sauti.v1.ResponderSummary
+	49,  // 6: sauti.v1.SetResponderQualificationsResponse.responder:type_name -> sauti.v1.ResponderSummary
+	49,  // 7: sauti.v1.SetResponderAvailabilityResponse.responder:type_name -> sauti.v1.ResponderSummary
+	58,  // 8: sauti.v1.SetFollowUpConsentResponse.record:type_name -> sauti.v1.FollowUpRecord
+	58,  // 9: sauti.v1.RecordFollowUpAttemptResponse.record:type_name -> sauti.v1.FollowUpRecord
+	63,  // 10: sauti.v1.CreateDSRResponse.record:type_name -> sauti.v1.DSRRecord
+	63,  // 11: sauti.v1.AdvanceDSRResponse.record:type_name -> sauti.v1.DSRRecord
+	68,  // 12: sauti.v1.RecordBreachResponse.record:type_name -> sauti.v1.BreachRecord
+	68,  // 13: sauti.v1.UpdateBreachStageResponse.record:type_name -> sauti.v1.BreachRecord
+	89,  // 14: sauti.v1.DispatchControlState.changed_at:type_name -> google.protobuf.Timestamp
+	89,  // 15: sauti.v1.IncidentSummary.t1:type_name -> google.protobuf.Timestamp
+	89,  // 16: sauti.v1.IncidentSummary.t2:type_name -> google.protobuf.Timestamp
+	89,  // 17: sauti.v1.IncidentSummary.t3:type_name -> google.protobuf.Timestamp
+	89,  // 18: sauti.v1.IncidentSummary.t4:type_name -> google.protobuf.Timestamp
+	89,  // 19: sauti.v1.IncidentSummary.t5:type_name -> google.protobuf.Timestamp
+	89,  // 20: sauti.v1.IncidentSummary.t6:type_name -> google.protobuf.Timestamp
+	89,  // 21: sauti.v1.IncidentSummary.t7:type_name -> google.protobuf.Timestamp
+	89,  // 22: sauti.v1.IncidentSummary.updated_at:type_name -> google.protobuf.Timestamp
+	89,  // 23: sauti.v1.EscalationItem.oldest_at:type_name -> google.protobuf.Timestamp
+	89,  // 24: sauti.v1.EscalationItem.last_call_at:type_name -> google.protobuf.Timestamp
+	89,  // 25: sauti.v1.BoardSnapshot.generated_at:type_name -> google.protobuf.Timestamp
 	17,  // 26: sauti.v1.BoardSnapshot.control:type_name -> sauti.v1.DispatchControlState
 	18,  // 27: sauti.v1.BoardSnapshot.surge:type_name -> sauti.v1.SurgeState
 	19,  // 28: sauti.v1.BoardSnapshot.incidents:type_name -> sauti.v1.IncidentSummary
 	20,  // 29: sauti.v1.BoardSnapshot.escalations:type_name -> sauti.v1.EscalationItem
 	21,  // 30: sauti.v1.BoardSnapshot.task_counts:type_name -> sauti.v1.TaskCounts
-	87,  // 31: sauti.v1.IncidentEventView.recorded_at:type_name -> google.protobuf.Timestamp
-	87,  // 32: sauti.v1.AlertView.sent_at:type_name -> google.protobuf.Timestamp
-	87,  // 33: sauti.v1.AlertView.responded_at:type_name -> google.protobuf.Timestamp
-	87,  // 34: sauti.v1.AssignmentView.accepted_at:type_name -> google.protobuf.Timestamp
-	87,  // 35: sauti.v1.AssignmentView.released_at:type_name -> google.protobuf.Timestamp
-	87,  // 36: sauti.v1.ForwardView.sent_at:type_name -> google.protobuf.Timestamp
-	87,  // 37: sauti.v1.ForwardView.acknowledged_at:type_name -> google.protobuf.Timestamp
-	87,  // 38: sauti.v1.ForwardView.timed_out_at:type_name -> google.protobuf.Timestamp
+	89,  // 31: sauti.v1.IncidentEventView.recorded_at:type_name -> google.protobuf.Timestamp
+	89,  // 32: sauti.v1.AlertView.sent_at:type_name -> google.protobuf.Timestamp
+	89,  // 33: sauti.v1.AlertView.responded_at:type_name -> google.protobuf.Timestamp
+	89,  // 34: sauti.v1.AssignmentView.accepted_at:type_name -> google.protobuf.Timestamp
+	89,  // 35: sauti.v1.AssignmentView.released_at:type_name -> google.protobuf.Timestamp
+	89,  // 36: sauti.v1.ForwardView.sent_at:type_name -> google.protobuf.Timestamp
+	89,  // 37: sauti.v1.ForwardView.acknowledged_at:type_name -> google.protobuf.Timestamp
+	89,  // 38: sauti.v1.ForwardView.timed_out_at:type_name -> google.protobuf.Timestamp
 	19,  // 39: sauti.v1.IncidentDetail.incident:type_name -> sauti.v1.IncidentSummary
 	24,  // 40: sauti.v1.IncidentDetail.events:type_name -> sauti.v1.IncidentEventView
 	25,  // 41: sauti.v1.IncidentDetail.alerts:type_name -> sauti.v1.AlertView
 	26,  // 42: sauti.v1.IncidentDetail.assignments:type_name -> sauti.v1.AssignmentView
 	27,  // 43: sauti.v1.IncidentDetail.forwards:type_name -> sauti.v1.ForwardView
-	87,  // 44: sauti.v1.LocationCallbackTask.t1:type_name -> google.protobuf.Timestamp
+	89,  // 44: sauti.v1.LocationCallbackTask.t1:type_name -> google.protobuf.Timestamp
 	20,  // 45: sauti.v1.ListTasksResponse.escalations:type_name -> sauti.v1.EscalationItem
 	30,  // 46: sauti.v1.ListTasksResponse.location_callbacks:type_name -> sauti.v1.LocationCallbackTask
-	56,  // 47: sauti.v1.ListTasksResponse.follow_ups:type_name -> sauti.v1.FollowUpRecord
-	61,  // 48: sauti.v1.ListTasksResponse.dsrs:type_name -> sauti.v1.DSRRecord
-	66,  // 49: sauti.v1.ListTasksResponse.breaches:type_name -> sauti.v1.BreachRecord
-	47,  // 50: sauti.v1.ListTasksResponse.expiring_responders:type_name -> sauti.v1.ResponderSummary
-	87,  // 51: sauti.v1.ControlLogEntry.recorded_at:type_name -> google.protobuf.Timestamp
+	58,  // 47: sauti.v1.ListTasksResponse.follow_ups:type_name -> sauti.v1.FollowUpRecord
+	63,  // 48: sauti.v1.ListTasksResponse.dsrs:type_name -> sauti.v1.DSRRecord
+	68,  // 49: sauti.v1.ListTasksResponse.breaches:type_name -> sauti.v1.BreachRecord
+	49,  // 50: sauti.v1.ListTasksResponse.expiring_responders:type_name -> sauti.v1.ResponderSummary
+	89,  // 51: sauti.v1.ControlLogEntry.recorded_at:type_name -> google.protobuf.Timestamp
 	33,  // 52: sauti.v1.ListControlLogResponse.entries:type_name -> sauti.v1.ControlLogEntry
-	87,  // 53: sauti.v1.RevealLogEntry.revealed_at:type_name -> google.protobuf.Timestamp
+	89,  // 53: sauti.v1.RevealLogEntry.revealed_at:type_name -> google.protobuf.Timestamp
 	36,  // 54: sauti.v1.ListRevealLogResponse.entries:type_name -> sauti.v1.RevealLogEntry
 	0,   // 55: sauti.v1.RevealCallerPhoneRequest.reason:type_name -> sauti.v1.RevealReason
-	87,  // 56: sauti.v1.RevealCallerPhoneResponse.revealed_at:type_name -> google.protobuf.Timestamp
-	87,  // 57: sauti.v1.ResponderSummary.certified_at:type_name -> google.protobuf.Timestamp
-	87,  // 58: sauti.v1.ResponderSummary.certified_until:type_name -> google.protobuf.Timestamp
-	87,  // 59: sauti.v1.ResponderSummary.insured_until:type_name -> google.protobuf.Timestamp
-	87,  // 60: sauti.v1.ResponderSummary.available_from:type_name -> google.protobuf.Timestamp
-	87,  // 61: sauti.v1.ResponderSummary.available_until:type_name -> google.protobuf.Timestamp
-	47,  // 62: sauti.v1.ListRespondersResponse.responders:type_name -> sauti.v1.ResponderSummary
-	87,  // 63: sauti.v1.ResponderAlertHistoryItem.sent_at:type_name -> google.protobuf.Timestamp
-	87,  // 64: sauti.v1.ResponderAlertHistoryItem.responded_at:type_name -> google.protobuf.Timestamp
-	50,  // 65: sauti.v1.GetResponderHistoryResponse.items:type_name -> sauti.v1.ResponderAlertHistoryItem
-	87,  // 66: sauti.v1.SetResponderGatesRequest.certified_at:type_name -> google.protobuf.Timestamp
-	87,  // 67: sauti.v1.SetResponderGatesRequest.insured_until:type_name -> google.protobuf.Timestamp
-	87,  // 68: sauti.v1.SetResponderQualificationsRequest.certified_until:type_name -> google.protobuf.Timestamp
-	87,  // 69: sauti.v1.FollowUpRecord.t1:type_name -> google.protobuf.Timestamp
-	87,  // 70: sauti.v1.FollowUpRecord.last_attempt_at:type_name -> google.protobuf.Timestamp
-	87,  // 71: sauti.v1.FollowUpRecord.next_attempt_at:type_name -> google.protobuf.Timestamp
-	87,  // 72: sauti.v1.FollowUpRecord.updated_at:type_name -> google.protobuf.Timestamp
-	56,  // 73: sauti.v1.ListFollowUpsResponse.records:type_name -> sauti.v1.FollowUpRecord
-	87,  // 74: sauti.v1.DSRRecord.received_at:type_name -> google.protobuf.Timestamp
-	87,  // 75: sauti.v1.DSRRecord.due_at:type_name -> google.protobuf.Timestamp
-	87,  // 76: sauti.v1.DSRRecord.resolved_at:type_name -> google.protobuf.Timestamp
-	87,  // 77: sauti.v1.DSRRecord.updated_at:type_name -> google.protobuf.Timestamp
-	61,  // 78: sauti.v1.ListDSRsResponse.records:type_name -> sauti.v1.DSRRecord
-	87,  // 79: sauti.v1.BreachRecord.detected_at:type_name -> google.protobuf.Timestamp
-	87,  // 80: sauti.v1.BreachRecord.due_24h:type_name -> google.protobuf.Timestamp
-	87,  // 81: sauti.v1.BreachRecord.due_48h:type_name -> google.protobuf.Timestamp
-	87,  // 82: sauti.v1.BreachRecord.due_72h:type_name -> google.protobuf.Timestamp
-	87,  // 83: sauti.v1.BreachRecord.due_7d:type_name -> google.protobuf.Timestamp
-	87,  // 84: sauti.v1.BreachRecord.contained_at:type_name -> google.protobuf.Timestamp
-	87,  // 85: sauti.v1.BreachRecord.notified_authority_at:type_name -> google.protobuf.Timestamp
-	87,  // 86: sauti.v1.BreachRecord.notified_subjects_at:type_name -> google.protobuf.Timestamp
-	87,  // 87: sauti.v1.BreachRecord.closed_at:type_name -> google.protobuf.Timestamp
-	87,  // 88: sauti.v1.BreachRecord.updated_at:type_name -> google.protobuf.Timestamp
-	66,  // 89: sauti.v1.ListBreachesResponse.records:type_name -> sauti.v1.BreachRecord
-	71,  // 90: sauti.v1.GetGazetteerResponse.dispatch_hubs:type_name -> sauti.v1.DispatchHubView
-	72,  // 91: sauti.v1.GetGazetteerResponse.wards:type_name -> sauti.v1.WardView
-	73,  // 92: sauti.v1.GetGazetteerResponse.landmarks:type_name -> sauti.v1.LandmarkView
-	74,  // 93: sauti.v1.GetGazetteerResponse.facilities:type_name -> sauti.v1.FacilityView
-	87,  // 94: sauti.v1.GetMoHReportResponse.window_start_utc:type_name -> google.protobuf.Timestamp
-	87,  // 95: sauti.v1.GetMoHReportResponse.window_end_utc:type_name -> google.protobuf.Timestamp
-	84,  // 96: sauti.v1.GetMoHReportResponse.caseload_by_severity:type_name -> sauti.v1.GetMoHReportResponse.CaseloadBySeverityEntry
-	85,  // 97: sauti.v1.GetMoHReportResponse.caseload_by_category:type_name -> sauti.v1.GetMoHReportResponse.CaseloadByCategoryEntry
-	86,  // 98: sauti.v1.GetMoHReportResponse.caseload_by_age_band:type_name -> sauti.v1.GetMoHReportResponse.CaseloadByAgeBandEntry
-	78,  // 99: sauti.v1.GetMoHReportResponse.call_to_dispatch:type_name -> sauti.v1.IntervalStatsView
-	78,  // 100: sauti.v1.GetMoHReportResponse.dispatch_to_alert:type_name -> sauti.v1.IntervalStatsView
-	78,  // 101: sauti.v1.GetMoHReportResponse.dispatch_to_accept:type_name -> sauti.v1.IntervalStatsView
-	78,  // 102: sauti.v1.GetMoHReportResponse.dispatch_to_scene:type_name -> sauti.v1.IntervalStatsView
-	78,  // 103: sauti.v1.GetMoHReportResponse.scene_care:type_name -> sauti.v1.IntervalStatsView
-	78,  // 104: sauti.v1.GetMoHReportResponse.scene_to_facility:type_name -> sauti.v1.IntervalStatsView
-	78,  // 105: sauti.v1.GetMoHReportResponse.call_to_facility:type_name -> sauti.v1.IntervalStatsView
-	77,  // 106: sauti.v1.GetMoHReportResponse.maternal_deaths:type_name -> sauti.v1.CellValueView
-	77,  // 107: sauti.v1.GetMoHReportResponse.stillbirths:type_name -> sauti.v1.CellValueView
-	77,  // 108: sauti.v1.GetMoHReportResponse.neonatal_deaths:type_name -> sauti.v1.CellValueView
-	81,  // 109: sauti.v1.GetFinancingSummaryResponse.by_funding_source:type_name -> sauti.v1.FundingSliceView
-	82,  // 110: sauti.v1.GetFinancingSummaryResponse.rbf_claims:type_name -> sauti.v1.RBFClaimLineView
-	15,  // 111: sauti.v1.ConsoleService.GetBoardSnapshot:input_type -> sauti.v1.GetBoardSnapshotRequest
-	16,  // 112: sauti.v1.ConsoleService.WatchBoard:input_type -> sauti.v1.WatchBoardRequest
-	23,  // 113: sauti.v1.ConsoleService.GetIncident:input_type -> sauti.v1.GetIncidentRequest
-	29,  // 114: sauti.v1.ConsoleService.ListTasks:input_type -> sauti.v1.ListTasksRequest
-	32,  // 115: sauti.v1.ConsoleService.ListControlLog:input_type -> sauti.v1.ListControlLogRequest
-	35,  // 116: sauti.v1.ConsoleService.ListRevealLog:input_type -> sauti.v1.ListRevealLogRequest
-	38,  // 117: sauti.v1.ConsoleService.SuspendDispatch:input_type -> sauti.v1.SuspendDispatchRequest
-	39,  // 118: sauti.v1.ConsoleService.ResumeDispatch:input_type -> sauti.v1.ResumeDispatchRequest
-	40,  // 119: sauti.v1.ConsoleService.SplitIncident:input_type -> sauti.v1.SplitIncidentRequest
-	42,  // 120: sauti.v1.ConsoleService.AcknowledgeEscalation:input_type -> sauti.v1.AcknowledgeEscalationRequest
-	44,  // 121: sauti.v1.ConsoleService.RevealCallerPhone:input_type -> sauti.v1.RevealCallerPhoneRequest
-	46,  // 122: sauti.v1.ConsoleService.ListResponders:input_type -> sauti.v1.ListRespondersRequest
-	49,  // 123: sauti.v1.ConsoleService.GetResponderHistory:input_type -> sauti.v1.GetResponderHistoryRequest
-	52,  // 124: sauti.v1.ConsoleService.SetResponderGates:input_type -> sauti.v1.SetResponderGatesRequest
-	53,  // 125: sauti.v1.ConsoleService.SetResponderQualifications:input_type -> sauti.v1.SetResponderQualificationsRequest
-	54,  // 126: sauti.v1.ConsoleService.SetResponderAvailability:input_type -> sauti.v1.SetResponderAvailabilityRequest
-	55,  // 127: sauti.v1.ConsoleService.ListFollowUps:input_type -> sauti.v1.ListFollowUpsRequest
-	58,  // 128: sauti.v1.ConsoleService.SetFollowUpConsent:input_type -> sauti.v1.SetFollowUpConsentRequest
-	59,  // 129: sauti.v1.ConsoleService.RecordFollowUpAttempt:input_type -> sauti.v1.RecordFollowUpAttemptRequest
-	60,  // 130: sauti.v1.ConsoleService.ListDSRs:input_type -> sauti.v1.ListDSRsRequest
-	63,  // 131: sauti.v1.ConsoleService.CreateDSR:input_type -> sauti.v1.CreateDSRRequest
-	64,  // 132: sauti.v1.ConsoleService.AdvanceDSR:input_type -> sauti.v1.AdvanceDSRRequest
-	65,  // 133: sauti.v1.ConsoleService.ListBreaches:input_type -> sauti.v1.ListBreachesRequest
-	68,  // 134: sauti.v1.ConsoleService.RecordBreach:input_type -> sauti.v1.RecordBreachRequest
-	69,  // 135: sauti.v1.ConsoleService.UpdateBreachStage:input_type -> sauti.v1.UpdateBreachStageRequest
-	70,  // 136: sauti.v1.ConsoleService.GetGazetteer:input_type -> sauti.v1.GetGazetteerRequest
-	76,  // 137: sauti.v1.ConsoleService.GetMoHReport:input_type -> sauti.v1.GetMoHReportRequest
-	80,  // 138: sauti.v1.ConsoleService.GetFinancingSummary:input_type -> sauti.v1.GetFinancingSummaryRequest
-	1,   // 139: sauti.v1.ConsoleService.GetBoardSnapshot:output_type -> sauti.v1.GetBoardSnapshotResponse
-	2,   // 140: sauti.v1.ConsoleService.WatchBoard:output_type -> sauti.v1.WatchBoardResponse
-	3,   // 141: sauti.v1.ConsoleService.GetIncident:output_type -> sauti.v1.GetIncidentResponse
-	31,  // 142: sauti.v1.ConsoleService.ListTasks:output_type -> sauti.v1.ListTasksResponse
-	34,  // 143: sauti.v1.ConsoleService.ListControlLog:output_type -> sauti.v1.ListControlLogResponse
-	37,  // 144: sauti.v1.ConsoleService.ListRevealLog:output_type -> sauti.v1.ListRevealLogResponse
-	4,   // 145: sauti.v1.ConsoleService.SuspendDispatch:output_type -> sauti.v1.SuspendDispatchResponse
-	5,   // 146: sauti.v1.ConsoleService.ResumeDispatch:output_type -> sauti.v1.ResumeDispatchResponse
-	41,  // 147: sauti.v1.ConsoleService.SplitIncident:output_type -> sauti.v1.SplitIncidentResponse
-	43,  // 148: sauti.v1.ConsoleService.AcknowledgeEscalation:output_type -> sauti.v1.AcknowledgeEscalationResponse
-	45,  // 149: sauti.v1.ConsoleService.RevealCallerPhone:output_type -> sauti.v1.RevealCallerPhoneResponse
-	48,  // 150: sauti.v1.ConsoleService.ListResponders:output_type -> sauti.v1.ListRespondersResponse
-	51,  // 151: sauti.v1.ConsoleService.GetResponderHistory:output_type -> sauti.v1.GetResponderHistoryResponse
-	6,   // 152: sauti.v1.ConsoleService.SetResponderGates:output_type -> sauti.v1.SetResponderGatesResponse
-	7,   // 153: sauti.v1.ConsoleService.SetResponderQualifications:output_type -> sauti.v1.SetResponderQualificationsResponse
-	8,   // 154: sauti.v1.ConsoleService.SetResponderAvailability:output_type -> sauti.v1.SetResponderAvailabilityResponse
-	57,  // 155: sauti.v1.ConsoleService.ListFollowUps:output_type -> sauti.v1.ListFollowUpsResponse
-	9,   // 156: sauti.v1.ConsoleService.SetFollowUpConsent:output_type -> sauti.v1.SetFollowUpConsentResponse
-	10,  // 157: sauti.v1.ConsoleService.RecordFollowUpAttempt:output_type -> sauti.v1.RecordFollowUpAttemptResponse
-	62,  // 158: sauti.v1.ConsoleService.ListDSRs:output_type -> sauti.v1.ListDSRsResponse
-	11,  // 159: sauti.v1.ConsoleService.CreateDSR:output_type -> sauti.v1.CreateDSRResponse
-	12,  // 160: sauti.v1.ConsoleService.AdvanceDSR:output_type -> sauti.v1.AdvanceDSRResponse
-	67,  // 161: sauti.v1.ConsoleService.ListBreaches:output_type -> sauti.v1.ListBreachesResponse
-	13,  // 162: sauti.v1.ConsoleService.RecordBreach:output_type -> sauti.v1.RecordBreachResponse
-	14,  // 163: sauti.v1.ConsoleService.UpdateBreachStage:output_type -> sauti.v1.UpdateBreachStageResponse
-	75,  // 164: sauti.v1.ConsoleService.GetGazetteer:output_type -> sauti.v1.GetGazetteerResponse
-	79,  // 165: sauti.v1.ConsoleService.GetMoHReport:output_type -> sauti.v1.GetMoHReportResponse
-	83,  // 166: sauti.v1.ConsoleService.GetFinancingSummary:output_type -> sauti.v1.GetFinancingSummaryResponse
-	139, // [139:167] is the sub-list for method output_type
-	111, // [111:139] is the sub-list for method input_type
-	111, // [111:111] is the sub-list for extension type_name
-	111, // [111:111] is the sub-list for extension extendee
-	0,   // [0:111] is the sub-list for field type_name
+	89,  // 56: sauti.v1.RevealCallerPhoneResponse.revealed_at:type_name -> google.protobuf.Timestamp
+	89,  // 57: sauti.v1.ResponderSummary.certified_at:type_name -> google.protobuf.Timestamp
+	89,  // 58: sauti.v1.ResponderSummary.certified_until:type_name -> google.protobuf.Timestamp
+	89,  // 59: sauti.v1.ResponderSummary.insured_until:type_name -> google.protobuf.Timestamp
+	89,  // 60: sauti.v1.ResponderSummary.available_from:type_name -> google.protobuf.Timestamp
+	89,  // 61: sauti.v1.ResponderSummary.available_until:type_name -> google.protobuf.Timestamp
+	49,  // 62: sauti.v1.ListRespondersResponse.responders:type_name -> sauti.v1.ResponderSummary
+	89,  // 63: sauti.v1.ResponderAlertHistoryItem.sent_at:type_name -> google.protobuf.Timestamp
+	89,  // 64: sauti.v1.ResponderAlertHistoryItem.responded_at:type_name -> google.protobuf.Timestamp
+	52,  // 65: sauti.v1.GetResponderHistoryResponse.items:type_name -> sauti.v1.ResponderAlertHistoryItem
+	89,  // 66: sauti.v1.SetResponderGatesRequest.certified_at:type_name -> google.protobuf.Timestamp
+	89,  // 67: sauti.v1.SetResponderGatesRequest.insured_until:type_name -> google.protobuf.Timestamp
+	89,  // 68: sauti.v1.SetResponderQualificationsRequest.certified_until:type_name -> google.protobuf.Timestamp
+	89,  // 69: sauti.v1.FollowUpRecord.t1:type_name -> google.protobuf.Timestamp
+	89,  // 70: sauti.v1.FollowUpRecord.last_attempt_at:type_name -> google.protobuf.Timestamp
+	89,  // 71: sauti.v1.FollowUpRecord.next_attempt_at:type_name -> google.protobuf.Timestamp
+	89,  // 72: sauti.v1.FollowUpRecord.updated_at:type_name -> google.protobuf.Timestamp
+	58,  // 73: sauti.v1.ListFollowUpsResponse.records:type_name -> sauti.v1.FollowUpRecord
+	89,  // 74: sauti.v1.DSRRecord.received_at:type_name -> google.protobuf.Timestamp
+	89,  // 75: sauti.v1.DSRRecord.due_at:type_name -> google.protobuf.Timestamp
+	89,  // 76: sauti.v1.DSRRecord.resolved_at:type_name -> google.protobuf.Timestamp
+	89,  // 77: sauti.v1.DSRRecord.updated_at:type_name -> google.protobuf.Timestamp
+	63,  // 78: sauti.v1.ListDSRsResponse.records:type_name -> sauti.v1.DSRRecord
+	89,  // 79: sauti.v1.BreachRecord.detected_at:type_name -> google.protobuf.Timestamp
+	89,  // 80: sauti.v1.BreachRecord.due_24h:type_name -> google.protobuf.Timestamp
+	89,  // 81: sauti.v1.BreachRecord.due_48h:type_name -> google.protobuf.Timestamp
+	89,  // 82: sauti.v1.BreachRecord.due_72h:type_name -> google.protobuf.Timestamp
+	89,  // 83: sauti.v1.BreachRecord.due_7d:type_name -> google.protobuf.Timestamp
+	89,  // 84: sauti.v1.BreachRecord.due_immediate:type_name -> google.protobuf.Timestamp
+	89,  // 85: sauti.v1.BreachRecord.contained_at:type_name -> google.protobuf.Timestamp
+	89,  // 86: sauti.v1.BreachRecord.notified_authority_at:type_name -> google.protobuf.Timestamp
+	89,  // 87: sauti.v1.BreachRecord.notified_subjects_at:type_name -> google.protobuf.Timestamp
+	89,  // 88: sauti.v1.BreachRecord.closed_at:type_name -> google.protobuf.Timestamp
+	89,  // 89: sauti.v1.BreachRecord.updated_at:type_name -> google.protobuf.Timestamp
+	68,  // 90: sauti.v1.ListBreachesResponse.records:type_name -> sauti.v1.BreachRecord
+	73,  // 91: sauti.v1.GetGazetteerResponse.dispatch_hubs:type_name -> sauti.v1.DispatchHubView
+	74,  // 92: sauti.v1.GetGazetteerResponse.wards:type_name -> sauti.v1.WardView
+	75,  // 93: sauti.v1.GetGazetteerResponse.landmarks:type_name -> sauti.v1.LandmarkView
+	76,  // 94: sauti.v1.GetGazetteerResponse.facilities:type_name -> sauti.v1.FacilityView
+	89,  // 95: sauti.v1.GetMoHReportResponse.window_start_utc:type_name -> google.protobuf.Timestamp
+	89,  // 96: sauti.v1.GetMoHReportResponse.window_end_utc:type_name -> google.protobuf.Timestamp
+	86,  // 97: sauti.v1.GetMoHReportResponse.caseload_by_severity:type_name -> sauti.v1.GetMoHReportResponse.CaseloadBySeverityEntry
+	87,  // 98: sauti.v1.GetMoHReportResponse.caseload_by_category:type_name -> sauti.v1.GetMoHReportResponse.CaseloadByCategoryEntry
+	88,  // 99: sauti.v1.GetMoHReportResponse.caseload_by_age_band:type_name -> sauti.v1.GetMoHReportResponse.CaseloadByAgeBandEntry
+	80,  // 100: sauti.v1.GetMoHReportResponse.call_to_dispatch:type_name -> sauti.v1.IntervalStatsView
+	80,  // 101: sauti.v1.GetMoHReportResponse.dispatch_to_alert:type_name -> sauti.v1.IntervalStatsView
+	80,  // 102: sauti.v1.GetMoHReportResponse.dispatch_to_accept:type_name -> sauti.v1.IntervalStatsView
+	80,  // 103: sauti.v1.GetMoHReportResponse.dispatch_to_scene:type_name -> sauti.v1.IntervalStatsView
+	80,  // 104: sauti.v1.GetMoHReportResponse.scene_care:type_name -> sauti.v1.IntervalStatsView
+	80,  // 105: sauti.v1.GetMoHReportResponse.scene_to_facility:type_name -> sauti.v1.IntervalStatsView
+	80,  // 106: sauti.v1.GetMoHReportResponse.call_to_facility:type_name -> sauti.v1.IntervalStatsView
+	79,  // 107: sauti.v1.GetMoHReportResponse.maternal_deaths:type_name -> sauti.v1.CellValueView
+	79,  // 108: sauti.v1.GetMoHReportResponse.stillbirths:type_name -> sauti.v1.CellValueView
+	79,  // 109: sauti.v1.GetMoHReportResponse.neonatal_deaths:type_name -> sauti.v1.CellValueView
+	83,  // 110: sauti.v1.GetFinancingSummaryResponse.by_funding_source:type_name -> sauti.v1.FundingSliceView
+	84,  // 111: sauti.v1.GetFinancingSummaryResponse.rbf_claims:type_name -> sauti.v1.RBFClaimLineView
+	15,  // 112: sauti.v1.ConsoleService.GetBoardSnapshot:input_type -> sauti.v1.GetBoardSnapshotRequest
+	16,  // 113: sauti.v1.ConsoleService.WatchBoard:input_type -> sauti.v1.WatchBoardRequest
+	23,  // 114: sauti.v1.ConsoleService.GetIncident:input_type -> sauti.v1.GetIncidentRequest
+	29,  // 115: sauti.v1.ConsoleService.ListTasks:input_type -> sauti.v1.ListTasksRequest
+	32,  // 116: sauti.v1.ConsoleService.ListControlLog:input_type -> sauti.v1.ListControlLogRequest
+	35,  // 117: sauti.v1.ConsoleService.ListRevealLog:input_type -> sauti.v1.ListRevealLogRequest
+	38,  // 118: sauti.v1.ConsoleService.SuspendDispatch:input_type -> sauti.v1.SuspendDispatchRequest
+	39,  // 119: sauti.v1.ConsoleService.ResumeDispatch:input_type -> sauti.v1.ResumeDispatchRequest
+	40,  // 120: sauti.v1.ConsoleService.SplitIncident:input_type -> sauti.v1.SplitIncidentRequest
+	44,  // 121: sauti.v1.ConsoleService.AcknowledgeEscalation:input_type -> sauti.v1.AcknowledgeEscalationRequest
+	46,  // 122: sauti.v1.ConsoleService.RevealCallerPhone:input_type -> sauti.v1.RevealCallerPhoneRequest
+	42,  // 123: sauti.v1.ConsoleService.CloseIncident:input_type -> sauti.v1.CloseIncidentRequest
+	48,  // 124: sauti.v1.ConsoleService.ListResponders:input_type -> sauti.v1.ListRespondersRequest
+	51,  // 125: sauti.v1.ConsoleService.GetResponderHistory:input_type -> sauti.v1.GetResponderHistoryRequest
+	54,  // 126: sauti.v1.ConsoleService.SetResponderGates:input_type -> sauti.v1.SetResponderGatesRequest
+	55,  // 127: sauti.v1.ConsoleService.SetResponderQualifications:input_type -> sauti.v1.SetResponderQualificationsRequest
+	56,  // 128: sauti.v1.ConsoleService.SetResponderAvailability:input_type -> sauti.v1.SetResponderAvailabilityRequest
+	57,  // 129: sauti.v1.ConsoleService.ListFollowUps:input_type -> sauti.v1.ListFollowUpsRequest
+	60,  // 130: sauti.v1.ConsoleService.SetFollowUpConsent:input_type -> sauti.v1.SetFollowUpConsentRequest
+	61,  // 131: sauti.v1.ConsoleService.RecordFollowUpAttempt:input_type -> sauti.v1.RecordFollowUpAttemptRequest
+	62,  // 132: sauti.v1.ConsoleService.ListDSRs:input_type -> sauti.v1.ListDSRsRequest
+	65,  // 133: sauti.v1.ConsoleService.CreateDSR:input_type -> sauti.v1.CreateDSRRequest
+	66,  // 134: sauti.v1.ConsoleService.AdvanceDSR:input_type -> sauti.v1.AdvanceDSRRequest
+	67,  // 135: sauti.v1.ConsoleService.ListBreaches:input_type -> sauti.v1.ListBreachesRequest
+	70,  // 136: sauti.v1.ConsoleService.RecordBreach:input_type -> sauti.v1.RecordBreachRequest
+	71,  // 137: sauti.v1.ConsoleService.UpdateBreachStage:input_type -> sauti.v1.UpdateBreachStageRequest
+	72,  // 138: sauti.v1.ConsoleService.GetGazetteer:input_type -> sauti.v1.GetGazetteerRequest
+	78,  // 139: sauti.v1.ConsoleService.GetMoHReport:input_type -> sauti.v1.GetMoHReportRequest
+	82,  // 140: sauti.v1.ConsoleService.GetFinancingSummary:input_type -> sauti.v1.GetFinancingSummaryRequest
+	1,   // 141: sauti.v1.ConsoleService.GetBoardSnapshot:output_type -> sauti.v1.GetBoardSnapshotResponse
+	2,   // 142: sauti.v1.ConsoleService.WatchBoard:output_type -> sauti.v1.WatchBoardResponse
+	3,   // 143: sauti.v1.ConsoleService.GetIncident:output_type -> sauti.v1.GetIncidentResponse
+	31,  // 144: sauti.v1.ConsoleService.ListTasks:output_type -> sauti.v1.ListTasksResponse
+	34,  // 145: sauti.v1.ConsoleService.ListControlLog:output_type -> sauti.v1.ListControlLogResponse
+	37,  // 146: sauti.v1.ConsoleService.ListRevealLog:output_type -> sauti.v1.ListRevealLogResponse
+	4,   // 147: sauti.v1.ConsoleService.SuspendDispatch:output_type -> sauti.v1.SuspendDispatchResponse
+	5,   // 148: sauti.v1.ConsoleService.ResumeDispatch:output_type -> sauti.v1.ResumeDispatchResponse
+	41,  // 149: sauti.v1.ConsoleService.SplitIncident:output_type -> sauti.v1.SplitIncidentResponse
+	45,  // 150: sauti.v1.ConsoleService.AcknowledgeEscalation:output_type -> sauti.v1.AcknowledgeEscalationResponse
+	47,  // 151: sauti.v1.ConsoleService.RevealCallerPhone:output_type -> sauti.v1.RevealCallerPhoneResponse
+	43,  // 152: sauti.v1.ConsoleService.CloseIncident:output_type -> sauti.v1.CloseIncidentResponse
+	50,  // 153: sauti.v1.ConsoleService.ListResponders:output_type -> sauti.v1.ListRespondersResponse
+	53,  // 154: sauti.v1.ConsoleService.GetResponderHistory:output_type -> sauti.v1.GetResponderHistoryResponse
+	6,   // 155: sauti.v1.ConsoleService.SetResponderGates:output_type -> sauti.v1.SetResponderGatesResponse
+	7,   // 156: sauti.v1.ConsoleService.SetResponderQualifications:output_type -> sauti.v1.SetResponderQualificationsResponse
+	8,   // 157: sauti.v1.ConsoleService.SetResponderAvailability:output_type -> sauti.v1.SetResponderAvailabilityResponse
+	59,  // 158: sauti.v1.ConsoleService.ListFollowUps:output_type -> sauti.v1.ListFollowUpsResponse
+	9,   // 159: sauti.v1.ConsoleService.SetFollowUpConsent:output_type -> sauti.v1.SetFollowUpConsentResponse
+	10,  // 160: sauti.v1.ConsoleService.RecordFollowUpAttempt:output_type -> sauti.v1.RecordFollowUpAttemptResponse
+	64,  // 161: sauti.v1.ConsoleService.ListDSRs:output_type -> sauti.v1.ListDSRsResponse
+	11,  // 162: sauti.v1.ConsoleService.CreateDSR:output_type -> sauti.v1.CreateDSRResponse
+	12,  // 163: sauti.v1.ConsoleService.AdvanceDSR:output_type -> sauti.v1.AdvanceDSRResponse
+	69,  // 164: sauti.v1.ConsoleService.ListBreaches:output_type -> sauti.v1.ListBreachesResponse
+	13,  // 165: sauti.v1.ConsoleService.RecordBreach:output_type -> sauti.v1.RecordBreachResponse
+	14,  // 166: sauti.v1.ConsoleService.UpdateBreachStage:output_type -> sauti.v1.UpdateBreachStageResponse
+	77,  // 167: sauti.v1.ConsoleService.GetGazetteer:output_type -> sauti.v1.GetGazetteerResponse
+	81,  // 168: sauti.v1.ConsoleService.GetMoHReport:output_type -> sauti.v1.GetMoHReportResponse
+	85,  // 169: sauti.v1.ConsoleService.GetFinancingSummary:output_type -> sauti.v1.GetFinancingSummaryResponse
+	141, // [141:170] is the sub-list for method output_type
+	112, // [112:141] is the sub-list for method input_type
+	112, // [112:112] is the sub-list for extension type_name
+	112, // [112:112] is the sub-list for extension extendee
+	0,   // [0:112] is the sub-list for field type_name
 }
 
 func init() { file_sauti_v1_console_proto_init() }
@@ -7041,14 +7158,14 @@ func file_sauti_v1_console_proto_init() {
 	if File_sauti_v1_console_proto != nil {
 		return
 	}
-	file_sauti_v1_console_proto_msgTypes[76].OneofWrappers = []any{}
+	file_sauti_v1_console_proto_msgTypes[78].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sauti_v1_console_proto_rawDesc), len(file_sauti_v1_console_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   86,
+			NumMessages:   88,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -189,6 +189,11 @@ SELECT op.split_incident_checked(
     sqlc.arg(expected_merge_seq)::bigint, sqlc.arg(staff_id)::uuid
 );
 
+-- name: ConsoleCloseIncident :one
+SELECT op.close_incident_console(
+    sqlc.arg(incident_id)::uuid, sqlc.arg(reason)::text, sqlc.arg(staff_id)::uuid
+)::text AS state;
+
 -- name: ConsoleRevealCallerPhone :one
 SELECT r.session_id::uuid AS session_id, r.phone_ct::bytea AS phone_ct,
        r.phone_key_id::text AS phone_key_id, r.revealed_at::timestamptz AS revealed_at
@@ -256,7 +261,7 @@ FROM op.advance_dsr_request(
 );
 
 -- name: ConsoleListBreaches :many
-SELECT id, summary_code, severity, status, detected_at,
+SELECT id, summary_code, severity, status, detected_at, due_immediate,
        due_24h, due_48h, due_72h, due_7d,
        contained_at, notified_authority_at, notified_subjects_at, closed_at,
        owner_staff_id, updated_at, pdpo_form7_ref, subject_notice_directive
@@ -267,7 +272,7 @@ ORDER BY
 LIMIT sqlc.arg(max_rows)::int;
 
 -- name: ConsoleRecordBreach :one
-SELECT id, summary_code, severity, status, detected_at,
+SELECT id, summary_code, severity, status, detected_at, due_immediate,
        due_24h, due_48h, due_72h, due_7d,
        contained_at, notified_authority_at, notified_subjects_at, closed_at,
        owner_staff_id, updated_at, pdpo_form7_ref, subject_notice_directive
@@ -276,7 +281,7 @@ FROM op.record_breach(
 );
 
 -- name: ConsoleUpdateBreachStage :one
-SELECT id, summary_code, severity, status, detected_at,
+SELECT id, summary_code, severity, status, detected_at, due_immediate,
        due_24h, due_48h, due_72h, due_7d,
        contained_at, notified_authority_at, notified_subjects_at, closed_at,
        owner_staff_id, updated_at, pdpo_form7_ref, subject_notice_directive

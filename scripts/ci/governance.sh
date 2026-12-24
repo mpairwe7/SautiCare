@@ -5,6 +5,7 @@ cd "$(dirname "$0")/../.."
 PY=${PYTHON:-python3}
 "$PY" -m tools.freshness --check
 "$PY" governance/compliance_check.py
+"$PY" governance/record_categories_check.py
 "$PY" threat-model/validate_threats.py
 "$PY" -m unittest discover -s governance/tests -t . -q
 base=${AMENDGATE_BASE:-origin/main}

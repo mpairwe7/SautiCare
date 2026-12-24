@@ -21,7 +21,8 @@ import (
 func (r *engineRig) menu(t *testing.T, askReasons bool) *respond.Service {
 	t.Helper()
 	s, err := respond.New(respond.Config{Store: r.intake, Keys: r.ids, Copy: r.cfg.Responder, Tool1: r.cfg.Tool1, Gazetteer: r.gaz,
-		AskReasons: askReasons, ScreenLimit: r.cfg.Intake.DefaultScreenCharLimit})
+		AskReasons: askReasons, ScreenLimit: r.cfg.Intake.DefaultScreenCharLimit,
+		MinPerZone: r.cfg.Field.MinPerZone(), Tool2: r.cfg.Tool2})
 	if err != nil {
 		t.Fatal(err)
 	}

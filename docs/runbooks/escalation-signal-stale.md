@@ -7,6 +7,7 @@
 | Alert / trigger | `SautiEscalationSignalStale`: `max(sauti_escalation_gauges_leader) < 1 or absent(sauti_escalation_gauges_leader)` for 2 minutes (`build/prometheus/sauti-rules.yml`) |
 | Last reviewed: | 2026-11-15 |
 | Last drilled | not yet drilled |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 intake-gw's leader exports the age of the oldest unacknowledged escalation: the dead-man signal, tier 3 ([ADR-0029](../adr/ADR-0029-interaction-standards-for-voice-ussd-sms.md) rule 8). This alert means no instance exports a fresh value, so `SautiEscalationUnacknowledged` cannot fire. Until it clears, a person looks at the escalations by hand.

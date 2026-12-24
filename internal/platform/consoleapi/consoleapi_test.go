@@ -150,6 +150,9 @@ func (f *fakeStore) ConsoleRevealCallerPhone(_ context.Context, id uuid.UUID, re
 func (f *fakeStore) ConsoleAcknowledgeEscalation(_ context.Context, _ uuid.UUID, _ int64, _ uuid.UUID) error {
 	return nil
 }
+func (f *fakeStore) ConsoleCloseIncident(_ context.Context, _ uuid.UUID, _ string, _ uuid.UUID) (string, error) {
+	return "closed", nil
+}
 func (f *fakeStore) ConsoleListResponders(_ context.Context) ([]responder.Responder, error) {
 	return nil, nil
 }
@@ -520,6 +523,19 @@ func TestConsoleAPISecurityRBACRevealAndStream(t *testing.T) {
 	}
 	if st.reveals != 1 {
 		t.Fatalf("expected 1 reveal audit call, got %d", st.reveals)
+	}
+	if _, err := obsClient.CloseIncident(context.Background(), &v1.CloseIncidentRequest{IncidentId: st.incID.String()}); err == nil {
+		t.Fatal("readonly_observer must not close an incident")
+	} else {
+		var ce *connect.Error
+		if !errors.As(err, &ce) || ce.Code() != connect.CodePermissionDenied {
+			t.Fatalf("expected PermissionDenied for CloseIncident, got %v", err)
+		}
+	}
+	if closed, err := coordClient.CloseIncident(context.Background(), &v1.CloseIncidentRequest{
+		IncidentId: st.incID.String(), Reason: "coordinator_closed",
+	}); err != nil || closed.GetState() != "closed" {
+		t.Fatalf("coordinator CloseIncident failed: %+v err=%v", closed, err)
 	}
 
 	sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

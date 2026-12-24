@@ -7,6 +7,7 @@
 | Alert / trigger | alert attempts with `channel = 'sms'` settling `unknown` or `failed`; final delivery reports `Failed`/`Rejected`/`Expired` rising; `dispatch-worker` log "simulated delivery" in production (never expected) |
 | Last reviewed: | 2026-11-14 |
 | Last drilled | not yet drilled |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 dispatch-worker sends alerts, stand-downs, caller notices, facility SMS and expiry reminders through Africa's Talking ([ADR-0027](../adr/ADR-0027-channels-and-the-alert-ladder.md)). When SMS fails, the ladder still rings responders at 20 s by voice, and responders can always use the USSD menu. Callers and health centres lose their SMS until it is back.

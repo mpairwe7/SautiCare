@@ -7,6 +7,7 @@
 | Alert / trigger | the Space shows "Runtime error", or the demo's status line says "The system did not start" or "Stopped: …" |
 | Last reviewed: | 2026-11-16 |
 | Last drilled | 2026-11-14 natively (`go run ./cmd/demo`); the Docker image has not been built yet |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 **Type:** How-to (Diátaxis) · **Code:** `cmd/demo/`, `Dockerfile`, `.dockerignore`, `scripts/deploy/hf-space-stage.sh`, `deploy/hf-space/README.md` · **Decision:** [ADR-0039](../adr/ADR-0039-public-demo-on-hugging-face.md)
 

@@ -7,6 +7,7 @@
 | Alert / trigger | new or corrected ward and landmark lists; intake-gw refusing to start with `opstore: no gazetteer loaded` |
 | Last reviewed: | 2026-11-14 |
 | Last drilled | not yet drilled |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 Ward menus (screen 6), landmark menus (screen 7) and free-text matching come from a versioned gazetteer. A loaded version can never be edited in place: a correction is a new version, and during the study window a deviation record.

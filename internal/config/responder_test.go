@@ -43,6 +43,17 @@ menu:
   available_until: {en: "Available until {until}.", lg: "{until}"}
   switched_off: {en: "You are off.", lg: "OFF"}
   invalid: {en: "Choose a number from the list.", lg: "I"}
+  field: {en: "Field", lg: "A0"}
+  field_arrived: {en: "Arrived", lg: "A1"}
+  field_departed: {en: "Departed", lg: "A2"}
+  field_facility: {en: "Facility", lg: "A3"}
+  cannot_find: {en: "Cannot find", lg: "A4"}
+  withdrew: {en: "Unsafe", lg: "A5"}
+  field_saved: {en: "Saved", lg: "A6"}
+  tool2: {en: "Tool 2", lg: "A7"}
+  tool2_saved: {en: "Tool 2 saved", lg: "A8"}
+  field_closed: {en: "Closed", lg: "A9"}
+  field_order: {en: "Earlier step first", lg: "A10"}
 `
 
 func responderFS(doc string) fstest.MapFS {

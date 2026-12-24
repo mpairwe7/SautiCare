@@ -7,6 +7,7 @@
 | Alert / trigger | `Watchdog` (`build/prometheus/sauti-rules.yml`) always fires. The dead man's switch off the monitoring host pages when it stops arriving (P0, R-16). |
 | Last reviewed: | 2026-11-14 |
 | Last drilled | not yet drilled |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 The `Watchdog` alert fires at every evaluation, so its arrival proves the path from Prometheus through Alertmanager to the receiver. It cannot report an outage of Prometheus or Alertmanager themselves. The receiver is therefore a dead man's switch off the monitoring host, which pages when the Watchdog stops arriving: no other alert, tier 3 included, can then reach a person.

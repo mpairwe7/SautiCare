@@ -7,6 +7,7 @@
 | Alert / trigger | `ivr-controller` log "voice alert not placed", "forwarding call not placed", "coordinator call not placed" or "outbound calls failed"; attempts with `channel = 'voice'` settling `unknown`/`failed`; `op.coordinator_calls.calls` growing without acknowledgement |
 | Last reviewed: | 2026-11-14 |
 | Last drilled | not yet drilled |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 ivr-controller places three kinds of outbound call on the `sauti-alerts` Stasis application ([ADR-0027](../adr/ADR-0027-channels-and-the-alert-ladder.md)):

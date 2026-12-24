@@ -87,6 +87,18 @@ COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 # O-1 (audit V-03). If that changes, flip this; the docs test then requires the
 # qualifier gone.
 CODE_OWNER_REVIEW_ENFORCED = False
+# High-stakes paths. O-1/O-2 still bind, so a hit is a WARNING, not a refuse.
+HIGH_STAKES_PREFIXES = (
+    "triage-rules/",
+    "config/gated/",
+    "config/study.yaml",
+    "governance/",
+    "db/",
+    "tools/amendgate/",
+    "tools/mergegate/",
+    "scripts/ci/",
+    ".github/",
+)
 DEFER = re.compile(r"^(\d+)=(\d+)$")
 # CodeRabbit's consent to a deferral, as it wrote it on PR #14: "I do not see
 # another code or plan change needed in this PR".
@@ -197,6 +209,14 @@ def counted(path: str, key: str) -> list[dict]:
     return out
 
 
+def high_stakes_hits(paths: list[str]) -> list[str]:
+    hits = []
+    for p in paths:
+        if any(p == pref.rstrip("/") or p.startswith(pref) for pref in HIGH_STAKES_PREFIXES):
+            hits.append(p)
+    return hits
+
+
 def expected_checks() -> list[str]:
     lines = [ln.strip() for ln in CHECKS_FILE.read_text(encoding="utf-8").splitlines()]
     names = [ln for ln in lines if ln and not ln.startswith("#")]
@@ -207,7 +227,7 @@ def expected_checks() -> list[str]:
 
 def check_pr(repo: str, pr: int) -> dict:
     v = gh_json("pr", "view", str(pr), "--repo", repo, "--json",
-                "number,state,isDraft,baseRefName,headRefName,headRefOid,mergeable,mergeStateStatus,title,author")
+                "number,state,isDraft,baseRefName,headRefName,headRefOid,mergeable,mergeStateStatus,title,author,files")
     what = f"PR #{pr}"
     if get(v, "number", int, what) != pr:
         raise Refused(f"{what}: GitHub answered for another PR")
@@ -225,9 +245,11 @@ def check_pr(repo: str, pr: int) -> dict:
     head = get(v, "headRefOid", str, what)
     if not SHA.match(head):
         raise Refused(f"{what}: the head commit is unreadable ({head!r})")
+    files = v.get("files") if isinstance(v.get("files"), list) else []
+    paths = [f.get("path", "") for f in files if isinstance(f, dict)]
     return {"head": head, "head_ref": get(v, "headRefName", str, what), "title": get(v, "title", str, what),
             "author": get(get(v, "author", dict, what), "login", str, what),
-            "merge_state": v.get("mergeStateStatus")}  # judged only under O-2
+            "merge_state": v.get("mergeStateStatus"), "files": paths}  # merge_state judged only under O-2
 
 
 def check_ruleset(repo: str, expected: list[str]) -> dict[str, Any]:
@@ -673,6 +695,9 @@ def verify(repo: str, pr: int, expected: list[str], deferrals: dict[int, int], d
     if again and head != again:
         raise Refused("the head moved during the run; re-run")
     say(f"PR #{pr} is open and mergeable at {head[:7]}")
+    if hits := high_stakes_hits(info.get("files") or []):
+        say("WARNING: high-stakes paths changed and owner decision O-1 does not require a human "
+            f"review: {', '.join(hits[:12])}" + ("…" if len(hits) > 12 else ""))
     required = check_ruleset(repo, expected)
     say(f"main's ruleset requires the {len(required)} expected checks and resolved threads")
     check_main_green(repo)

@@ -43,6 +43,8 @@ type Bundle struct {
 	Tool1           Tool1
 	SMS             SMS
 	Responder       Responder
+	Field           Field
+	Tool2           Tool2
 	Platform        Platform
 	// Fingerprint is "sha256:<hex>" over every gated file (path and content).
 	Fingerprint string
@@ -167,7 +169,7 @@ type Platform struct {
 // placeholderMarkers appear in copy that has not been signed off.
 // PENDING-MD-PI marks copy awaiting the Medical Director's and PI's sign-off
 // (O6: the message callers get while dispatch is suspended).
-var placeholderMarkers = []string{"PENDING-TRANSLATION", "PENDING-TOOL1", "PENDING-MD-PI", "PENDING-SMS", "PENDING-RESPONDER", "XXX"}
+var placeholderMarkers = []string{"PENDING-TRANSLATION", "PENDING-TOOL1", "PENDING-TOOL2", "PENDING-FIELD", "PENDING-MD-PI", "PENDING-SMS", "PENDING-RESPONDER", "XXX"}
 
 // SuspensionReady reports whether dispatch may be suspended in production
 // (O6): the message callers get while it is suspended must be approved by
@@ -212,7 +214,17 @@ func (b Bundle) ProductionReady() error {
 	if b.Responder.Status != "approved" {
 		problems = append(problems, "responder status is "+b.Responder.Status)
 	}
-	for _, e := range append(append(append(b.Screens.All(), b.Tool1.Texts()...), b.SMS.texts()...), b.Responder.texts()...) {
+	if b.Field.Status != "approved" {
+		problems = append(problems, "field status is "+b.Field.Status)
+	}
+	if b.Tool2.Status != "approved" {
+		problems = append(problems, "tool2 status is "+b.Tool2.Status)
+	}
+	texts := append(b.Screens.All(), b.Tool1.Texts()...)
+	texts = append(texts, b.SMS.texts()...)
+	texts = append(texts, b.Responder.texts()...)
+	texts = append(texts, b.Tool2.texts()...)
+	for _, e := range texts {
 		for _, m := range placeholderMarkers {
 			if strings.Contains(e[2], m) {
 				problems = append(problems, fmt.Sprintf("screen %s/%s contains placeholder %q", e[0], e[1], m))

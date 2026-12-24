@@ -17,11 +17,12 @@ const StatutoryDeadline = 14 * 24 * time.Hour
 type RequestType string
 
 const (
-	TypeAccess        RequestType = "access"
-	TypeRectification RequestType = "rectification"
-	TypeErasure       RequestType = "erasure"
-	TypeWithdrawal    RequestType = "withdrawal"
-	TypeObjection     RequestType = "objection"
+	TypeAccess          RequestType = "access"
+	TypeRectification   RequestType = "rectification"
+	TypeErasure         RequestType = "erasure"
+	TypeWithdrawal      RequestType = "withdrawal"
+	TypeObjection       RequestType = "objection"
+	TypeReconsideration RequestType = "reconsideration"
 )
 
 // Status tracks a DSR through its lifecycle.
@@ -35,7 +36,7 @@ const (
 	StatusRejected   Status = "rejected"
 )
 
-var validTypes = []RequestType{TypeAccess, TypeRectification, TypeErasure, TypeWithdrawal, TypeObjection}
+var validTypes = []RequestType{TypeAccess, TypeRectification, TypeErasure, TypeWithdrawal, TypeObjection, TypeReconsideration}
 var validStatuses = []Status{StatusReceived, StatusVerifying, StatusInProgress, StatusCompleted, StatusRejected}
 var codePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,63}$`)
 

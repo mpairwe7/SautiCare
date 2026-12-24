@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   listRevealLog: vi.fn(),
   suspendDispatch: vi.fn(),
   resumeDispatch: vi.fn(),
+  closeIncident: vi.fn(),
 }));
 
 vi.mock("../lib/client", () => ({
@@ -49,6 +50,7 @@ vi.mock("../lib/client", () => ({
     listRevealLog: mocks.listRevealLog,
     suspendDispatch: mocks.suspendDispatch,
     resumeDispatch: mocks.resumeDispatch,
+    closeIncident: mocks.closeIncident,
   },
 }));
 
@@ -210,6 +212,48 @@ describe("Console component safety & workflow guarantees", () => {
 
     expect(onClose).not.toHaveBeenCalled();
     expect(nestedRevealDialog?.hasAttribute("open")).toBe(false);
+
+    const closeBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Close incident"),
+    );
+    expect(closeBtn).toBeTruthy();
+  });
+
+  it("IncidentDrawer hides Close incident for a read-only observer", async () => {
+    mocks.getIncident.mockResolvedValue({
+      detail: create(IncidentDetailSchema, {
+        incident: create(IncidentSummarySchema, {
+          id: "inc-42",
+          reference: "SD-2042",
+          severity: "red",
+          state: "awaiting_dispatch",
+          channel: "voice",
+          ward: "Bwaise",
+          landmark: "Market",
+          locationQuality: "named",
+          t1: timestampFromDate(new Date("2026-12-20T09:00:00Z")),
+        }),
+      }),
+    });
+    const observerRole: ConsoleRole = "readonly_observer";
+    await act(async () => {
+      root.render(
+        withQuery(
+          <IncidentDrawer
+            incidentId="inc-42"
+            role={observerRole}
+            onClose={() => {}}
+            onMutated={() => {}}
+          />,
+        ),
+      );
+    });
+    await flush();
+    const closeBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Close incident"),
+    );
+    expect(closeBtn).toBeUndefined();
+    expect(container.textContent).not.toContain("Reveal caller phone");
   });
 
   it("TasksView displays location callbacks and supports DPPA §23 direct breach closure", async () => {
@@ -230,6 +274,7 @@ describe("Console component safety & workflow guarantees", () => {
             summaryCode: "BR-2026-001",
             severity: "high",
             status: "notified_authority",
+            dueImmediate: timestampFromDate(now),
             due24h: timestampFromDate(new Date(now.getTime() + 86_400_000)),
             due48h: timestampFromDate(new Date(now.getTime() + 172_800_000)),
             due72h: timestampFromDate(new Date(now.getTime() + 259_200_000)),

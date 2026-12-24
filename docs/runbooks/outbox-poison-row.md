@@ -7,6 +7,7 @@
 | Alert / trigger | `SautiOutboxPoison`; `sauti_outbox_poison_total` increases; outbox-relay exits with `halted on a poison row` |
 | Last reviewed: | 2026-12-23 |
 | Last drilled | Not yet drilled (M0, development only) |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 

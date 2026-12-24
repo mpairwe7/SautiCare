@@ -70,6 +70,10 @@ def check(root: Path) -> list[str]:
                     errors.append(f"docs/runbooks/{rb.name}: missing section '{section}'")
             if "Last reviewed:" not in text:
                 errors.append(f"docs/runbooks/{rb.name}: missing 'Last reviewed:'")
+            if "Last drilled" not in text:
+                errors.append(f"docs/runbooks/{rb.name}: missing 'Last drilled'")
+            if "Drill every" not in text:
+                errors.append(f"docs/runbooks/{rb.name}: missing 'Drill every'")
 
     trace = root / "docs" / "traceability.md"
     if not trace.is_file():

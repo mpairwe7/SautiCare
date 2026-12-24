@@ -55,12 +55,15 @@ func ValidateBreachMetadata(form7Ref string, directive SubjectNoticeDirective) e
 	return nil
 }
 
-// BreachTimers holds the server-derived 24h, 48h, 72h and 7-day deadlines (R12).
+// BreachTimers holds the DPPA s.23 immediate clock and the R12 24h, 48h, 72h
+// and 7-day deadlines. DueImmediate equals detectedAt: notification is due
+// when the breach is recorded. PDPO registration itself is out of scope.
 type BreachTimers struct {
-	Due24h time.Time
-	Due48h time.Time
-	Due72h time.Time
-	Due7d  time.Time
+	DueImmediate time.Time
+	Due24h       time.Time
+	Due48h       time.Time
+	Due72h       time.Time
+	Due7d        time.Time
 }
 
 var validSeverities = []BreachSeverity{SeverityLow, SeverityMedium, SeverityHigh, SeverityCritical}
@@ -74,14 +77,15 @@ func (s BreachSeverity) Valid() bool { return slices.Contains(validSeverities, s
 // Valid reports whether s is a known breach status.
 func (s BreachStatus) Valid() bool { return slices.Contains(validBreachStatuses, s) }
 
-// ComputeBreachTimers returns the four statutory notification deadlines from detectedAt.
+// ComputeBreachTimers returns the immediate DPPA s.23 clock and the R12 24h/48h/72h/7d deadlines from detectedAt.
 func ComputeBreachTimers(detectedAt time.Time) BreachTimers {
 	t := detectedAt.UTC()
 	return BreachTimers{
-		Due24h: t.Add(24 * time.Hour),
-		Due48h: t.Add(48 * time.Hour),
-		Due72h: t.Add(72 * time.Hour),
-		Due7d:  t.Add(7 * 24 * time.Hour),
+		DueImmediate: t,
+		Due24h:       t.Add(24 * time.Hour),
+		Due48h:       t.Add(48 * time.Hour),
+		Due72h:       t.Add(72 * time.Hour),
+		Due7d:        t.Add(7 * 24 * time.Hour),
 	}
 }
 

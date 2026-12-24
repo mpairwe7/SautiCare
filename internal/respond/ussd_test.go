@@ -12,6 +12,7 @@ import (
 	"sautihealth.com/sauti/internal/config"
 	"sautihealth.com/sauti/internal/crypto"
 	"sautihealth.com/sauti/internal/dispatch"
+	"sautihealth.com/sauti/internal/field"
 	"sautihealth.com/sauti/internal/incident"
 	"sautihealth.com/sauti/internal/intake"
 	"sautihealth.com/sauti/internal/location"
@@ -33,6 +34,28 @@ type fakeStore struct {
 	sessions  [][]byte
 	// declineCalls counts DeclineAlert calls, written or not.
 	declineCalls int
+	recorded     []field.Status
+	exceptions   []string
+	tool2        []string
+}
+
+func (f *fakeStore) FieldStatuses(context.Context, uuid.UUID, uuid.UUID) ([]field.Status, error) {
+	return append([]field.Status{}, f.recorded...), nil
+}
+func (f *fakeStore) RecordFieldStatus(_ context.Context, _, _ uuid.UUID, status field.Status, _, _ string) (string, error) {
+	f.recorded = append(f.recorded, status)
+	return "on_scene", nil
+}
+func (f *fakeStore) RecordFieldException(_ context.Context, _, _ uuid.UUID, kind, _ string) (string, error) {
+	f.exceptions = append(f.exceptions, kind)
+	return "assigned", nil
+}
+func (f *fakeStore) RecordPendingTool2(_ context.Context, _, _ uuid.UUID, code, _ string) (string, error) {
+	f.tool2 = append(f.tool2, code)
+	return "on_scene", nil
+}
+func (f *fakeStore) FlagImplausibleArrival(context.Context, uuid.UUID, uuid.UUID, int) (bool, error) {
+	return false, nil
 }
 
 func (f *fakeStore) ResponderByPhone(context.Context, []crypto.MAC) (uuid.UUID, bool, error) {
@@ -91,7 +114,8 @@ func repoConfig(t *testing.T) (config.Bundle, location.File) {
 func service(t *testing.T, f *fakeStore, askReasons bool) *Service {
 	t.Helper()
 	b, g := repoConfig(t)
-	s, err := New(Config{Store: f, Keys: fakeKeys{}, Copy: b.Responder, Tool1: b.Tool1, Gazetteer: g, AskReasons: askReasons, ScreenLimit: 160})
+	s, err := New(Config{Store: f, Keys: fakeKeys{}, Copy: b.Responder, Tool1: b.Tool1, Gazetteer: g, AskReasons: askReasons, ScreenLimit: 160,
+		MinPerZone: b.Field.MinPerZone(), Tool2: b.Tool2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,11 +235,14 @@ func TestMenuShowsTheActiveAssignment(t *testing.T) {
 	w, _ := g.Ward("w01")
 	top := dial(t, s, "")
 	if top.End || !strings.Contains(top.Text, "123 456 7894") || !strings.Contains(top.Text, w.Name.EN) ||
-		strings.Contains(top.Text, "1 Accept") || !strings.Contains(top.Text, "3 Availability") || !strings.Contains(top.Text, "bridge line") {
+		strings.Contains(top.Text, "1 Accept") || !strings.Contains(top.Text, "3 Availability") || !strings.Contains(top.Text, "Bridge.") {
 		t.Fatalf("assigned menu %q", top.Text)
 	}
-	if sc := dial(t, s, "1"); sc.End || len(f.accepted) != 0 {
-		t.Fatalf("accept offered on an assignment %q", sc.Text)
+	if strings.Contains(top.Text, "0772") || strings.Contains(top.Text, "+256") {
+		t.Fatalf("assigned menu revealed a caller number: %q", top.Text)
+	}
+	if sc := dial(t, s, "1*1"); !sc.End || len(f.accepted) != 0 || len(f.recorded) != 1 || f.recorded[0] != field.Arrived {
+		t.Fatalf("field arrival on an assignment %q recorded %v accepted %v", sc.Text, f.recorded, f.accepted)
 	}
 	// Accepted but no longer assigned (stood down after the incident closed): nothing to show.
 	a.Assigned = false
@@ -276,8 +303,8 @@ func TestARetriedDeclineGetsTheSameAnswer(t *testing.T) {
 	a := pending(responder.RoleVHT)
 	a.Outcome, a.Assigned = dispatch.OutcomeAccepted, true
 	f = &fakeStore{id: uuid.NewV7(), known: true, alert: a, hasAlert: true}
-	if sc := dial(t, service(t, f, false), "2"); sc.End || f.declineCalls != 0 || !strings.Contains(sc.Text, "123 456 7894") {
-		t.Fatalf("a stray 2 on the assignment %q (declines asked %d)", sc.Text, f.declineCalls)
+	if sc := dial(t, service(t, f, false), "1*2"); !sc.End || f.declineCalls != 0 || len(f.exceptions) != 1 || f.exceptions[0] != "cannot_find" {
+		t.Fatalf("field cannot-find on the assignment %q (declines asked %d, exceptions %v)", sc.Text, f.declineCalls, f.exceptions)
 	}
 	f = &fakeStore{id: uuid.NewV7(), known: true}
 	if sc := dial(t, service(t, f, false), "2"); sc.End || f.declineCalls != 0 {
@@ -335,5 +362,35 @@ func TestAvailabilityScreensAreCheckedInBothStates(t *testing.T) {
 	_, err = New(Config{Store: &fakeStore{}, Keys: fakeKeys{}, Copy: cp, Tool1: b.Tool1, Gazetteer: g, ScreenLimit: 160})
 	if err == nil || !strings.Contains(err.Error(), "availability/off/true/en") || !strings.Contains(err.Error(), "availability/on/true/en") {
 		t.Fatalf("an oversized invalid-choice screen was accepted: %v", err)
+	}
+}
+
+func TestAssignedMenuRecordsPendingTool2Only(t *testing.T) {
+	a := pending(responder.RoleTransporter)
+	a.Outcome, a.Assigned = dispatch.OutcomeAccepted, true
+	f := &fakeStore{id: uuid.NewV7(), known: true, alert: a, hasAlert: true}
+	s := service(t, f, false)
+	if sc := dial(t, s, "1*4"); !sc.End || !strings.Contains(sc.Text, "PENDING-FIELD") {
+		t.Fatalf("tool2 before arrival %q", sc.Text)
+	}
+	f.recorded = []field.Status{field.Arrived}
+	menu := dial(t, s, "1*4")
+	if menu.End || !strings.Contains(menu.Text, "PENDING-TOOL2") {
+		t.Fatalf("tool2 menu %q", menu.Text)
+	}
+	if sc := dial(t, s, "1*4*1"); !sc.End || len(f.tool2) != 1 || f.tool2[0] != "pending_tool2_outcome_1" {
+		t.Fatalf("pending tool2 %q %v", sc.Text, f.tool2)
+	}
+}
+
+func TestAssignedMenuNeverShowsACallerNumber(t *testing.T) {
+	a := pending(responder.RoleVHT)
+	a.Outcome, a.Assigned = dispatch.OutcomeAccepted, true
+	f := &fakeStore{id: uuid.NewV7(), known: true, alert: a, hasAlert: true}
+	top := dial(t, service(t, f, false), "")
+	for _, leak := range []string{"0772", "+256", "caller number"} {
+		if strings.Contains(strings.ToLower(top.Text), leak) {
+			t.Fatalf("menu leaked %q: %q", leak, top.Text)
+		}
 	}
 }

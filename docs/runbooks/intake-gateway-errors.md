@@ -7,6 +7,7 @@
 | Alert / trigger | `SautiUSSDVoiceFallbackHigh`, `SautiUSSDLatencyHigh`, intake-gw logs `ussd intake failed`; `/readyz` fails; synthetic USSD monitor fails (M7); HTTP 404/403 spikes on the callback route |
 | Last reviewed: | 2026-12-23 |
 | Last drilled | Not yet drilled (M0, development only) |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 

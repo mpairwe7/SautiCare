@@ -7,6 +7,7 @@
 | Alert / trigger | `SautiIVRHandoverLost`; synthetic IVR call fails (M7); ivr-controller `/readyz` failing (`operational_db` or `ari_events`); no `ivr-controller running` after a restart; `ivr call handed to the coordinator fallback`, `ivr answer failed`, `ivr intake failed`, `ivr play failed` or `ivr prompt failed to play` log lines; `voice_handed_over` escalations; tier 3: the page `SautiEscalationUnacknowledged` (intake-gw), and `SautiEscalationSignalStale` on its own when that signal is stale |
 | Last reviewed: | 2026-12-23 |
 | Last drilled | not yet drilled |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 The toll-free line is answered by Asterisk, which hands each call to the `sauti-ivr` Stasis application that ivr-controller serves over ARI. A call is never simply hung up because Sauti cannot serve it (hard constraint 14):

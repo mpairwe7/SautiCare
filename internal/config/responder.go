@@ -32,6 +32,8 @@ var responderMenu = map[string][]string{
 	"no_alert": nil, "accepted": {"ref", "landmark", "ward"}, "assigned": {"ref", "landmark", "ward"}, "already_taken": nil,
 	"already_assigned": nil, "no_longer_needed": nil, "declined": {"ref"}, "decline_why": nil, "switch_on": nil, "switch_off": nil,
 	"available_until": {"until"}, "switched_off": nil, "invalid": nil,
+	"field": nil, "field_arrived": nil, "field_departed": nil, "field_facility": nil, "cannot_find": nil, "withdrew": nil,
+	"field_saved": nil, "tool2": nil, "tool2_saved": nil, "field_closed": nil, "field_order": nil,
 }
 
 // requiredPlaceholders must appear in every language of a menu text.

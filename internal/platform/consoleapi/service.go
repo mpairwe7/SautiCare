@@ -56,6 +56,7 @@ type Store interface {
 	ConsoleListRevealLog(ctx context.Context, limit int) ([]opstore.ConsoleRevealEntry, error)
 	ConsoleRevealCallerPhone(ctx context.Context, incidentID uuid.UUID, reason string, staffID uuid.UUID) (opstore.ConsoleRevealedPhone, error)
 	ConsoleAcknowledgeEscalation(ctx context.Context, incidentID uuid.UUID, seq int64, staffID uuid.UUID) error
+	ConsoleCloseIncident(ctx context.Context, incidentID uuid.UUID, reason string, staffID uuid.UUID) (string, error)
 	ConsoleListResponders(ctx context.Context) ([]responder.Responder, error)
 	ConsoleGetResponderByID(ctx context.Context, id uuid.UUID) (responder.Responder, error)
 	ConsoleSetResponderGates(ctx context.Context, id uuid.UUID, g responder.Gates, staffID uuid.UUID) error
@@ -516,6 +517,29 @@ func (s *Service) AcknowledgeEscalation(ctx context.Context, req *v1.Acknowledge
 	}
 	s.hub.notifyChanged()
 	return &v1.AcknowledgeEscalationResponse{Acknowledged: true}, nil
+}
+
+// CloseIncident stands down in-flight alerts and closes an open incident.
+// Reason is a closed code (coordinator_closed or completed), never clinical wording.
+func (s *Service) CloseIncident(ctx context.Context, req *v1.CloseIncidentRequest) (*v1.CloseIncidentResponse, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := parseUUID(req.GetIncidentId(), "incident_id")
+	if err != nil {
+		return nil, err
+	}
+	reason := strings.TrimSpace(req.GetReason())
+	if reason == "" {
+		reason = "coordinator_closed"
+	}
+	state, err := s.cfg.Store.ConsoleCloseIncident(ctx, id, reason, p.StaffID)
+	if err != nil {
+		return nil, mapConnectErr(err)
+	}
+	s.hub.notifyChanged()
+	return &v1.CloseIncidentResponse{State: state}, nil
 }
 
 func revealReasonString(r v1.RevealReason) (string, error) {
@@ -1254,6 +1278,7 @@ func toBreachPB(b opstore.ConsoleBreach) *v1.BreachRecord {
 		Severity:               string(b.Severity),
 		Status:                 string(b.Status),
 		DetectedAt:             tsPB(b.DetectedAt),
+		DueImmediate:           tsPB(b.DueImmediate),
 		Due_24H:                tsPB(b.Due24h),
 		Due_48H:                tsPB(b.Due48h),
 		Due_72H:                tsPB(b.Due72h),

@@ -7,6 +7,7 @@
 | Alert / trigger | `sautictl verify-projections` exits non-zero (nightly and in every restore drill) |
 | Last reviewed: | 2026-11-13 |
 | Last drilled | Not yet drilled (M0, development only) |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 

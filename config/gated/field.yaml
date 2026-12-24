@@ -1,0 +1,17 @@
+# Field and verification parameters (M3 plan). Values marked PENDING are
+# open decisions O12-O16 and do not invent clinical wording.
+# Production refuses while field copy remains pending.
+status: placeholder
+version: default-2026-12-24
+silent_after: 20m
+caller_poll_interval: 10m
+caller_poll_until: 30m
+answer_timeout: 2m
+arrival_call_retry: 5m
+confirmation_window: 60m
+plausibility:
+  min_per_zone: 60s
+variance:
+  window: 10
+  min_intervals: 5
+  max_cv: 0.10

@@ -26,6 +26,8 @@ var gatedFiles = []string{
 	"gated/tool1.yaml",
 	"gated/sms.yaml",
 	"gated/responder.yaml",
+	"gated/field.yaml",
+	"gated/tool2.yaml",
 }
 
 // separatelyVersioned are gated files with their own version, stamped where
@@ -74,6 +76,8 @@ func Load(fsys fs.FS) (Bundle, error) {
 		{"gated/tool1.yaml", &b.Tool1},
 		{"gated/sms.yaml", &b.SMS},
 		{"gated/responder.yaml", &b.Responder},
+		{"gated/field.yaml", &b.Field},
+		{"gated/tool2.yaml", &b.Tool2},
 	}
 	// Each file is read exactly once; the fingerprint covers the very bytes
 	// that were decoded, so it always identifies the parameters in force.
@@ -122,6 +126,12 @@ func Load(fsys fs.FS) (Bundle, error) {
 	}
 	if err := b.Responder.Validate(); err != nil {
 		return Bundle{}, fmt.Errorf("config: gated/responder.yaml: %w", err)
+	}
+	if err := b.Field.Validate(); err != nil {
+		return Bundle{}, fmt.Errorf("config: gated/field.yaml: %w", err)
+	}
+	if err := b.Tool2.Validate(); err != nil {
+		return Bundle{}, fmt.Errorf("config: gated/tool2.yaml: %w", err)
 	}
 	if b.Triage.RulesFile == "" || len(b.Triage.TrustedKeys) == 0 {
 		return Bundle{}, errors.New("config: gated/triage.yaml needs rules_file and at least one trusted key")

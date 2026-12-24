@@ -52,5 +52,9 @@ Each record has the mandatory sections *Context and Problem Statement*, *Decisio
 | [ADR-0052](ADR-0052-dev-test-gguf-asr-and-production-speech-stack.md) | Development GGUF ASR sidecar on loopback, and the production speech-assist stack that stays on approved SALT | Accepted | 2026-12-23 |
 | [ADR-0053](ADR-0053-speech-assist-air004-controls-and-gated-capture.md) | AIR-004 speech-assist controls, independent speech budget, and ethics-blocked live capture | Accepted | 2026-12-23 |
 | [ADR-0054](ADR-0054-dev-cpu-asr-inference-benchmark.md) | CPU inference benchmark for the DEV/TEST ASR sidecar: warmup, p50/p95, throughput, busy/503 and timeout on synthetic audio; not a clinical WER | Accepted | 2026-12-23 |
+| [ADR-0055](ADR-0055-assignment-release-and-coordinator-close.md) | Assignment `released_at` on final field status and close; coordinator `CloseIncident` RPC with RBAC | Accepted | 2026-12-23 |
+| [ADR-0056](ADR-0056-record-register-privacy-clocks-and-production-refusals.md) | DPO record-category register, DPPA s.23 `due_immediate`, s.27 reconsideration, and production dial/OIDC refusals | Accepted | 2026-12-23 |
+| [ADR-0057](ADR-0057-lab-payments-pseudonymiser-and-retention.md) | Lab payment, pseudonymiser and retention simulators; production refuses without OpenBao and live providers | Accepted | 2026-12-23 |
+| [ADR-0058](ADR-0058-field-verification-expectations-and-remaining-software-gates.md) | USSD field verification, pending clinical expectations, lab OIDC/IVR/drill paths, and remaining fail-closed software gates | Accepted | 2026-12-24 |
 
 ADR-0030 to ADR-0038 are reserved by the M3 and UX-hardening plans (`docs/superpowers/plans/`).

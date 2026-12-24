@@ -230,6 +230,7 @@ type ConsoleBreach struct {
 	Severity               dsr.BreachSeverity
 	Status                 dsr.BreachStatus
 	DetectedAt             time.Time
+	DueImmediate           time.Time
 	Due24h                 time.Time
 	Due48h                 time.Time
 	Due72h                 time.Time
@@ -1056,13 +1057,14 @@ func (s *Store) ConsoleAdvanceDSR(ctx context.Context, id uuid.UUID, status dsr.
 	return mapOpDSR(r), nil
 }
 
-func mapOpBreach(r opdb.OpBreachRegister) ConsoleBreach {
+func mapOpBreach(r opdb.ConsoleListBreachesRow) ConsoleBreach {
 	return ConsoleBreach{
 		ID:                     uuid.UUID(r.ID.Bytes),
 		SummaryCode:            r.SummaryCode,
 		Severity:               dsr.BreachSeverity(r.Severity),
 		Status:                 dsr.BreachStatus(r.Status),
 		DetectedAt:             r.DetectedAt.Time.UTC(),
+		DueImmediate:           r.DueImmediate.Time.UTC(),
 		Due24h:                 r.Due24h.Time.UTC(),
 		Due48h:                 r.Due48h.Time.UTC(),
 		Due72h:                 r.Due72h.Time.UTC(),
@@ -1091,6 +1093,20 @@ func (s *Store) ConsoleListBreaches(ctx context.Context, limit int) ([]ConsoleBr
 	return out, nil
 }
 
+// ConsoleCloseIncident stands down pending alerts and appends incident.closed
+// as staff, which releases remaining assignments (F-75; ADR-0055).
+func (s *Store) ConsoleCloseIncident(ctx context.Context, incidentID uuid.UUID, reason string, staffID uuid.UUID) (string, error) {
+	state, err := s.q.ConsoleCloseIncident(ctx, opdb.ConsoleCloseIncidentParams{
+		IncidentID: pgID(incidentID),
+		Reason:     reason,
+		StaffID:    staffArg(staffID),
+	})
+	if err != nil {
+		return "", mapErr(err)
+	}
+	return state, nil
+}
+
 // ConsoleRecordBreach opens a breach record with server-derived 24h/48h/72h/7d timers (R12).
 func (s *Store) ConsoleRecordBreach(ctx context.Context, summaryCode string, severity dsr.BreachSeverity, staffID uuid.UUID) (ConsoleBreach, error) {
 	if err := dsr.ValidateBreachCreate(summaryCode, severity); err != nil {
@@ -1104,7 +1120,7 @@ func (s *Store) ConsoleRecordBreach(ctx context.Context, summaryCode string, sev
 	if err != nil {
 		return ConsoleBreach{}, mapErr(err)
 	}
-	return mapOpBreach(r), nil
+	return mapOpBreach(opdb.ConsoleListBreachesRow(r)), nil
 }
 
 // ConsoleUpdateBreachStage advances a breach register entry monotonically forward
@@ -1126,7 +1142,7 @@ func (s *Store) ConsoleUpdateBreachStage(ctx context.Context, id uuid.UUID, stat
 	if err != nil {
 		return ConsoleBreach{}, mapErr(err)
 	}
-	return mapOpBreach(r), nil
+	return mapOpBreach(opdb.ConsoleListBreachesRow(r)), nil
 }
 
 // ConsoleUpsertSession stores a hashed BFF session token server-side (role op_session).

@@ -209,16 +209,11 @@ threats:
     mitigations:
       - No call or consent audio exists; the media store accepts consented interview audio only, with a destruction deadline
       - Strict config decoding; analytic schema changes need the PI (CODEOWNERS)
-      - >-
-        OPEN GAP: no gate yet requires DPO approval of a new record category; the tests
-        below cover the media and configuration controls only. Planned (M5): a
-        DPO-owned register of record categories under governance/, the DPO as its
-        code owner, and a CI check that fails when a migration creates a table or
-        column the register does not list.
+      - governance/record-categories.yaml lists every migrated table and column; CI fails when a live column is absent; a new table needs dpo_status approved
     verified_by:
       - internal/platform/pg/schemas_integration_test.go::TestMediaRecordingsRequireDestroyByAndKey
       - internal/config/config_test.go::TestLoadRejectsUnknownField
-      - "planned:M5 DPO record-category gate: CI fails a migration that adds a table or column absent from the DPO-owned register"
+      - internal/platform/pg/record_categories_integration_test.go::TestRecordCategoriesMatchMigratedSchema
 
   - id: T-013
     title: Production reached from outside Uganda (vendor or remote staff)
@@ -718,10 +713,35 @@ threats:
     hard_constraints: [10, 12]
     mitigations:
       - Consent-first enforcement, 3-attempt untraceable cap, terminal withdrawn consent, and 48h late-contact flag are enforced both in pure Go packages (internal/consent, internal/followup) and inside SECURITY DEFINER SQL functions in migration 0045
-      - DSR 14-day statutory deadlines (R13) and breach 24h/48h/72h/7d timers (R12) are server-derived with forward-only progression, coded non-PII fields, and Uganda DPPA 2019 §23 PDPO Form 7 reference and subject_notice_directive tracking (migration 0046)
+      - DSR 14-day statutory deadlines (R13) and breach due_immediate plus 24h/48h/72h/7d timers are server-derived with forward-only progression, coded non-PII fields, and Uganda DPPA 2019 §23 PDPO Form 7 reference and subject_notice_directive tracking (migrations 0046 and 0047)
     verified_by:
       - internal/consent/consent_test.go::TestConsentValidationAndWithdrawnIsTerminal
       - internal/followup/followup_test.go::TestScenario17ThreeFailedAttemptsAnd50hLateContact
       - internal/dsr/dsr_test.go::TestDSRClockAndTransitions
       - internal/dsr/dsr_test.go::TestBreachTimersAndProgression
       - internal/platform/pg/opstore/console_integration_test.go::TestConsoleM5SecurityAndWorkflows
+
+  - id: T-039
+    title: A data subject cannot learn that triage was automated or request human reconsideration
+    linddun: Unawareness
+    asset: Tool 1 classification and DSR reconsideration path
+    hard_constraints: [12]
+    mitigations:
+      - Console DSR type reconsideration records a request for human review (DPPA s.27 software path)
+      - Whether Tool 1 is solely automated remains a DPO decision (D-2); this path does not invent that policy
+    verified_by:
+      - internal/dsr/dsr_test.go::TestDSRClockAndTransitions
+      - internal/platform/pg/opstore/console_integration_test.go::TestConsoleM5SecurityAndWorkflows
+
+  - id: T-040
+    title: Telemetry or traces detect a caller through a path token or phone number
+    linddun: Detecting
+    asset: HTTP traces, logs and metrics
+    hard_constraints: [5, 8]
+    mitigations:
+      - HTTP traces record method, status, duration and correlation IDs only; request path and query stay out
+      - Structured logs redact number-like runs and denied personal-data keys
+    verified_by:
+      - internal/platform/obshttp/obshttp_test.go::TestTraceLineOmitsPathAndRedactsNumbers
+      - internal/platform/logging/redact_test.go::TestRedactionMasksPhoneInsideErrorValues
+      - tests/e2e/m1_intake_test.go::TestNoCallerNumberInLogs

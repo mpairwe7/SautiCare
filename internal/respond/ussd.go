@@ -22,6 +22,7 @@ import (
 	"sautihealth.com/sauti/internal/config"
 	"sautihealth.com/sauti/internal/crypto"
 	"sautihealth.com/sauti/internal/dispatch"
+	"sautihealth.com/sauti/internal/field"
 	"sautihealth.com/sauti/internal/intake"
 	"sautihealth.com/sauti/internal/location"
 	"sautihealth.com/sauti/internal/pii"
@@ -37,6 +38,11 @@ type Store interface {
 	SetAvailability(ctx context.Context, responderID uuid.UUID, on bool, source string) (responder.Period, error)
 	AcceptAlert(ctx context.Context, alert, responderID uuid.UUID) (dispatch.AcceptOutcome, error)
 	DeclineAlert(ctx context.Context, alert, responderID uuid.UUID, reason string) (string, error)
+	FieldStatuses(ctx context.Context, incidentID, responderID uuid.UUID) ([]field.Status, error)
+	RecordFieldStatus(ctx context.Context, incidentID, responderID uuid.UUID, status field.Status, facility, idem string) (string, error)
+	RecordFieldException(ctx context.Context, incidentID, responderID uuid.UUID, kind, idem string) (string, error)
+	RecordPendingTool2(ctx context.Context, incidentID, responderID uuid.UUID, code, idem string) (string, error)
+	FlagImplausibleArrival(ctx context.Context, incidentID, responderID uuid.UUID, minSeconds int) (bool, error)
 }
 
 // Keys computes the lookup hashes of a number (crypto.Identifiers).
@@ -55,6 +61,11 @@ type Config struct {
 	ScreenLimit int  // characters per USSD screen
 	// Language of the menu until the registry records each responder's (M5).
 	Language string
+	// MinPerZone is the inclusive arrival-plausibility bound. Zero skips the
+	// SQL flag (never a false flag).
+	MinPerZone time.Duration
+	// Tool2 is pending codes only. Labels stay PENDING-TOOL2.
+	Tool2 config.Tool2
 }
 
 // Service runs the responder menu.
@@ -81,6 +92,8 @@ const (
 	atTop state = iota
 	atReasons
 	atAvailability
+	atField
+	atTool2
 )
 
 // HandleUSSD answers one callback. USSD is stateless: the screen is
@@ -114,6 +127,14 @@ func (s *Service) HandleUSSD(ctx context.Context, r intake.USSDRequest) (intake.
 	// A lapsed alert whose role is still open is offered as pending: the store
 	// counts a late acceptance (F-26; audit R-6 leaves the policy to the PI).
 	pending := hasAlert && (alert.Outcome == dispatch.OutcomePending || alert.Actionable)
+	assigned := hasAlert && alert.Assigned
+	var recorded []field.Status
+	if assigned {
+		recorded, err = s.c.Store.FieldStatuses(ctx, alert.IncidentID, id)
+		if err != nil {
+			return intake.Screen{}, err
+		}
+	}
 	at, invalid := atTop, false
 	for _, in := range tokens(r.Text) {
 		invalid = false
@@ -126,15 +147,33 @@ func (s *Service) HandleUSSD(ctx context.Context, r intake.USSDRequest) (intake.
 				return s.decline(ctx, id, alert, "")
 			case in == "2" && pending:
 				at = atReasons
-			case in == "2" && hasAlert && !alert.Assigned:
+			case in == "2" && hasAlert && !alert.Assigned && !pending:
 				// The pinned alert is no longer pending: a retried decline,
 				// or one that reached a closed alert. op.decline_alert
 				// answers the stored outcome without writing, so the retry
 				// gets the first answer (an open assignment is shown again
 				// instead, below).
 				return s.decline(ctx, id, alert, "")
+			case assigned && in == "1":
+				at = atField
 			case in == "3":
 				at = atAvailability
+			default:
+				invalid = true
+			}
+		case atField:
+			switch in {
+			case "1":
+				return s.recordNext(ctx, id, alert, recorded)
+			case "2":
+				return s.recordException(ctx, id, alert, "cannot_find")
+			case "3":
+				return s.recordException(ctx, id, alert, "withdrew_unsafe")
+			case "4":
+				if !slices.Contains(recorded, field.Arrived) {
+					return end("field_order", nil)
+				}
+				at = atTool2
 			default:
 				invalid = true
 			}
@@ -160,6 +199,16 @@ func (s *Service) HandleUSSD(ctx context.Context, r intake.USSDRequest) (intake.
 			default:
 				invalid = true
 			}
+		case atTool2:
+			codes := s.tool2Codes()
+			if k, err := strconv.Atoi(in); err == nil && k >= 1 && k <= len(codes) {
+				idem := "ussd:" + fmt.Sprintf("%x", sessionKey(r)) + ":tool2:" + codes[k-1]
+				if _, err := s.c.Store.RecordPendingTool2(ctx, alert.IncidentID, id, codes[k-1], idem); err != nil {
+					return intake.Screen{}, err
+				}
+				return end("tool2_saved", nil)
+			}
+			invalid = true
 		}
 	}
 	switch at {
@@ -171,8 +220,12 @@ func (s *Service) HandleUSSD(ctx context.Context, r intake.USSDRequest) (intake.
 			return intake.Screen{}, err
 		}
 		return intake.Screen{Text: s.availabilityScreen(until, on, invalid, lang)}, nil
+	case atField:
+		return intake.Screen{Text: s.fieldScreen(alert, recorded, invalid, lang)}, nil
+	case atTool2:
+		return intake.Screen{Text: s.tool2Screen(invalid, lang)}, nil
 	}
-	return intake.Screen{Text: s.topScreen(alert, pending, hasAlert && alert.Assigned, invalid, lang)}, nil
+	return intake.Screen{Text: s.topScreen(alert, pending, assigned, recorded, invalid, lang)}, nil
 }
 
 // sessionKey identifies a USSD session (provider and its session ID) without
@@ -261,7 +314,7 @@ func (s *Service) fill(t string, v map[string]string) string {
 	return t
 }
 
-func (s *Service) topScreen(a dispatch.ResponderAlert, pending, assigned, invalid bool, lang string) string {
+func (s *Service) topScreen(a dispatch.ResponderAlert, pending, assigned bool, recorded []field.Status, invalid bool, lang string) string {
 	var b strings.Builder
 	if invalid {
 		b.WriteString(s.c.Copy.Text("invalid", lang) + "\n")
@@ -272,11 +325,117 @@ func (s *Service) topScreen(a dispatch.ResponderAlert, pending, assigned, invali
 		fmt.Fprintf(&b, "\n1 %s\n2 %s", s.c.Copy.Text("accept", lang), s.c.Copy.Text("decline", lang))
 	case assigned: // where to go, again (an accept by voice, or an earlier session)
 		b.WriteString(s.fill(s.c.Copy.Text("assigned", lang), s.values(a.Facts, lang)))
+		fmt.Fprintf(&b, "\n1 %s", s.c.Copy.Text("field", lang))
 	default:
 		b.WriteString(s.c.Copy.Text("no_alert", lang))
 	}
 	fmt.Fprintf(&b, "\n3 %s", s.c.Copy.Text("availability", lang))
 	return b.String()
+}
+
+func (s *Service) fieldScreen(a dispatch.ResponderAlert, recorded []field.Status, invalid bool, lang string) string {
+	head := s.c.Copy.Text("field", lang)
+	if invalid {
+		head = s.c.Copy.Text("invalid", lang)
+	}
+	var b strings.Builder
+	b.WriteString(head)
+	if next := field.Next(string(a.Role), recorded); next != "" {
+		fmt.Fprintf(&b, "\n1 %s", s.c.Copy.Text(fieldMenuKey(next), lang))
+	}
+	fmt.Fprintf(&b, "\n2 %s\n3 %s", s.c.Copy.Text("cannot_find", lang), s.c.Copy.Text("withdrew", lang))
+	if slices.Contains(recorded, field.Arrived) {
+		fmt.Fprintf(&b, "\n4 %s", s.c.Copy.Text("tool2", lang))
+	}
+	return b.String()
+}
+
+func fieldMenuKey(st field.Status) string {
+	switch st {
+	case field.Departed:
+		return "field_departed"
+	case field.AtFacility:
+		return "field_facility"
+	default:
+		return "field_arrived"
+	}
+}
+
+func (s *Service) tool2Codes() []string {
+	var codes []string
+	for _, o := range s.c.Tool2.Outcomes {
+		codes = append(codes, o.Code)
+	}
+	for _, o := range s.c.Tool2.Actions {
+		codes = append(codes, o.Code)
+	}
+	if len(codes) == 0 {
+		for _, c := range field.PendingTool2() {
+			codes = append(codes, c.Code)
+		}
+	}
+	return codes
+}
+
+func (s *Service) tool2Screen(invalid bool, lang string) string {
+	head := s.c.Tool2.Prompt[lang]
+	if head == "" {
+		head = s.c.Tool2.Prompt["en"]
+	}
+	if head == "" {
+		head = s.c.Copy.Text("tool2", lang)
+	}
+	if invalid {
+		head = s.c.Copy.Text("invalid", lang)
+	}
+	var b strings.Builder
+	b.WriteString(head)
+	opts := append(append([]config.Tool2Option{}, s.c.Tool2.Outcomes...), s.c.Tool2.Actions...)
+	if len(opts) == 0 {
+		for _, c := range field.PendingTool2() {
+			opts = append(opts, config.Tool2Option{Code: c.Code, Label: config.Text{"en": c.Label, "lg": "PENDING-TRANSLATION"}})
+		}
+	}
+	for i, o := range opts {
+		fmt.Fprintf(&b, "\n%d %s", i+1, text(o.Label, lang))
+	}
+	return b.String()
+}
+
+func (s *Service) recordNext(ctx context.Context, id uuid.UUID, a dispatch.ResponderAlert, recorded []field.Status) (intake.Screen, error) {
+	next := field.Next(string(a.Role), recorded)
+	if next == "" {
+		return intake.Screen{Text: s.c.Copy.Text("field_closed", s.c.Language), End: true}, nil
+	}
+	facility := ""
+	if next == field.AtFacility {
+		facility = "unspecified"
+	}
+	idem := fmt.Sprintf("ussd:%s:%s:%s", a.IncidentID, id, next)
+	if _, err := s.c.Store.RecordFieldStatus(ctx, a.IncidentID, id, next, facility, idem); err != nil {
+		if strings.Contains(err.Error(), "requires") || strings.Contains(err.Error(), "arrival only") {
+			return intake.Screen{Text: s.c.Copy.Text("field_order", s.c.Language), End: true}, nil
+		}
+		return intake.Screen{}, err
+	}
+	if next == field.Arrived && s.c.MinPerZone > 0 {
+		sec := int(s.c.MinPerZone / time.Second)
+		if sec < 1 {
+			sec = 1
+		}
+		if _, err := s.c.Store.FlagImplausibleArrival(ctx, a.IncidentID, id, sec); err != nil {
+			return intake.Screen{}, err
+		}
+	}
+	return intake.Screen{Text: s.c.Copy.Text("field_saved", s.c.Language), End: true}, nil
+}
+
+func (s *Service) recordException(ctx context.Context, id uuid.UUID, a dispatch.ResponderAlert, kind string) (intake.Screen, error) {
+	idem := fmt.Sprintf("ussd:%s:%s:%s", a.IncidentID, id, kind)
+	if _, err := s.c.Store.RecordFieldException(ctx, a.IncidentID, id, kind, idem); err != nil {
+		return intake.Screen{}, err
+	}
+	return intake.Screen{Text: s.c.Copy.Text("field_saved", s.c.Language), End: true}, nil
 }
 
 func (s *Service) reasonsScreen(role responder.Role, invalid bool, lang string) string {
@@ -332,13 +491,20 @@ func (s *Service) checkScreens() error {
 		screens := map[string]string{}
 		for _, invalid := range []bool{false, true} {
 			for _, kind := range []string{"none", "alert", "assigned"} {
-				t := s.topScreen(dispatch.ResponderAlert{}, kind == "alert", kind == "assigned", invalid, lang)
+				rec := []field.Status{}
+				if kind == "assigned" {
+					rec = []field.Status{field.Arrived}
+				}
+				alert := dispatch.ResponderAlert{Role: responder.RoleTransporter}
+				t := s.topScreen(alert, kind == "alert", kind == "assigned", rec, invalid, lang)
 				if kind != "none" {
 					t = strings.Replace(t, s.fill(s.c.Copy.Text(kind, lang), s.values(dispatch.MessageFacts{}, lang)),
 						s.fill(s.c.Copy.Text(kind, lang), v), 1)
 				}
 				screens[fmt.Sprintf("top/%s/%v", kind, invalid)] = t
 			}
+			screens[fmt.Sprintf("field/%v", invalid)] = s.fieldScreen(dispatch.ResponderAlert{Role: responder.RoleTransporter}, []field.Status{field.Arrived}, invalid, lang)
+			screens[fmt.Sprintf("tool2/%v", invalid)] = s.tool2Screen(invalid, lang)
 			for _, role := range responder.Roles() {
 				screens[fmt.Sprintf("reasons/%s/%v", role, invalid)] = s.reasonsScreen(role, invalid, lang)
 			}

@@ -10,7 +10,7 @@ Emergency dispatch for six wards of Kawempe Division, Kampala. A person reports 
 
 All intelligence sits on the server, and all personal data stays in Uganda.
 
-> **Status: M0 Foundation.** This milestone delivers the platform foundation, not a live service: five-store data architecture, the single write path, a tamper-evident audit ledger, crypto, configuration with the amendment gate, USSD intake of the first screen, CI and governance. Clinical content (Tool 1 wording, Tool 2 codes, Tool 4 scripts) is *pending*. The processes refuse to start in production until it is approved and the P0 key infrastructure exists. See the [phased roadmap](docs/superpowers/plans/2026-11-12-phased-roadmap.md).
+> **Status: laboratory MVP, not production-ready.** The repository now carries intake, signed triage, dispatch, voice, the coordinator console, DSR/breach clocks, assignment release and coordinator close, USSD field-status capture with pending Tool 2 codes, a DPO record-category register, lab payment/pseudonymiser/retention paths, and local M7 drills. Clinical content (Tool 1 wording, Tool 2 codes, Tool 4 scripts) remains *pending*. `speech_assist` stays false. Processes refuse `SAUTI_ENV=production` until protocol content is approved, OpenBao keys exist, and the remaining P0 controls are in place. See the [phased roadmap](docs/superpowers/plans/2026-11-12-phased-roadmap.md) and [ADR-0058](docs/adr/ADR-0058-field-verification-expectations-and-remaining-software-gates.md).
 
 ## Quick start
 
@@ -29,7 +29,7 @@ See [the local development tutorial](docs/tutorials/local-development.md) for th
 
 | Path | Contents |
 |---|---|
-| `cmd/` | one binary per process: `intake-gw`, `dispatch-worker`, `outbox-relay`, `ivr-controller`, `console-api`, `sautictl`, `demo` (the MVP demo runner), and the DEV/TEST `asr-sidecar` / `asr-eval` harnesses |
+| `cmd/` | one binary per process: `intake-gw`, `dispatch-worker`, `outbox-relay`, `ivr-controller`, `console-api`, `sautictl`, `demo` (the MVP demo runner), lab `payments` / `pseudonymiser` / `retention-agent`, and the DEV/TEST `asr-sidecar` / `asr-eval` harnesses |
 | `internal/` | bounded contexts (`incident`, `audit`, `crypto`, `config`, `intake`, `pii`) and adapters (`internal/platform/`) |
 | `db/` | forward-only, checksummed SQL migrations and sqlc queries for the five stores |
 | `config/` | versioned behavioural configuration; `config/gated/` is frozen during the study window |
@@ -38,7 +38,7 @@ See [the local development tutorial](docs/tutorials/local-development.md) for th
 | `scripts/ci/` | CI logic shared by GitHub Actions now and Forgejo Actions (P0) |
 | `Dockerfile`, `deploy/hf-space/`, `scripts/deploy/` | the demo image, its Hugging Face Space card and the upload staging script (ADR-0039) |
 | `tools/` | `archcheck` (module boundaries), `amendgate` (protocol change control), `freshness` (docs as code) |
-| `triage-rules/`, `telephony/`, `tests/`, `build/` | signed triage decision tables; Asterisk dialplan and prompts; end-to-end tests, with load and drill scripts planned for M7; the pinned tool module |
+| `triage-rules/`, `telephony/`, `tests/`, `build/` | signed triage decision tables; Asterisk dialplan and prompts; end-to-end tests plus M7 load and drill scaffolding (lab only); the pinned tool module |
 | `api/`, `web/` | console contracts (`api/proto/sauti/v1`) and the coordinator console (`web/console`) |
 | `analytics/`, `deploy/` | enclave analytics planned for M6; `deploy/` holds the demo image, Hugging Face Space card, and console-api container templates |
 

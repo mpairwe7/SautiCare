@@ -7,6 +7,7 @@
 | Alert / trigger | `SELECT op.default_partition_rows()` > 0, or fewer than 2 future monthly partitions exist |
 | Last reviewed: | 2026-11-13 |
 | Last drilled | Not yet drilled (M0, development only) |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 

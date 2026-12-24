@@ -7,6 +7,7 @@
 | Alert / trigger | <metric, log signal or schedule> |
 | Last reviewed: | <YYYY-MM-DD> |
 | Last drilled | <YYYY-MM-DD or "not yet drilled"> |
+| Drill every | <duration, for example 90 days> |
 
 ## Summary
 What this runbook is for, in two sentences.

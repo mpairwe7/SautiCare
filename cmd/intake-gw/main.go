@@ -107,14 +107,19 @@ func run(log *slog.Logger) error {
 	defer pool.Close()
 
 	store := opstore.New(pool)
-	doc, sig, err := wiring.ReadTriageBundle(env.Default("SAUTI_RULES_ROOT", "."), cfg.Triage.RulesFile)
+	root := env.Default("SAUTI_RULES_ROOT", ".")
+	doc, sig, err := wiring.ReadTriageBundle(root, cfg.Triage.RulesFile)
+	if err != nil {
+		return err
+	}
+	exp, err := wiring.ReadExpectations(root)
 	if err != nil {
 		return err
 	}
 	// Verifies the signed triage bundle, the gazetteer in force, every screen
 	// against the operator limits, and the catalogue/triage domain match.
 	built, err := wiring.BuildIntake(ctx, wiring.IntakeOptions{Config: cfg, Store: store, Keys: keys, Rand: rand.Reader,
-		TriageDoc: doc, TriageSig: sig, Production: senv == "production"})
+		TriageDoc: doc, TriageSig: sig, Expectations: exp, Production: senv == "production"})
 	if err != nil {
 		return err
 	}
@@ -125,7 +130,7 @@ func run(log *slog.Logger) error {
 	responderCodes := env.List("SAUTI_USSD_RESPONDER_CODES")
 	menu, err := respond.New(respond.Config{Store: store, Keys: crypto.Identifiers{Env: crypto.NewEnvelope(keys, rand.Reader)},
 		Copy: cfg.Responder, Tool1: cfg.Tool1, Gazetteer: built.Gazetteer, AskReasons: cfg.Dispatch.Mode == dispatch.ModeAmended,
-		ScreenLimit: cfg.Intake.DefaultScreenCharLimit})
+		ScreenLimit: cfg.Intake.DefaultScreenCharLimit, MinPerZone: cfg.Field.MinPerZone(), Tool2: cfg.Tool2})
 	if err != nil {
 		return err
 	}

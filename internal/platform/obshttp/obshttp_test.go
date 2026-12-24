@@ -1,6 +1,7 @@
 package obshttp
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +10,26 @@ import (
 	"sautihealth.com/sauti/internal/platform/logging"
 	"sautihealth.com/sauti/internal/platform/metrics"
 )
+
+func TestTraceLineOmitsPathAndRedactsNumbers(t *testing.T) {
+	var buf strings.Builder
+	prev := slog.Default()
+	slog.SetDefault(slog.New(logging.NewHandler(&buf, slog.LevelInfo)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	h := Wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}), Options{Service: "test"})
+	req := httptest.NewRequest(http.MethodGet, "/v1/ussd/at/secret-token-must-not-be-a-label?phone=0772111222", nil)
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	got := buf.String()
+	if strings.Contains(got, "secret-token-must-not-be-a-label") || strings.Contains(got, "0772111222") {
+		t.Fatalf("trace leaked a path token or caller number: %s", got)
+	}
+	if !strings.Contains(got, "http.trace") || !strings.Contains(got, `"method":"GET"`) {
+		t.Fatalf("trace line missing: %s", got)
+	}
+}
 
 func TestWrapPropagatesTraceparentAndRecordsRED(t *testing.T) {
 	reg := metrics.NewRegistry()

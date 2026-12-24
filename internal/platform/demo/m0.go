@@ -246,8 +246,12 @@ func RunM0(ctx context.Context, o Options) (rep Report, err error) {
 	if err != nil {
 		return rep, err
 	}
+	exp, err := wiring.ReadExpectations(root)
+	if err != nil {
+		return rep, err
+	}
 	built, err := wiring.BuildIntake(ctx, wiring.IntakeOptions{Config: cfg, Store: ops, Keys: keys, Rand: rand.Reader,
-		TriageDoc: doc, TriageSig: sig})
+		TriageDoc: doc, TriageSig: sig, Expectations: exp})
 	if err != nil {
 		return rep, err
 	}

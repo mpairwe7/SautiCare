@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"log/slog"
+
 	"sautihealth.com/sauti/internal/platform/logging"
 	"sautihealth.com/sauti/internal/platform/metrics"
 )
@@ -71,6 +73,16 @@ func Wrap(next http.Handler, opt Options) http.Handler {
 			defer inst.inflight.Set(float64(inst.n.Add(-1)))
 		}
 		next.ServeHTTP(rec, r)
+		// Trace line: method, status, duration and correlation IDs only.
+		// The path and query stay out: intake paths carry a secret token
+		// and bodies carry phone numbers (hard constraint 5).
+		slog.InfoContext(ctx, "http.trace",
+			"method", logging.RedactString(r.Method),
+			"status", rec.status,
+			"duration_ms", time.Since(start).Milliseconds(),
+			"trace_id", traceID,
+			"span_id", spanID,
+		)
 		if inst != nil {
 			if rec.status >= 500 {
 				inst.errors.Add(1)

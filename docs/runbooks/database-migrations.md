@@ -7,6 +7,7 @@
 | Alert / trigger | Deploy step `sautictl migrate` fails, or reports `applied migration file has changed` |
 | Last reviewed: | 2026-11-16 |
 | Last drilled | Not yet drilled (M0, development only) |
+| Drill every | 90 days (lab); production hardware drills wait for P0 |
 
 ## Summary
 

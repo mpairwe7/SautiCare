@@ -71,8 +71,14 @@ func minimalFS() fstest.MapFS {
 		"gated/tool1.yaml":     {Data: []byte(approvedTool1)},
 		"gated/sms.yaml":       {Data: []byte(approvedSMS)},
 		"gated/responder.yaml": {Data: []byte(approvedResponder)},
+		"gated/field.yaml":     {Data: []byte(approvedField)},
+		"gated/tool2.yaml":     {Data: []byte(approvedTool2)},
 	}
 }
+
+const approvedField = "status: approved\nversion: test\nsilent_after: 20m\ncaller_poll_interval: 10m\ncaller_poll_until: 30m\nanswer_timeout: 2m\narrival_call_retry: 5m\nconfirmation_window: 60m\nplausibility: {min_per_zone: 60s}\nvariance: {window: 10, min_intervals: 5, max_cv: 0.10}\n"
+
+const approvedTool2 = "status: approved\nlanguages: [en, lg]\nprompt: {en: outcome, lg: outcome}\noutcomes:\n  - {code: pending_tool2_outcome_1, label: {en: a, lg: a}}\nactions:\n  - {code: pending_tool2_action_1, label: {en: b, lg: b}}\n"
 
 func TestLoadRejectsUnknownField(t *testing.T) {
 	fs := minimalFS()

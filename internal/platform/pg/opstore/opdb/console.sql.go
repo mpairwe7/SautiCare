@@ -144,6 +144,25 @@ func (q *Queries) ConsoleBoardCursor(ctx context.Context) (ConsoleBoardCursorRow
 	return i, err
 }
 
+const consoleCloseIncident = `-- name: ConsoleCloseIncident :one
+SELECT op.close_incident_console(
+    $1::uuid, $2::text, $3::uuid
+)::text AS state
+`
+
+type ConsoleCloseIncidentParams struct {
+	IncidentID pgtype.UUID
+	Reason     string
+	StaffID    pgtype.UUID
+}
+
+func (q *Queries) ConsoleCloseIncident(ctx context.Context, arg ConsoleCloseIncidentParams) (string, error) {
+	row := q.db.QueryRow(ctx, consoleCloseIncident, arg.IncidentID, arg.Reason, arg.StaffID)
+	var state string
+	err := row.Scan(&state)
+	return state, err
+}
+
 const consoleConsumePendingAuth = `-- name: ConsoleConsumePendingAuth :many
 SELECT p.nonce::text AS nonce, p.verifier::text AS verifier,
        p.binding_hash::bytea AS binding_hash, p.expires_at::timestamptz AS expires_at
@@ -450,7 +469,7 @@ func (q *Queries) ConsoleListAssignmentsByIncident(ctx context.Context, incident
 }
 
 const consoleListBreaches = `-- name: ConsoleListBreaches :many
-SELECT id, summary_code, severity, status, detected_at,
+SELECT id, summary_code, severity, status, detected_at, due_immediate,
        due_24h, due_48h, due_72h, due_7d,
        contained_at, notified_authority_at, notified_subjects_at, closed_at,
        owner_staff_id, updated_at, pdpo_form7_ref, subject_notice_directive
@@ -461,21 +480,43 @@ ORDER BY
 LIMIT $1::int
 `
 
-func (q *Queries) ConsoleListBreaches(ctx context.Context, maxRows int32) ([]OpBreachRegister, error) {
+type ConsoleListBreachesRow struct {
+	ID                     pgtype.UUID
+	SummaryCode            string
+	Severity               string
+	Status                 string
+	DetectedAt             pgtype.Timestamptz
+	DueImmediate           pgtype.Timestamptz
+	Due24h                 pgtype.Timestamptz
+	Due48h                 pgtype.Timestamptz
+	Due72h                 pgtype.Timestamptz
+	Due7d                  pgtype.Timestamptz
+	ContainedAt            pgtype.Timestamptz
+	NotifiedAuthorityAt    pgtype.Timestamptz
+	NotifiedSubjectsAt     pgtype.Timestamptz
+	ClosedAt               pgtype.Timestamptz
+	OwnerStaffID           pgtype.UUID
+	UpdatedAt              pgtype.Timestamptz
+	PdpoForm7Ref           string
+	SubjectNoticeDirective string
+}
+
+func (q *Queries) ConsoleListBreaches(ctx context.Context, maxRows int32) ([]ConsoleListBreachesRow, error) {
 	rows, err := q.db.Query(ctx, consoleListBreaches, maxRows)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []OpBreachRegister
+	var items []ConsoleListBreachesRow
 	for rows.Next() {
-		var i OpBreachRegister
+		var i ConsoleListBreachesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.SummaryCode,
 			&i.Severity,
 			&i.Status,
 			&i.DetectedAt,
+			&i.DueImmediate,
 			&i.Due24h,
 			&i.Due48h,
 			&i.Due72h,
@@ -1327,7 +1368,7 @@ func (q *Queries) ConsolePutPendingAuth(ctx context.Context, arg ConsolePutPendi
 }
 
 const consoleRecordBreach = `-- name: ConsoleRecordBreach :one
-SELECT id, summary_code, severity, status, detected_at,
+SELECT id, summary_code, severity, status, detected_at, due_immediate,
        due_24h, due_48h, due_72h, due_7d,
        contained_at, notified_authority_at, notified_subjects_at, closed_at,
        owner_staff_id, updated_at, pdpo_form7_ref, subject_notice_directive
@@ -1342,15 +1383,37 @@ type ConsoleRecordBreachParams struct {
 	StaffID     pgtype.UUID
 }
 
-func (q *Queries) ConsoleRecordBreach(ctx context.Context, arg ConsoleRecordBreachParams) (OpBreachRegister, error) {
+type ConsoleRecordBreachRow struct {
+	ID                     pgtype.UUID
+	SummaryCode            string
+	Severity               string
+	Status                 string
+	DetectedAt             pgtype.Timestamptz
+	DueImmediate           pgtype.Timestamptz
+	Due24h                 pgtype.Timestamptz
+	Due48h                 pgtype.Timestamptz
+	Due72h                 pgtype.Timestamptz
+	Due7d                  pgtype.Timestamptz
+	ContainedAt            pgtype.Timestamptz
+	NotifiedAuthorityAt    pgtype.Timestamptz
+	NotifiedSubjectsAt     pgtype.Timestamptz
+	ClosedAt               pgtype.Timestamptz
+	OwnerStaffID           pgtype.UUID
+	UpdatedAt              pgtype.Timestamptz
+	PdpoForm7Ref           string
+	SubjectNoticeDirective string
+}
+
+func (q *Queries) ConsoleRecordBreach(ctx context.Context, arg ConsoleRecordBreachParams) (ConsoleRecordBreachRow, error) {
 	row := q.db.QueryRow(ctx, consoleRecordBreach, arg.SummaryCode, arg.Severity, arg.StaffID)
-	var i OpBreachRegister
+	var i ConsoleRecordBreachRow
 	err := row.Scan(
 		&i.ID,
 		&i.SummaryCode,
 		&i.Severity,
 		&i.Status,
 		&i.DetectedAt,
+		&i.DueImmediate,
 		&i.Due24h,
 		&i.Due48h,
 		&i.Due72h,
@@ -1613,7 +1676,7 @@ func (q *Queries) ConsoleTaskCounts(ctx context.Context) (ConsoleTaskCountsRow, 
 }
 
 const consoleUpdateBreachStage = `-- name: ConsoleUpdateBreachStage :one
-SELECT id, summary_code, severity, status, detected_at,
+SELECT id, summary_code, severity, status, detected_at, due_immediate,
        due_24h, due_48h, due_72h, due_7d,
        contained_at, notified_authority_at, notified_subjects_at, closed_at,
        owner_staff_id, updated_at, pdpo_form7_ref, subject_notice_directive
@@ -1632,7 +1695,28 @@ type ConsoleUpdateBreachStageParams struct {
 	StaffID                pgtype.UUID
 }
 
-func (q *Queries) ConsoleUpdateBreachStage(ctx context.Context, arg ConsoleUpdateBreachStageParams) (OpBreachRegister, error) {
+type ConsoleUpdateBreachStageRow struct {
+	ID                     pgtype.UUID
+	SummaryCode            string
+	Severity               string
+	Status                 string
+	DetectedAt             pgtype.Timestamptz
+	DueImmediate           pgtype.Timestamptz
+	Due24h                 pgtype.Timestamptz
+	Due48h                 pgtype.Timestamptz
+	Due72h                 pgtype.Timestamptz
+	Due7d                  pgtype.Timestamptz
+	ContainedAt            pgtype.Timestamptz
+	NotifiedAuthorityAt    pgtype.Timestamptz
+	NotifiedSubjectsAt     pgtype.Timestamptz
+	ClosedAt               pgtype.Timestamptz
+	OwnerStaffID           pgtype.UUID
+	UpdatedAt              pgtype.Timestamptz
+	PdpoForm7Ref           string
+	SubjectNoticeDirective string
+}
+
+func (q *Queries) ConsoleUpdateBreachStage(ctx context.Context, arg ConsoleUpdateBreachStageParams) (ConsoleUpdateBreachStageRow, error) {
 	row := q.db.QueryRow(ctx, consoleUpdateBreachStage,
 		arg.ID,
 		arg.Status,
@@ -1640,13 +1724,14 @@ func (q *Queries) ConsoleUpdateBreachStage(ctx context.Context, arg ConsoleUpdat
 		arg.SubjectNoticeDirective,
 		arg.StaffID,
 	)
-	var i OpBreachRegister
+	var i ConsoleUpdateBreachStageRow
 	err := row.Scan(
 		&i.ID,
 		&i.SummaryCode,
 		&i.Severity,
 		&i.Status,
 		&i.DetectedAt,
+		&i.DueImmediate,
 		&i.Due24h,
 		&i.Due48h,
 		&i.Due72h,
