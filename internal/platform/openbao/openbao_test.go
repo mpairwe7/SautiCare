@@ -134,67 +134,105 @@ func TestOpenAppRoleThenUnwrap(t *testing.T) {
 	}
 }
 
+func writeCAFile(t *testing.T, srv *httptest.Server) string {
+	t.Helper()
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+	path := t.TempDir() + "/ca.pem"
+	if err := os.WriteFile(path, ca, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestOpenDefaultClientUnwrapsWithCustomCA(t *testing.T) {
+	cur := bytes32(0x11)
+	srv := newBaoFixture(t, cur, nil, false)
+	defer srv.Close()
+	store, err := Open(context.Background(), Config{
+		Addr:          srv.URL,
+		Token:         "s.lab-not-a-real-token",
+		AllowLoopback: true,
+		CACertFile:    writeCAFile(t, srv),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Current(context.Background(), crypto.ClassIdentifiers)
+	if err != nil || string(got.Key) != string(cur) {
+		t.Fatalf("current key = %+v err=%v", got, err)
+	}
+}
+
 func TestOpenRefusesRedirectsWithoutLeakingCredentials(t *testing.T) {
 	var leaked atomic.Bool
-	sink := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	var sawToken atomic.Bool
+	var sawSecret atomic.Bool
+	mark := func(r *http.Request) {
 		leaked.Store(true)
-	}))
-	defer sink.Close()
+		if r.Header.Get("X-Vault-Token") != "" {
+			sawToken.Store(true)
+		}
+		body, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(body), "secret") {
+			sawSecret.Store(true)
+		}
+	}
+	otherHost := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { mark(r) }))
+	defer otherHost.Close()
+	otherURL, err := url.Parse(otherHost.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherURL.Host = "localhost:" + otherURL.Port()
 
-	tlsSink := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		leaked.Store(true)
-	}))
-	tlsSink.StartTLS()
-	defer tlsSink.Close()
+	httpSink := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { mark(r) }))
+	defer httpSink.Close()
+	httpURL, err := url.Parse(httpSink.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	front := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/sys/health":
-			http.Redirect(w, r, sink.URL+"/steal", http.StatusTemporaryRedirect)
+			w.WriteHeader(http.StatusOK)
+		case "/v1/secret/data/sauti/operational/identifiers":
+			http.Redirect(w, r, otherURL.String()+"/steal", http.StatusTemporaryRedirect)
 		case "/v1/auth/approle/login":
-			http.Redirect(w, r, tlsSink.URL+"/steal", http.StatusTemporaryRedirect)
+			http.Redirect(w, r, "http://"+httpURL.Host+"/steal", http.StatusTemporaryRedirect)
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer front.Close()
-
-	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: front.Certificate().Raw})
-	caFile := t.TempDir() + "/ca.pem"
-	if err := os.WriteFile(caFile, ca, 0o600); err != nil {
+	frontURL, err := url.Parse(front.URL)
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, err := Open(context.Background(), Config{
+	httpURL.Host = frontURL.Hostname() + ":" + httpURL.Port()
+
+	_, err = Open(context.Background(), Config{
 		Addr:          front.URL,
 		Token:         "s.lab-not-a-real-token",
 		AllowLoopback: true,
-		CACertFile:    caFile,
+		CACertFile:    writeCAFile(t, front),
 	})
 	if !errors.Is(err, ErrUnreachable) {
-		t.Fatalf("cross-host redirect = %v, want ErrUnreachable", err)
-	}
-	if leaked.Load() {
-		t.Fatal("redirect target received a credential-bearing request")
+		t.Fatalf("kv cross-host redirect = %v, want ErrUnreachable", err)
 	}
 
-	httpFront := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, _ := url.Parse(front.URL)
-		http.Redirect(w, r, "http://"+u.Host+"/v1/sys/health", http.StatusTemporaryRedirect)
-	}))
-	defer httpFront.Close()
-	ca2 := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: httpFront.Certificate().Raw})
-	caFile2 := t.TempDir() + "/ca.pem"
-	if err := os.WriteFile(caFile2, ca2, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	_, err = Open(context.Background(), Config{
-		Addr:          httpFront.URL,
-		Token:         "s.lab-not-a-real-token",
+		Addr:          front.URL,
+		RoleID:        "role",
+		SecretID:      "secret",
 		AllowLoopback: true,
-		CACertFile:    caFile2,
+		CACertFile:    writeCAFile(t, front),
 	})
 	if !errors.Is(err, ErrUnreachable) {
-		t.Fatalf("https-to-http redirect = %v, want ErrUnreachable", err)
+		t.Fatalf("approle http redirect = %v, want ErrUnreachable", err)
+	}
+	if leaked.Load() || sawToken.Load() || sawSecret.Load() {
+		t.Fatalf("redirect target received credentials: leaked=%v token=%v secret=%v", leaked.Load(), sawToken.Load(), sawSecret.Load())
 	}
 }
 

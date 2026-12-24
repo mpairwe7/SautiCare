@@ -74,3 +74,17 @@ func TestNewClientAlwaysHasATimeout(t *testing.T) {
 		}
 	}
 }
+
+func TestGuardKeepsAllowlistOnCustomTransport(t *testing.T) {
+	hit := false
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit = true }))
+	defer srv.Close()
+	c := NewClientWithTransport([]string{"api.example.ug"}, 2*time.Second, http.DefaultTransport)
+	_, err := c.Get(srv.URL)
+	if !errors.Is(err, ErrDenied) {
+		t.Fatalf("err = %v, want ErrDenied", err)
+	}
+	if hit {
+		t.Fatal("custom transport reached an unlisted host")
+	}
+}

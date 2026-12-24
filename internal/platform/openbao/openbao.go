@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"sautihealth.com/sauti/internal/crypto"
+	"sautihealth.com/sauti/internal/platform/egress"
 	"sautihealth.com/sauti/internal/platform/env"
 )
 
@@ -221,13 +222,13 @@ func newHTTPClient(cfg Config) (*http.Client, error) {
 	if err != nil || u.Hostname() == "" {
 		return nil, fmt.Errorf("%w: invalid OpenBao address", ErrUnconfigured)
 	}
-	return &http.Client{
-		Timeout:   httpTimeout,
-		Transport: &destinationGuard{host: strings.ToLower(u.Hostname()), httpsOnly: cfg.Production || u.Scheme == "https", next: base},
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return fmt.Errorf("%w: OpenBao redirects are refused", ErrUnreachable)
-		},
-	}, nil
+	host := strings.ToLower(u.Hostname())
+	httpsOnly := cfg.Production || u.Scheme == "https"
+	client := egress.NewClientWithTransport([]string{host}, httpTimeout, &destinationGuard{host: host, httpsOnly: httpsOnly, next: base})
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return fmt.Errorf("%w: OpenBao redirects are refused", ErrUnreachable)
+	}
+	return client, nil
 }
 
 // destinationGuard keeps credential-bearing OpenBao calls on the configured
