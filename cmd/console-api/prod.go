@@ -23,7 +23,7 @@ func checkProductionOIDC() error {
 		return fmt.Errorf("console-api: production SAUTI_OIDC_ISSUER must be https, got %q", iss)
 	}
 	host := strings.ToLower(u.Hostname())
-	if isLabAuthHost(host) {
+	if openbao.IsLabHost(host) {
 		return fmt.Errorf("console-api: production SAUTI_OIDC_ISSUER must be a real IdP, got lab host %q", host)
 	}
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("SAUTI_OIDC_REQUIRE_MFA")), "false") {
@@ -43,12 +43,12 @@ func checkProductionOIDC() error {
 	if ru.Path != "/auth/callback" {
 		return errors.New("console-api: production SAUTI_OIDC_REDIRECT_URI must be exactly /auth/callback")
 	}
-	if isLabAuthHost(strings.ToLower(ru.Hostname())) {
+	if openbao.IsLabHost(ru.Hostname()) {
 		return fmt.Errorf("console-api: production SAUTI_OIDC_REDIRECT_URI must be a real console host, got lab host %q", ru.Hostname())
 	}
 	if post := strings.TrimSpace(os.Getenv("SAUTI_OIDC_POST_LOGOUT_URI")); post != "" {
 		pu, err := url.Parse(post)
-		if err != nil || pu.Scheme != "https" || pu.Hostname() == "" || isLabAuthHost(strings.ToLower(pu.Hostname())) {
+		if err != nil || pu.Scheme != "https" || pu.Hostname() == "" || openbao.IsLabHost(pu.Hostname()) {
 			return errors.New("console-api: production SAUTI_OIDC_POST_LOGOUT_URI must be https on a real host")
 		}
 	}
@@ -58,8 +58,4 @@ func checkProductionOIDC() error {
 func checkProductionOpenBao() error {
 	_, err := openbao.ProductionConfigFromEnv()
 	return err
-}
-
-func isLabAuthHost(host string) bool {
-	return host == "localhost" || host == "127.0.0.1" || host == "::1" || strings.HasSuffix(host, ".local")
 }

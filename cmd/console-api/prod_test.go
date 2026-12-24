@@ -39,6 +39,18 @@ func TestCheckProductionOIDC(t *testing.T) {
 	if err := checkProductionOIDC(); err == nil || !strings.Contains(err.Error(), "lab host") {
 		t.Fatalf("loopback issuer: %v", err)
 	}
+	t.Setenv("SAUTI_OIDC_ISSUER", "https://127.0.0.2/realms/sauti")
+	if err := checkProductionOIDC(); err == nil || !strings.Contains(err.Error(), "lab host") {
+		t.Fatalf("loopback alias issuer: %v", err)
+	}
+	t.Setenv("SAUTI_OIDC_ISSUER", "https://localhost./realms/sauti")
+	if err := checkProductionOIDC(); err == nil || !strings.Contains(err.Error(), "lab host") {
+		t.Fatalf("trailing-dot localhost issuer: %v", err)
+	}
+	t.Setenv("SAUTI_OIDC_ISSUER", "https://[::ffff:127.0.0.1]/realms/sauti")
+	if err := checkProductionOIDC(); err == nil || !strings.Contains(err.Error(), "lab host") {
+		t.Fatalf("mapped loopback issuer: %v", err)
+	}
 	setValidProductionOIDC(t)
 	t.Setenv("SAUTI_OIDC_REQUIRE_MFA", "false")
 	if err := checkProductionOIDC(); err == nil || !strings.Contains(err.Error(), "MFA") {
@@ -72,5 +84,13 @@ func TestCheckProductionOpenBao(t *testing.T) {
 	t.Setenv("SAUTI_OPENBAO_ADDR", "https://127.0.0.1:8200")
 	if err := checkProductionOpenBao(); err == nil || !strings.Contains(err.Error(), "lab host") {
 		t.Fatalf("loopback OpenBao: %v", err)
+	}
+	t.Setenv("SAUTI_OPENBAO_ADDR", "https://127.0.0.2:8200")
+	if err := checkProductionOpenBao(); err == nil || !strings.Contains(err.Error(), "lab host") {
+		t.Fatalf("loopback alias OpenBao: %v", err)
+	}
+	t.Setenv("SAUTI_OPENBAO_ADDR", "https://bao.local.:8200")
+	if err := checkProductionOpenBao(); err == nil || !strings.Contains(err.Error(), "lab host") {
+		t.Fatalf("trailing-dot lab OpenBao: %v", err)
 	}
 }

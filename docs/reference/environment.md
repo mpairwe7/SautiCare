@@ -57,6 +57,7 @@ Processes read deployment settings from the environment (12-factor), so a later 
 | `SAUTI_OIDC_POST_LOGOUT_URI` | console-api | optional RP-Initiated Logout redirect URI returned in `POST /auth/logout` | — |
 | `SAUTI_OIDC_REQUIRE_MFA` | console-api | `true` enforces NIST SP 800-63-4 MFA/ACR claims (`amr` or `SAUTI_OIDC_ALLOWED_ACRS`) on ID tokens. Production always enforces MFA and refuses `false` | `false` |
 | `SAUTI_OIDC_ALLOWED_ACRS` | console-api | comma-separated accepted OIDC `acr` values when MFA is required | — |
+| `SAUTI_OIDC_ALLOWED_HOSTS` | console-api | extra HTTPS hosts for IdP token, JWKS or related endpoints when they differ from the issuer host; the issuer host is always allowed | — |
 | `SAUTI_DPOP_ENABLED` | console-api | `true` enables RFC 9449 DPoP proof verification and session JKT binding | `false` |
 | `SAUTI_OPENBAO_ADDR` | console-api (production) | HTTPS OpenBao API address; loopback, `.local` and HTTP refused | — |
 | `SAUTI_OPENBAO_TOKEN` | console-api (production) | OpenBao token; or use AppRole instead. Never commit | — |

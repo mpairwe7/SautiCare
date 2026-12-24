@@ -127,7 +127,7 @@ func (c Config) validate() error {
 	if host == "" {
 		return fmt.Errorf("%w: OpenBao address missing host", ErrUnconfigured)
 	}
-	if c.Production && isLabHost(host) && !c.AllowLoopback {
+	if c.Production && IsLabHost(host) && !c.AllowLoopback {
 		return fmt.Errorf("%w: production OpenBao must not use lab host %q", ErrUnconfigured, host)
 	}
 	if strings.TrimSpace(c.Token) == "" && (strings.TrimSpace(c.RoleID) == "" || strings.TrimSpace(c.SecretID) == "") {
@@ -136,8 +136,14 @@ func (c Config) validate() error {
 	return nil
 }
 
-func isLabHost(host string) bool {
-	if host == "localhost" || host == "127.0.0.1" || host == "::1" || strings.HasSuffix(host, ".local") {
+// IsLabHost reports loopback, unspecified, localhost and .local names,
+// including a trailing DNS dot, IPv4 loopback aliases and IPv4-mapped IPv6.
+func IsLabHost(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if host == "" {
+		return false
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") {
 		return true
 	}
 	ip := net.ParseIP(host)
@@ -211,7 +217,36 @@ func newHTTPClient(cfg Config) (*http.Client, error) {
 	base := http.DefaultTransport.(*http.Transport).Clone()
 	base.Proxy = nil
 	base.TLSClientConfig = tlsCfg
-	return &http.Client{Timeout: httpTimeout, Transport: base}, nil
+	u, err := url.Parse(cfg.Addr)
+	if err != nil || u.Hostname() == "" {
+		return nil, fmt.Errorf("%w: invalid OpenBao address", ErrUnconfigured)
+	}
+	return &http.Client{
+		Timeout:   httpTimeout,
+		Transport: &destinationGuard{host: strings.ToLower(u.Hostname()), httpsOnly: cfg.Production || u.Scheme == "https", next: base},
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return fmt.Errorf("%w: OpenBao redirects are refused", ErrUnreachable)
+		},
+	}, nil
+}
+
+// destinationGuard keeps credential-bearing OpenBao calls on the configured
+// host and, when required, on HTTPS. Redirects are refused by CheckRedirect.
+type destinationGuard struct {
+	host      string
+	httpsOnly bool
+	next      http.RoundTripper
+}
+
+func (g *destinationGuard) RoundTrip(req *http.Request) (*http.Response, error) {
+	host := strings.ToLower(req.URL.Hostname())
+	if host != g.host {
+		return nil, fmt.Errorf("%w: host %s is not the configured OpenBao destination", ErrUnreachable, host)
+	}
+	if g.httpsOnly && req.URL.Scheme != "https" {
+		return nil, fmt.Errorf("%w: OpenBao requests must use https", ErrUnreachable)
+	}
+	return g.next.RoundTrip(req)
 }
 
 func (s *Store) health(ctx context.Context) error {
@@ -285,6 +320,9 @@ func (s *Store) reload(ctx context.Context) error {
 	}
 	prevID := strings.TrimSpace(secret.PreviousID)
 	if prevID != "" {
+		if prevID == strings.TrimSpace(secret.CurrentID) {
+			return fmt.Errorf("%w: current_id and previous_id must be distinct", ErrUnreachable)
+		}
 		if strings.TrimSpace(secret.PreviousWrapped) == "" {
 			return fmt.Errorf("%w: previous_id set without previous_wrapped", ErrUnreachable)
 		}

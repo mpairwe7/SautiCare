@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"sautihealth.com/sauti/internal/crypto"
@@ -30,6 +34,14 @@ func TestProductionConfigRefusesMissingAndLab(t *testing.T) {
 	t.Setenv("SAUTI_OPENBAO_ADDR", "https://127.0.0.1:8200")
 	if _, err := ProductionConfigFromEnv(); !errors.Is(err, ErrUnconfigured) || !strings.Contains(err.Error(), "lab host") {
 		t.Fatalf("loopback addr: %v", err)
+	}
+	t.Setenv("SAUTI_OPENBAO_ADDR", "https://127.0.0.2:8200")
+	if _, err := ProductionConfigFromEnv(); !errors.Is(err, ErrUnconfigured) || !strings.Contains(err.Error(), "lab host") {
+		t.Fatalf("loopback alias addr: %v", err)
+	}
+	t.Setenv("SAUTI_OPENBAO_ADDR", "https://localhost.:8200")
+	if _, err := ProductionConfigFromEnv(); !errors.Is(err, ErrUnconfigured) || !strings.Contains(err.Error(), "lab host") {
+		t.Fatalf("trailing-dot localhost addr: %v", err)
 	}
 	t.Setenv("SAUTI_OPENBAO_ADDR", "https://openbao.sauti.ug:8200")
 	t.Setenv("SAUTI_OPENBAO_TOKEN", "")
@@ -119,6 +131,108 @@ func TestOpenAppRoleThenUnwrap(t *testing.T) {
 	got, err := store.ByID(context.Background(), "op.identifiers.2")
 	if err != nil || string(got.Key) != string(cur) {
 		t.Fatalf("approle unwrap = %+v err=%v", got, err)
+	}
+}
+
+func TestOpenRefusesRedirectsWithoutLeakingCredentials(t *testing.T) {
+	var leaked atomic.Bool
+	sink := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		leaked.Store(true)
+	}))
+	defer sink.Close()
+
+	tlsSink := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		leaked.Store(true)
+	}))
+	tlsSink.StartTLS()
+	defer tlsSink.Close()
+
+	front := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/sys/health":
+			http.Redirect(w, r, sink.URL+"/steal", http.StatusTemporaryRedirect)
+		case "/v1/auth/approle/login":
+			http.Redirect(w, r, tlsSink.URL+"/steal", http.StatusTemporaryRedirect)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer front.Close()
+
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: front.Certificate().Raw})
+	caFile := t.TempDir() + "/ca.pem"
+	if err := os.WriteFile(caFile, ca, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Open(context.Background(), Config{
+		Addr:          front.URL,
+		Token:         "s.lab-not-a-real-token",
+		AllowLoopback: true,
+		CACertFile:    caFile,
+	})
+	if !errors.Is(err, ErrUnreachable) {
+		t.Fatalf("cross-host redirect = %v, want ErrUnreachable", err)
+	}
+	if leaked.Load() {
+		t.Fatal("redirect target received a credential-bearing request")
+	}
+
+	httpFront := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, _ := url.Parse(front.URL)
+		http.Redirect(w, r, "http://"+u.Host+"/v1/sys/health", http.StatusTemporaryRedirect)
+	}))
+	defer httpFront.Close()
+	ca2 := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: httpFront.Certificate().Raw})
+	caFile2 := t.TempDir() + "/ca.pem"
+	if err := os.WriteFile(caFile2, ca2, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Open(context.Background(), Config{
+		Addr:          httpFront.URL,
+		Token:         "s.lab-not-a-real-token",
+		AllowLoopback: true,
+		CACertFile:    caFile2,
+	})
+	if !errors.Is(err, ErrUnreachable) {
+		t.Fatalf("https-to-http redirect = %v, want ErrUnreachable", err)
+	}
+}
+
+func TestOpenRefusesConflictingKeyIdentifiers(t *testing.T) {
+	cur := bytes32(0x11)
+	prev := bytes32(0x22)
+	srv := newBaoFixture(t, cur, prev, false)
+	defer srv.Close()
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/sys/health":
+			w.WriteHeader(http.StatusOK)
+		case "/v1/secret/data/sauti/operational/identifiers":
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"data": map[string]string{
+				"current_id":       "op.identifiers.2",
+				"current_wrapped":  "vault:v1:" + base64.StdEncoding.EncodeToString(cur),
+				"previous_id":      "op.identifiers.2",
+				"previous_wrapped": "vault:v1:" + base64.StdEncoding.EncodeToString(prev),
+			}}})
+		case "/v1/transit/decrypt/sauti-identifiers":
+			var in struct {
+				Ciphertext string `json:"ciphertext"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			raw, _ := base64.StdEncoding.DecodeString(strings.TrimPrefix(in.Ciphertext, "vault:v1:"))
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]string{"plaintext": base64.StdEncoding.EncodeToString(raw)}})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	_, err := Open(context.Background(), Config{
+		Addr:          srv.URL,
+		Token:         "s.lab-not-a-real-token",
+		AllowLoopback: true,
+		HTTPClient:    srv.Client(),
+	})
+	if !errors.Is(err, ErrUnreachable) || !strings.Contains(err.Error(), "distinct") {
+		t.Fatalf("conflicting identifiers = %v", err)
 	}
 }
 

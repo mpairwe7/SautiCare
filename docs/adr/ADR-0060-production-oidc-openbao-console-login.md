@@ -17,7 +17,7 @@ Production `console-api` refused to start after the pending-protocol check, even
 
 After `ProductionReady()`, production OIDC checks, and OpenBao configuration, `console-api` continues into the existing BFF path only when OpenBao unwraps the identifiers key and OIDC discovery succeeds over HTTPS. Production still requires a real HTTPS issuer, confidential client secret, exact HTTPS `/auth/callback`, and MFA. Dev auth stays forbidden.
 
-OIDC hardening follows December 2026 current practice: authorization code + PKCE S256 only, implicit/hybrid query tokens refused, RFC 9207 `iss` checked, discovery issuer exact match, ID token `nonce`/`aud`/`azp`, MFA from `amr`/`acr` at AAL2 without counting PSTN SMS/voice, back-channel logout `typ=logout+jwt`, and NIST SP 800-63B-4 session bounds already in tree (12 h absolute, 30 min idle).
+OIDC hardening follows December 2026 current practice: authorization code + PKCE S256 only, implicit/hybrid query tokens refused, RFC 9207 `iss` checked, discovery issuer exact match, ID token `nonce`/`aud`/`azp`, MFA from `amr`/`acr` at AAL2 without counting PSTN SMS/voice, back-channel logout `typ=logout+jwt`, and NIST SP 800-63B-4 session bounds already in tree (12 h absolute; 30 min idle is the default, configurable with `SAUTI_SESSION_IDLE_TIMEOUT`).
 
 IdP and OpenBao deployment notes in `deploy/idp/` and the production runbooks are templates. They are not a live Uganda-hosted issuer or a live OpenBao cluster.
 

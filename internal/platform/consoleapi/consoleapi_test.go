@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"uuid"
@@ -33,6 +34,7 @@ import (
 	"sautihealth.com/sauti/internal/location"
 	v1 "sautihealth.com/sauti/internal/platform/consoleapi/gen/sauti/v1"
 	"sautihealth.com/sauti/internal/platform/consoleapi/gen/sauti/v1/sautiv1connect"
+	"sautihealth.com/sauti/internal/platform/egress"
 	"sautihealth.com/sauti/internal/platform/metrics"
 	"sautihealth.com/sauti/internal/platform/oidc"
 	"sautihealth.com/sauti/internal/platform/pg/opstore"
@@ -716,8 +718,14 @@ func TestOIDCCallbackRejectsMissingTxBindingCookie(t *testing.T) {
 }
 
 func TestOIDCCallbackRejectsMixupIssAndImplicitTokens(t *testing.T) {
+	var tokenCalls atomic.Int32
 	var idp *httptest.Server
 	idp = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			tokenCalls.Add(1)
+			http.Error(w, "token endpoint should not be reached", http.StatusInternalServerError)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(oidc.Discovery{
 			Issuer:                idp.URL,
 			AuthorizationEndpoint: idp.URL + "/auth",
@@ -728,12 +736,17 @@ func TestOIDCCallbackRejectsMixupIssAndImplicitTokens(t *testing.T) {
 	}))
 	defer idp.Close()
 
+	idpHost, err := url.Parse(idp.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
 	verifier, err := oidc.NewVerifier(oidc.Config{
 		Issuer:            idp.URL,
 		ClientID:          "sauti-console",
 		RedirectURI:       "http://127.0.0.1/auth/callback",
 		AllowInsecureHTTP: true,
 		RequireAuthzIss:   true,
+		HTTPClient:        egress.NewClient([]string{idpHost.Hostname()}, 5*time.Second),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -745,51 +758,76 @@ func TestOIDCCallbackRejectsMixupIssAndImplicitTokens(t *testing.T) {
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 
-	noRedir := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	loginResp, err := noRedir.Get(srv.URL + "/auth/login")
+	srvHost, err := url.Parse(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = loginResp.Body.Close()
-	loc := loginResp.Header.Get("Location")
-	var state string
-	for _, part := range strings.Split(strings.SplitN(loc, "?", 2)[1], "&") {
-		if after, ok := strings.CutPrefix(part, "state="); ok {
-			state = after
+	noRedir := egress.NewClient([]string{srvHost.Hostname()}, 5*time.Second)
+	noRedir.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	cbClient := egress.NewClient([]string{srvHost.Hostname()}, 5*time.Second)
+
+	login := func() (state string, tx *http.Cookie) {
+		t.Helper()
+		loginResp, err := noRedir.Get(srv.URL + "/auth/login")
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if state == "" {
-		t.Fatal("missing state in redirect URL")
+		_ = loginResp.Body.Close()
+		loc := loginResp.Header.Get("Location")
+		for _, part := range strings.Split(strings.SplitN(loc, "?", 2)[1], "&") {
+			if after, ok := strings.CutPrefix(part, "state="); ok {
+				state = after
+			}
+		}
+		if state == "" {
+			t.Fatal("missing state in redirect URL")
+		}
+		for _, c := range loginResp.Cookies() {
+			if c.Name == "sauti_oidc_tx" {
+				tx = c
+			}
+		}
+		if tx == nil {
+			t.Fatal("missing login transaction cookie")
+		}
+		return state, tx
 	}
 
-	mixup, err := http.Get(srv.URL + "/auth/callback?state=" + state + "&code=abc&iss=https://evil.example")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = mixup.Body.Close()
-	if mixup.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("expected 401 mix-up iss rejection, got %d", mixup.StatusCode)
+	callback := func(rawURL string, tx *http.Cookie) (int, string) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.AddCookie(tx)
+		resp, err := cbClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, string(body)
 	}
 
-	loginResp2, err := noRedir.Get(srv.URL + "/auth/login")
-	if err != nil {
-		t.Fatal(err)
+	state, tx := login()
+	status, body := callback(srv.URL+"/auth/callback?state="+state+"&code=abc&iss=https://evil.example", tx)
+	if status != http.StatusUnauthorized || !strings.Contains(body, "authentication failed") {
+		t.Fatalf("mix-up iss rejection = %d %q", status, body)
 	}
-	_ = loginResp2.Body.Close()
-	loc2 := loginResp2.Header.Get("Location")
-	state = ""
-	for _, part := range strings.Split(strings.SplitN(loc2, "?", 2)[1], "&") {
-		if after, ok := strings.CutPrefix(part, "state="); ok {
-			state = after
-		}
+	if tokenCalls.Load() != 0 {
+		t.Fatalf("mix-up reached token endpoint %d times", tokenCalls.Load())
 	}
-	implicit, err := http.Get(srv.URL + "/auth/callback?state=" + state + "&access_token=stolen&iss=" + url.QueryEscape(idp.URL))
-	if err != nil {
-		t.Fatal(err)
+
+	state, tx = login()
+	status, body = callback(srv.URL+"/auth/callback?state="+state+"&code=abc&access_token=stolen&iss="+url.QueryEscape(idp.URL), tx)
+	if status != http.StatusUnauthorized || !strings.Contains(body, "implicit or hybrid responses are refused") {
+		t.Fatalf("implicit token rejection = %d %q", status, body)
 	}
-	_ = implicit.Body.Close()
-	if implicit.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("expected 401 implicit token rejection, got %d", implicit.StatusCode)
+	if tokenCalls.Load() != 0 {
+		t.Fatalf("implicit callback reached token endpoint %d times", tokenCalls.Load())
 	}
 }
 

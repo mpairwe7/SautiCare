@@ -14,7 +14,7 @@ Restore coordinator OIDC login against a real HTTPS IdP. This runbook does not d
 
 ## Triggers and detection
 - `/auth/login` returns 503 (`OIDC is not configured`) or 502 (`identity provider unavailable`).
-- Logs show discovery, nonce, `iss`, audience, or MFA assurance failures.
+- Logs show discovery, nonce, ID-token `iss`, audience, or MFA assurance failures. Authorization-response `iss` failures return HTTP 401 without a dedicated log line.
 - Production process exits at start because the issuer is HTTP, loopback, missing a client secret, or `SAUTI_OIDC_REQUIRE_MFA=false`.
 
 ## Impact
@@ -23,9 +23,10 @@ Coordinators cannot open the console. USSD and voice intake continue. Do not ena
 ## Diagnosis
 1. Confirm `SAUTI_OIDC_ISSUER` is HTTPS and not localhost, `127.0.0.1`, `::1`, or `*.local`.
 2. Confirm `SAUTI_OIDC_REDIRECT_URI` is exactly `https://<console-host>/auth/callback`.
-3. Fetch `<issuer>/.well-known/openid-configuration` and check `issuer`, HTTPS endpoints, and PKCE `S256`.
-4. Confirm the realm requires OTP or WebAuthn and that ID tokens carry AAL2 `amr` or an allowed `acr`.
-5. Confirm `SAUTI_CONSOLE_DEV_AUTH` is unset.
+3. Fetch `<issuer>/.well-known/openid-configuration` and check `issuer`, HTTPS endpoints, PKCE `S256`, and RFC 9207 `authorization_response_iss_parameter_supported`.
+4. Confirm a completed callback includes `iss` matching the configured issuer. Production refuses a missing or mismatched authorization-response `iss` with HTTP 401 even when logs do not name that check.
+5. Confirm the realm requires OTP or WebAuthn and that ID tokens carry AAL2 `amr` or an allowed `acr`.
+6. Confirm `SAUTI_CONSOLE_DEV_AUTH` is unset. If token or JWKS hosts differ from the issuer host, confirm they are listed in `SAUTI_OIDC_ALLOWED_HOSTS`.
 
 ## Mitigation
 1. Restore IdP TLS, hostname, and discovery. Do not point production at lab Keycloak on `127.0.0.1:7862`.

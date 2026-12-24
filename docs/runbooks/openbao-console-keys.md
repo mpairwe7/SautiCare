@@ -24,7 +24,7 @@ Console phone reveal cannot start. Do not copy development `keys.json` onto a pr
 1. Confirm `SAUTI_OPENBAO_ADDR` is HTTPS and not a loopback or `.local` host.
 2. Confirm a token or AppRole `role_id`/`secret_id` is present and not logged.
 3. `GET $SAUTI_OPENBAO_ADDR/v1/sys/health` — 200 active, 503 sealed, 501 uninitialized.
-4. Confirm KV path `secret/sauti/operational/identifiers` and Transit key `sauti-identifiers`.
+4. Read `SAUTI_OPENBAO_KV_MOUNT`, `SAUTI_OPENBAO_KV_PATH`, `SAUTI_OPENBAO_TRANSIT_MOUNT` and `SAUTI_OPENBAO_TRANSIT_KEY` first. The defaults are KV path `secret/sauti/operational/identifiers` and Transit key `sauti-identifiers`.
 
 ## Mitigation
 1. Unseal OpenBao through the recorded ceremony. Do not disable TLS to "make it work".
