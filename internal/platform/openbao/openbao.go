@@ -200,7 +200,7 @@ func newHTTPClient(cfg Config) (*http.Client, error) {
 	if cfg.CACertFile != "" {
 		pem, err := os.ReadFile(cfg.CACertFile)
 		if err != nil {
-			return nil, fmt.Errorf("%w: read CA cert: %v", ErrUnconfigured, err)
+			return nil, fmt.Errorf("%w: read CA cert: %w", ErrUnconfigured, err)
 		}
 		pool := x509.NewCertPool()
 		if !pool.AppendCertsFromPEM(pem) {
@@ -221,7 +221,7 @@ func (s *Store) health(ctx context.Context) error {
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("%w: health: %v", ErrUnreachable, err)
+		return fmt.Errorf("%w: health: %w", ErrUnreachable, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
@@ -247,7 +247,7 @@ func (s *Store) loginAppRole(ctx context.Context) error {
 	s.applyNamespace(req)
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("%w: approle login: %v", ErrUnreachable, err)
+		return fmt.Errorf("%w: approle login: %w", ErrUnreachable, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
@@ -259,7 +259,7 @@ func (s *Store) loginAppRole(ctx context.Context) error {
 		} `json:"auth"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&out); err != nil {
-		return fmt.Errorf("%w: approle login decode: %v", ErrUnreachable, err)
+		return fmt.Errorf("%w: approle login decode: %w", ErrUnreachable, err)
 	}
 	if strings.TrimSpace(out.Auth.ClientToken) == "" {
 		return fmt.Errorf("%w: approle login returned no token", ErrUnreachable)
@@ -311,7 +311,7 @@ func (s *Store) readKV(ctx context.Context) (kvSecret, error) {
 	s.auth(req)
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return kvSecret{}, fmt.Errorf("%w: kv read: %v", ErrUnreachable, err)
+		return kvSecret{}, fmt.Errorf("%w: kv read: %w", ErrUnreachable, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
@@ -323,7 +323,7 @@ func (s *Store) readKV(ctx context.Context) (kvSecret, error) {
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&out); err != nil {
-		return kvSecret{}, fmt.Errorf("%w: kv decode: %v", ErrUnreachable, err)
+		return kvSecret{}, fmt.Errorf("%w: kv decode: %w", ErrUnreachable, err)
 	}
 	return out.Data.Data, nil
 }
@@ -342,7 +342,7 @@ func (s *Store) unwrap(ctx context.Context, wrapped string) ([]byte, error) {
 	s.auth(req)
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%w: transit decrypt: %v", ErrUnreachable, err)
+		return nil, fmt.Errorf("%w: transit decrypt: %w", ErrUnreachable, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
@@ -354,7 +354,7 @@ func (s *Store) unwrap(ctx context.Context, wrapped string) ([]byte, error) {
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&out); err != nil {
-		return nil, fmt.Errorf("%w: transit decode: %v", ErrUnreachable, err)
+		return nil, fmt.Errorf("%w: transit decode: %w", ErrUnreachable, err)
 	}
 	raw, err := base64.StdEncoding.DecodeString(out.Data.Plaintext)
 	if err != nil {
