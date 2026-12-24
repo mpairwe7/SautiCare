@@ -66,6 +66,9 @@ func QuotePercentFee(amount, feeBps, vatBps int64, wf WorkflowKind) (FeeQuote, e
 	if err != nil {
 		return FeeQuote{}, err
 	}
+	if fee > math.MaxInt64-vat {
+		return FeeQuote{}, fmt.Errorf("payment: integer overflow")
+	}
 	total := fee + vat
 	eff, err := EffectiveFeeBps(feeBps, vatBps)
 	if err != nil {
@@ -85,6 +88,9 @@ func QuoteFlatFee(amount, feeUGX, vatBps int64, wf WorkflowKind) (FeeQuote, erro
 	vat, err := applyBps(feeUGX, vatBps)
 	if err != nil {
 		return FeeQuote{}, err
+	}
+	if feeUGX > math.MaxInt64-vat {
+		return FeeQuote{}, fmt.Errorf("payment: integer overflow")
 	}
 	total := feeUGX + vat
 	var eff int64

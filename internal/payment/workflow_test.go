@@ -2,6 +2,7 @@ package payment
 
 import (
 	"errors"
+	"math"
 	"os"
 	"testing"
 	"time"
@@ -244,6 +245,9 @@ func TestFeeVATMathAndHybridPlanning(t *testing.T) {
 	direct, err := QuoteWorkflow(5000, WorkflowDirectMoMo, rails)
 	if err != nil || direct.FeeUGX != 1000 || direct.VATUGX != 180 || direct.EffectiveBps != 2360 {
 		t.Fatalf("direct fee = %+v %v", direct, err)
+	}
+	if _, err := QuoteFlatFee(1, math.MaxInt64, 1, WorkflowDirectMoMo); err == nil {
+		t.Fatal("flat-fee overflow accepted")
 	}
 	man, err := QuoteWorkflow(100000, WorkflowMandateTelco, rails)
 	if err != nil || man.TotalCostUGX != 1180 || man.EffectiveBps != 118 || man.FeeUGX != 1000 || man.VATUGX != 180 {
