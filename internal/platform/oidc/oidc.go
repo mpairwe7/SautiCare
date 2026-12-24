@@ -116,11 +116,13 @@ func SessionHash(rawToken string) []byte {
 
 // Discovery holds the subset of OIDC metadata required for Authorization Code + PKCE.
 type Discovery struct {
-	Issuer                string `json:"issuer"`
-	AuthorizationEndpoint string `json:"authorization_endpoint"`
-	TokenEndpoint         string `json:"token_endpoint"`
-	JWKSURI               string `json:"jwks_uri"`
-	EndSessionEndpoint    string `json:"end_session_endpoint"`
+	Issuer                                     string   `json:"issuer"`
+	AuthorizationEndpoint                      string   `json:"authorization_endpoint"`
+	TokenEndpoint                              string   `json:"token_endpoint"`
+	JWKSURI                                    string   `json:"jwks_uri"`
+	EndSessionEndpoint                         string   `json:"end_session_endpoint"`
+	CodeChallengeMethodsSupported              []string `json:"code_challenge_methods_supported"`
+	AuthorizationResponseIssParameterSupported bool     `json:"authorization_response_iss_parameter_supported"`
 }
 
 // Config configures an OIDC verifier and BFF code-exchange client.
@@ -139,6 +141,12 @@ type Config struct {
 	AllowedACRs []string
 	// AllowInsecureHTTP permits http:// URLs; callers must keep it false in production.
 	AllowInsecureHTTP bool
+	// RequireAuthzIss requires the RFC 9207 iss parameter on the authorization
+	// response. Production sets this; lab IdPs that omit iss stay usable.
+	RequireAuthzIss bool
+	// RequirePKCES256 refuses discovery metadata that advertises PKCE methods
+	// without S256 (OAuth 2.1; RFC 9700).
+	RequirePKCES256 bool
 }
 
 const jwksMinRefresh = 30 * time.Second
@@ -240,6 +248,9 @@ func (v *Verifier) Discover(ctx context.Context) (Discovery, error) {
 	if out.AuthorizationEndpoint == "" || out.TokenEndpoint == "" || out.JWKSURI == "" {
 		return Discovery{}, errors.New("oidc: discovery missing required endpoints")
 	}
+	if v.cfg.RequirePKCES256 && len(out.CodeChallengeMethodsSupported) > 0 && !slices.Contains(out.CodeChallengeMethodsSupported, "S256") {
+		return Discovery{}, errors.New("oidc: discovery does not advertise PKCE S256")
+	}
 	for name, ep := range map[string]string{
 		"authorization_endpoint": out.AuthorizationEndpoint,
 		"token_endpoint":         out.TokenEndpoint,
@@ -282,12 +293,42 @@ func (v *Verifier) AuthorizationURL(ctx context.Context, state, nonce string, pk
 	q.Set("nonce", nonce)
 	q.Set("code_challenge", pkce.Challenge)
 	q.Set("code_challenge_method", "S256")
+	if v.cfg.RequireMFA {
+		acr := "aal2"
+		if len(v.cfg.AllowedACRs) > 0 {
+			acr = strings.Join(v.cfg.AllowedACRs, " ")
+		}
+		q.Set("acr_values", acr)
+	}
 	if stepUp {
 		q.Set("prompt", "login")
 		q.Set("max_age", "0")
 	}
 	u.RawQuery = q.Encode()
 	return u.String(), nil
+}
+
+// CheckAuthorizationIssuer validates the RFC 9207 iss parameter on an
+// authorization response. A present iss must match the configured issuer.
+// Production also requires iss when the IdP advertises support, and always
+// requires a matching iss when RequireAuthzIss is set.
+func (v *Verifier) CheckAuthorizationIssuer(ctx context.Context, iss string) error {
+	iss = strings.TrimSpace(iss)
+	d, err := v.Discover(ctx)
+	if err != nil {
+		return err
+	}
+	required := v.cfg.RequireAuthzIss || d.AuthorizationResponseIssParameterSupported
+	if iss == "" {
+		if required {
+			return fmt.Errorf("%w: missing authorization response iss", ErrUnauthenticated)
+		}
+		return nil
+	}
+	if iss != v.cfg.Issuer && strings.TrimRight(iss, "/") != v.cfg.Issuer {
+		return fmt.Errorf("%w: authorization response iss mismatch", ErrUnauthenticated)
+	}
+	return nil
 }
 
 // EndSessionURL builds an OIDC RP-Initiated Logout URL when the IdP advertises
@@ -439,6 +480,9 @@ func (v *Verifier) VerifyLogoutToken(ctx context.Context, rawJWT string) (Logout
 	if !allowedAlg(hdr.Alg) {
 		return LogoutToken{}, fmt.Errorf("%w: unsupported alg %q", ErrUnauthenticated, hdr.Alg)
 	}
+	if !strings.EqualFold(strings.TrimSpace(hdr.Typ), "logout+jwt") {
+		return LogoutToken{}, fmt.Errorf("%w: logout_token typ must be logout+jwt", ErrUnauthenticated)
+	}
 	pub, err := v.lookupKey(ctx, hdr.Kid)
 	if err != nil {
 		return LogoutToken{}, fmt.Errorf("%w: %w", ErrUnauthenticated, err)
@@ -528,7 +572,7 @@ func (v *Verifier) VerifyIDToken(ctx context.Context, rawJWT, expectedNonce stri
 	if c.NotBefore > 0 && now.Before(time.Unix(c.NotBefore, 0).Add(-v.cfg.ClockSkew)) {
 		return Principal{}, fmt.Errorf("%w: token not yet valid", ErrUnauthenticated)
 	}
-	if expectedNonce != "" && c.Nonce != expectedNonce {
+	if expectedNonce != "" && (c.Nonce == "" || c.Nonce != expectedNonce) {
 		return Principal{}, fmt.Errorf("%w: nonce mismatch", ErrUnauthenticated)
 	}
 	if strings.TrimSpace(c.Subject) == "" {
@@ -579,7 +623,9 @@ func satisfiesMFA(acr string, amr []string, allowedACRs []string) bool {
 			return true
 		case "pwd", "pin", "kba":
 			knowledge = true
-		case "hwk", "otp", "totp", "sms", "tel", "swk", "fido", "webauthn":
+		case "hwk", "otp", "totp", "swk", "fido", "webauthn":
+			// NIST SP 800-63B-4 treats PSTN SMS/voice (sms, tel) as a
+			// restricted authenticator; it does not satisfy AAL2 here.
 			possession = true
 		case "fpt", "face", "iris", "retina", "vbm":
 			inherence = true

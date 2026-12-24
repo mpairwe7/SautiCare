@@ -36,7 +36,7 @@ The test fails when a present or planned path is not a directory, or when a top-
 | `internal/` data-subject requests | `internal/dsr/` | present | DSR 14-day clock (R13), s.27 reconsideration, breach `due_immediate` (DPPA s.23) and R12 24h/48h/72h/7d timers |
 | `internal/` audit | `internal/audit/` | present | Hash-chained ledger and signed checkpoints ([ADR-0005](../adr/ADR-0005-audit-ledger-checkpoints.md)) |
 | `internal/` crypto | `internal/crypto/` | present | Envelope encryption ([ADR-0013](../adr/ADR-0013-envelope-encryption-and-dev-keys.md)) |
-| `internal/` platform adapters | `internal/platform/` | present | Database (`pg`), telemetry (`metrics`, `logging`, `obshttp`), environment, telco, voice, ASR (`asr`), OIDC/DPoP (`oidc`), and Connect v2 console API (`consoleapi`) adapters |
+| `internal/` platform adapters | `internal/platform/` | present | Database (`pg`), telemetry (`metrics`, `logging`, `obshttp`), environment, telco, voice, ASR (`asr`), OIDC/DPoP (`oidc`), OpenBao KeyProvider (`openbao`), and Connect v2 console API (`consoleapi`) adapters |
 | Triage rules | `triage-rules/` | present | The triage rule tables (signed) with the scenarios that test them. Gated by the amendment gate |
 | `db/` operational | `db/operational/` | present | Migrations and sqlc queries |
 | `db/` analytic | `db/analytic/` | present | Meant for the Principal Investigator in CODEOWNERS (code-owner review not enforced, by the owner's decision O-1 in the evaluation audit) |

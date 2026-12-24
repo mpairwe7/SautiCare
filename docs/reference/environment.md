@@ -52,12 +52,23 @@ Processes read deployment settings from the environment (12-factor), so a later 
 | `SAUTI_STEP_UP_MAX_AGE` | console-api | RFC 9470 max `auth_time` age for `RevealCallerPhone` and `SuspendDispatch` (Go duration; `0` disables in dev/test) | `15m` |
 | `SAUTI_OIDC_ISSUER` | console-api | OIDC issuer URL (`https://` required in production; loopback and `.local` lab hosts refused) | — |
 | `SAUTI_OIDC_CLIENT_ID` | console-api | OIDC client identifier | — |
-| `SAUTI_OIDC_CLIENT_SECRET` | console-api | optional OIDC confidential client secret (OpenBao in production) | — |
-| `SAUTI_OIDC_REDIRECT_URI` | console-api | OIDC callback URL ending in `/auth/callback` | — |
+| `SAUTI_OIDC_CLIENT_SECRET` | console-api | OIDC confidential client secret (required in production; OpenBao in production) | — |
+| `SAUTI_OIDC_REDIRECT_URI` | console-api | OIDC callback URL; production requires exact HTTPS `/auth/callback` on a non-lab host. Lab examples use `http://127.0.0.1:7861/auth/callback` (not 8081/8082) | — |
 | `SAUTI_OIDC_POST_LOGOUT_URI` | console-api | optional RP-Initiated Logout redirect URI returned in `POST /auth/logout` | — |
-| `SAUTI_OIDC_REQUIRE_MFA` | console-api | `true` enforces NIST SP 800-63-4 MFA/ACR claims (`amr` or `SAUTI_OIDC_ALLOWED_ACRS`) on ID tokens | `false` |
-| `SAUTI_OIDC_ALLOWED_ACRS` | console-api | comma-separated accepted OIDC `acr` values when `SAUTI_OIDC_REQUIRE_MFA=true` | — |
+| `SAUTI_OIDC_REQUIRE_MFA` | console-api | `true` enforces NIST SP 800-63-4 MFA/ACR claims (`amr` or `SAUTI_OIDC_ALLOWED_ACRS`) on ID tokens. Production always enforces MFA and refuses `false` | `false` |
+| `SAUTI_OIDC_ALLOWED_ACRS` | console-api | comma-separated accepted OIDC `acr` values when MFA is required | — |
+| `SAUTI_OIDC_ALLOWED_HOSTS` | console-api | extra HTTPS hosts for IdP token, JWKS or related endpoints when they differ from the issuer host; the issuer host is always allowed | — |
 | `SAUTI_DPOP_ENABLED` | console-api | `true` enables RFC 9449 DPoP proof verification and session JKT binding | `false` |
+| `SAUTI_OPENBAO_ADDR` | console-api (production) | HTTPS OpenBao API address; loopback, `.local` and HTTP refused | — |
+| `SAUTI_OPENBAO_TOKEN` | console-api (production) | OpenBao token; or use AppRole instead. Never commit | — |
+| `SAUTI_OPENBAO_ROLE_ID` | console-api (production) | AppRole role_id when no token is injected | — |
+| `SAUTI_OPENBAO_SECRET_ID` | console-api (production) | AppRole secret_id when no token is injected | — |
+| `SAUTI_OPENBAO_CACERT` | console-api (production) | optional PEM CA bundle for the OpenBao TLS listener | — |
+| `SAUTI_OPENBAO_KV_MOUNT` | console-api (production) | KV v2 mount holding wrapped identifier keys | `secret` |
+| `SAUTI_OPENBAO_KV_PATH` | console-api (production) | KV path of wrapped identifier period keys | `sauti/operational/identifiers` |
+| `SAUTI_OPENBAO_TRANSIT_MOUNT` | console-api (production) | Transit mount used to unwrap period keys | `transit` |
+| `SAUTI_OPENBAO_TRANSIT_KEY` | console-api (production) | Transit key name | `sauti-identifiers` |
+| `SAUTI_OPENBAO_NAMESPACE` | console-api (production) | optional OpenBao namespace header | — |
 | `SAUTI_ASR_URL` | ivr-controller (read at start-up) | loopback DEV/TEST sidecar URL; ignored while `speech_assist` is false; reserved ports 8081, 8082, 8003, 18001 and 8090 are refused | `http://127.0.0.1:8178` |
 | `SAUTI_ASR_LISTEN` | asr-sidecar | loopback listen address | `127.0.0.1:8178` |
 | `SAUTI_ASR_MODEL_PATH` | asr-sidecar | local pinned ggml/GGUF file; runtime never downloads | `var/asr-models/ggml-tiny-q5_1.bin` |

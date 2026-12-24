@@ -39,14 +39,34 @@ func NewClient(allow []string, timeout time.Duration) *http.Client {
 	if timeout <= 0 {
 		timeout = DefaultTimeout
 	}
+	base := http.DefaultTransport.(*http.Transport).Clone()
+	base.Proxy = nil // a proxy would hide the real destination from the guard
+	return NewClientWithTransport(allow, timeout, base)
+}
+
+// Guard refuses every host not in allow, then delegates to next.
+// Callers that need a custom TLS transport still go through this allowlist.
+func Guard(allow []string, next http.RoundTripper) http.RoundTripper {
+	if next == nil {
+		base := http.DefaultTransport.(*http.Transport).Clone()
+		base.Proxy = nil
+		next = base
+	}
 	set := make(map[string]bool, len(allow))
 	for _, h := range allow {
 		set[strings.ToLower(strings.TrimSpace(h))] = true
 	}
-	base := http.DefaultTransport.(*http.Transport).Clone()
-	base.Proxy = nil // a proxy would hide the real destination from the guard
+	return &guard{allow: set, next: next}
+}
+
+// NewClientWithTransport is NewClient with a caller-supplied transport, still
+// wrapped by the host allowlist.
+func NewClientWithTransport(allow []string, timeout time.Duration, next http.RoundTripper) *http.Client {
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
 	return &http.Client{
 		Timeout:   timeout,
-		Transport: &guard{allow: set, next: base},
+		Transport: Guard(allow, next),
 	}
 }
