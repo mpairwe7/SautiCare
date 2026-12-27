@@ -2,7 +2,7 @@
 # and static SPA bundle (ADR-0051).
 # P0 release builds pin every base image by digest (spec §9 / ADR-0015).
 
-FROM docker.io/library/node:24-slim AS web-build
+FROM docker.io/library/node:26-slim AS web-build
 WORKDIR /src/web/console
 RUN npm install -g pnpm@12.29.0
 COPY web/console/package.json web/console/pnpm-lock.yaml ./
