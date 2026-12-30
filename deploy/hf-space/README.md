@@ -11,7 +11,7 @@ short_description: Emergency dispatch from basic phones. Synthetic data only.
 
 # Sauti Dispatch: demo
 
-Sauti Dispatch lets a person in Kawempe Division, Kampala, report a medical emergency from any phone, including a basic handset with no data and no airtime. It classifies the report red, yellow or green with fixed rules, alerts the nearest trained Village Health Team member (VHT) and community transporter, and keeps a tamper-evident record of every step.
+Sauti Dispatch lets a person in Mukono, Uganda, report a medical emergency from any phone, including a basic handset with no data and no airtime. It classifies the report red, yellow or green with fixed rules, alerts the nearest trained Village Health Team member (VHT) and community transporter, and keeps a tamper-evident record of every step.
 
 This Space runs the real services (`intake-gw`, `dispatch-worker`, `outbox-relay`) and a private PostgreSQL 18 inside one container.
 

@@ -12,6 +12,7 @@ Use this table when an older document, plan or review disagrees with the code.
 
 | Subject | Before | Now | Decision |
 |---|---|---|---|
+| The pilot site | Six wards of Kawempe Division, Kampala | Mukono. No real place of either site is loaded: [`gazetteer.yaml`](../../config/gated/gazetteer.yaml) holds four invented test wards, at points in Kawempe, and production refuses it. The pilot needs Mukono's own list, of [at most eight wards](../runbooks/gazetteer-update.md) | the owner's, confirmed on 30 December 2026 |
 | What people dial | Responders had a USSD code of their own, and the masked bridge a number of its own | Callers and responders share one code and one free number. Sauti recognises a responder by the keyed hash of their number. Everyone else gets the emergency questions | [ADR-0067](../adr/ADR-0067-one-code-and-one-number.md) |
 | Where the code and the number are written | In each text | In `config/front-door.yaml` only. A text with a typed code or number is refused | [ADR-0070](../adr/ADR-0070-tools-and-tests-reach-nobody-by-mistake.md) |
 | A second report near an open case | It joined any open case of the same category, one zone away at most and begun within 15 minutes | The same, but only a case whose patient still waits | [ADR-0068](../adr/ADR-0068-nothing-is-lost-unseen.md) |
@@ -47,7 +48,8 @@ The newest is first. The times are UTC. A pull request's page shows its merge co
 
 | Merged | Pull request | What it changed | Decision | Migration |
 |---|---|---|---|---|
-| newest | [New PR 24](https://github.com/landwind22/SautiCare/pull/24) | A page with every metric and its alerts, proofs that the traceability matrix lacked, and tests that keep both this table and that page true | none | none |
+| newest | [New PR 25](https://github.com/landwind22/SautiCare/pull/25) | The pilot site in the README, on the demo page and on the card of the Space: Mukono, no longer Kawempe | none | none |
+| 2026-12-30 19:59 | [New PR 24](https://github.com/landwind22/SautiCare/pull/24) | A page with every metric and its alerts, proofs that the traceability matrix lacked, and tests that keep both this table and that page true | none | none |
 | 2026-12-30 13:42 | [New PR 22](https://github.com/landwind22/SautiCare/pull/22) | The console: actions during a fault, a fresh view of the board, sign-in and sign-out, and three things that the runbooks ask of a coordinator | [ADR-0076](../adr/ADR-0076-a-decision-counts-for-what-was-on-the-screen.md) | `0059_console_gaps` |
 | 2026-12-30 07:00 | [New PR 21](https://github.com/landwind22/SautiCare/pull/21) | An audit of the changes since the move: a repeated USSD callback, the ledger, voice calls, alerts, CI and the merge gate | [ADR-0075](../adr/ADR-0075-a-repeated-callback-means-the-same-thing.md) | `0057_a_repeated_callback`, `0058_ledger_and_line_fixes` |
 | 2026-12-29 02:56 | [New PR 20](https://github.com/landwind22/SautiCare/pull/20) | The merge gate refuses an unreviewed change that nobody asked CodeRabbit to review | [ADR-0074](../adr/ADR-0074-no-unreviewed-merge-without-a-request.md) | none |

@@ -1,6 +1,6 @@
 # Sauti Dispatch
 
-Emergency dispatch for six wards of Kawempe Division, Kampala. A person reports a medical emergency from **any phone**: a basic 2G handset, with no data and no airtime. Sauti then:
+Emergency dispatch for Mukono, Uganda, the pilot site. A person reports a medical emergency from **any phone**: a basic 2G handset, with no data and no airtime. Sauti then:
 
 1. classifies it red, yellow or green with deterministic rules;
 2. alerts the nearest trained Village Health Team member and community transporter;
