@@ -17,7 +17,7 @@ COPY . .
 # binaries (go:embed in db/migrations.go), so the image needs no db/ tree.
 RUN mkdir -p /out && go build -ldflags="-s -w" -o /out/ ./cmd/...
 
-FROM docker.io/library/postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+FROM docker.io/library/postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
 
 # The runner starts PostgreSQL 18 from the base image's binaries. Their
 # directory is a Debian packaging detail: fail the build here, not at
