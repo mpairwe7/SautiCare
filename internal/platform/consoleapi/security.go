@@ -204,9 +204,11 @@ func buildCSP(tileOrigin string) string {
 		"font-src 'self'",
 		"connect-src " + connectSrc,
 		"worker-src 'self' blob:",
+		"object-src 'none'",
 		"frame-ancestors 'none'",
-		"base-uri 'self'",
+		"base-uri 'none'",
 		"form-action 'self'",
+		"report-uri /api/v1/csp-report",
 	}, "; ")
 }
 
@@ -218,13 +220,13 @@ func securityHeaders(next http.Handler, csp string, hsts bool) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), hid=(), midi=(), display-capture=(), browsing-topics=()")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
 		h.Set("Content-Security-Policy", csp)
 		h.Set("Content-Security-Policy-Report-Only", trustedTypesReportOnlyCSP)
 		if hsts {
-			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+			h.Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
 		}
 		if strings.HasPrefix(r.URL.Path, "/sauti.v1.") || strings.HasPrefix(r.URL.Path, "/auth/") || strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("Cache-Control", "no-store")

@@ -160,6 +160,99 @@ type Flags struct {
 	EMSPhonedCases bool `yaml:"ems_phoned_cases"`
 }
 
+// On returns the YAML names of gated flags that are on. Production refuses
+// every one of them until a later record lifts that refuse (ADR-0078).
+func (f Flags) On() []string {
+	var on []string
+	for _, flag := range []struct {
+		name string
+		on   bool
+	}{
+		{"android_app", f.AndroidApp},
+		{"caller_link", f.CallerLink},
+		{"speech_assist", f.SpeechAssist},
+		{"app_api", f.AppAPI},
+		{"out_of_area_escalate_after_danger", f.OutOfAreaEscalateAfterDanger},
+		{"capability_aware_forwarding", f.CapabilityAwareForwarding},
+		{"ems_desk_notify", f.EMSDeskNotify},
+		{"ems_ambulance_request", f.EMSAmbulanceRequest},
+		{"red_to_coordinator", f.RedToCoordinator},
+		{"silent_to_coordinator", f.SilentToCoordinator},
+		{"ems_phoned_cases", f.EMSPhonedCases},
+	} {
+		if flag.on {
+			on = append(on, flag.name)
+		}
+	}
+	if on == nil {
+		return []string{}
+	}
+	return on
+}
+
+// StartGates is what a dashboard may show about production start. It holds
+// no secret and no caller data (ADR-0079).
+type StartGates struct {
+	ProtocolStatus  string   `json:"protocol_status"`
+	ProductionReady bool     `json:"production_ready"`
+	GatedFlagsOn    []string `json:"gated_flags_on"`
+	SpeechAssist    bool     `json:"speech_assist"`
+}
+
+// StartGates reports the committed start gates of this bundle.
+func (b Bundle) StartGates() StartGates {
+	return StartGates{
+		ProtocolStatus:  b.ProtocolStatus,
+		ProductionReady: b.ProductionReady() == nil,
+		GatedFlagsOn:    b.Flags.On(),
+		SpeechAssist:    b.Flags.SpeechAssist,
+	}
+}
+
+// Laboratory reports whether this process is still a laboratory deployment.
+func Laboratory(environment string, g StartGates) bool {
+	return environment != "production" || !g.ProductionReady
+}
+
+// AnalyticsNote is the laboratory stamp that production analytics carry.
+// It holds no secret and no caller data (ADR-0080).
+func (g StartGates) AnalyticsNote(environment string) string {
+	env := environment
+	if env == "" {
+		env = "unset"
+	}
+	flags := "none"
+	if len(g.GatedFlagsOn) > 0 {
+		flags = strings.Join(g.GatedFlagsOn, ", ")
+	}
+	lab, ready, speech := "yes", "no", "off"
+	if !Laboratory(environment, g) {
+		lab = "no"
+	}
+	if g.ProductionReady {
+		ready = "yes"
+	}
+	if g.SpeechAssist {
+		speech = "on"
+	}
+	protocol := g.ProtocolStatus
+	if protocol == "" {
+		protocol = "unknown"
+	}
+	return fmt.Sprintf("Laboratory analytics. Environment %s. Laboratory: %s. Protocol %s. Production ready: %s. Gated flags on: %s. Speech assist: %s. This is not a production evaluation.",
+		env, lab, protocol, ready, flags, speech)
+}
+
+// StampDisclaimer appends the laboratory analytics note to an observed-only disclaimer.
+func StampDisclaimer(base, environment string, g StartGates) string {
+	note := g.AnalyticsNote(environment)
+	base = strings.TrimSpace(base)
+	if base == "" {
+		return note
+	}
+	return base + " " + note
+}
+
 // Screens holds adapter-level caller copy, keyed by language ("en", "lg").
 // InternalError is the END screen given when a request cannot be processed:
 // it names the free voice line (fail safe to a human, rule 3.14).
@@ -228,7 +321,8 @@ func (b Bundle) SuspensionReady() error {
 }
 
 // ProductionReady reports whether the bundle may run with SAUTI_ENV=production:
-// the protocol content must be approved and no placeholder copy may remain.
+// the protocol content must be approved, no placeholder copy may remain, and
+// every gated flag must stay off (ADR-0078).
 func (b Bundle) ProductionReady() error {
 	var problems []string
 	if b.ProtocolStatus != "approved" {
@@ -267,6 +361,9 @@ func (b Bundle) ProductionReady() error {
 				problems = append(problems, fmt.Sprintf("screen %s/%s contains placeholder %q", e[0], e[1], m))
 			}
 		}
+	}
+	for _, name := range b.Flags.On() {
+		problems = append(problems, "gated flag "+name+" is on")
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("%w: %s", ErrNotProductionReady, strings.Join(problems, "; "))

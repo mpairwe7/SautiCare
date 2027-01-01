@@ -21,6 +21,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -64,24 +65,12 @@ func run(log *slog.Logger, args, environ []string) error {
 	if os.Geteuid() == 0 {
 		return errors.New("demo: PostgreSQL refuses to run as root; run as an unprivileged user (the image runs as uid 1000)")
 	}
-	cfg, err := config.Load(os.DirFS(o.configDir))
+	cfg, gaz, geo, err := loadDemoFiles(o.configDir)
 	if err != nil {
 		return err
 	}
 	if o.code = cfg.FrontDoor.USSDCode; o.code == incidentCode {
 		return fmt.Errorf("demo: %s is the preview menu's own code: give config/front-door.yaml another ussd_code", incidentCode)
-	}
-	raw, err := os.ReadFile(filepath.Join(o.configDir, "gated", "gazetteer.yaml"))
-	if err != nil {
-		return err
-	}
-	gaz, err := location.ParseFile(raw)
-	if err != nil {
-		return err
-	}
-	geo, err := newMapView(raw, gaz)
-	if err != nil {
-		return err
 	}
 
 	world, err := loadEMS(o.configDir, gaz, geo, time.Now())
@@ -164,6 +153,30 @@ func parseFlags(args []string) (options, error) {
 	return o, nil
 }
 
+// loadDemoFiles reads the configuration, gazetteer and map the demo process
+// discloses. Reset calls it again so /api/state matches the services that
+// restart from the same directory.
+func loadDemoFiles(configDir string) (config.Bundle, location.File, mapView, error) {
+	dir := os.DirFS(configDir)
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return config.Bundle{}, location.File{}, mapView{}, err
+	}
+	raw, err := fs.ReadFile(dir, "gated/gazetteer.yaml")
+	if err != nil {
+		return config.Bundle{}, location.File{}, mapView{}, err
+	}
+	gaz, err := location.ParseFile(raw)
+	if err != nil {
+		return config.Bundle{}, location.File{}, mapView{}, err
+	}
+	geo, err := newMapView(raw, gaz)
+	if err != nil {
+		return config.Bundle{}, location.File{}, mapView{}, err
+	}
+	return cfg, gaz, geo, nil
+}
+
 // binary finds a service command in --bin-dir, then on $PATH.
 func (o options) binary(name string) (string, error) {
 	p := filepath.Join(o.binDir, name)
@@ -202,14 +215,20 @@ func checkPostgres(dir string) error {
 // its own settings, pointing every adapter at a local fake, and passes its
 // children nothing else.
 func checkEnvironment(environ []string) error {
+	// Name a production environment before a leftover store DSN, so that a
+	// production host cannot look like a laboratory misconfiguration.
+	for _, kv := range environ {
+		k, v, _ := strings.Cut(kv, "=")
+		if k == "SAUTI_ENV" && v != "" && v != "dev" && v != "test" {
+			return fmt.Errorf("demo: refusing SAUTI_ENV=%q: the demo runs synthetic data in development mode only (ADR-0039)", v)
+		}
+	}
 	for _, kv := range environ {
 		k, v, _ := strings.Cut(kv, "=")
 		if v == "" {
 			continue
 		}
 		switch {
-		case k == "SAUTI_ENV" && v != "dev" && v != "test":
-			return fmt.Errorf("demo: refusing SAUTI_ENV=%q: the demo runs synthetic data in development mode only (ADR-0039)", v)
 		case strings.HasPrefix(k, "SAUTI_AT_"), strings.HasPrefix(k, "SAUTI_ARI_"), k == "SAUTI_OP_DSN", k == "SAUTI_AUDIT_DSN":
 			return fmt.Errorf("demo: refusing to start with %s set: the demo talks only to its own local fakes and database (ADR-0039)", k)
 		}

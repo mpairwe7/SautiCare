@@ -380,7 +380,8 @@ func (a *app) answerArrival(ctx context.Context, st *stack, incidentID, phone st
 	if yes {
 		return "PENDING-MD-PI Thank you. Sauti has noted that help arrived.", nil
 	}
-	b, err := st.readBoard(ctx, a.cfg, a.gaz)
+	cfg, gaz, _ := a.files()
+	b, err := st.readBoard(ctx, cfg, gaz)
 	if err != nil {
 		return "", err
 	}

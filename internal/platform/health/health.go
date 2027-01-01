@@ -48,6 +48,20 @@ func serve(checks map[string]Check) http.HandlerFunc {
 	}
 }
 
+// AdminServer serves health and metrics. Every phase of a connection is
+// bounded, so a client cannot hold one open wherever SAUTI_ADMIN_ADDR
+// exposes the listener. Writes allow for the 2 s health checks.
+func AdminServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           h,
+		ReadHeaderTimeout: 2 * time.Second,
+		ReadTimeout:       5 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+}
+
 // Handler serves GET /livez and /readyz.
 func Handler(live, ready map[string]Check) http.Handler {
 	mux := http.NewServeMux()

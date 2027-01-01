@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -71,6 +72,9 @@ func TestRefusesProductionAndRealProviders(t *testing.T) {
 			!strings.Contains(err.Error(), "refusing") {
 			t.Errorf("%s: run = %v, want a refusal", bad, err)
 		}
+	}
+	if err := checkEnvironment([]string{"SAUTI_OP_DSN=postgres://op@db/sauti", "SAUTI_ENV=production"}); err == nil || !strings.Contains(err.Error(), "SAUTI_ENV") {
+		t.Errorf("production with a leftover DSN = %v", err)
 	}
 	for _, ok := range [][]string{{"PATH=/usr/bin"}, {"SAUTI_ENV=dev"}, {"SAUTI_ENV=test"}, {"SAUTI_ENV="}, {"SAUTI_TEST_PG_DSN=postgres://x@h/db"}} {
 		if err := checkEnvironment(ok); err != nil {
@@ -424,6 +428,139 @@ func TestStateCarriesTheGazetteerMap(t *testing.T) {
 	}
 	if body := rec.Body.String(); strings.Contains(body, "772123456") || strings.Contains(body, "772000206") {
 		t.Fatalf("/api/state reveals a number: %s", body)
+	}
+}
+
+func copyDemoConfig(t *testing.T) string {
+	t.Helper()
+	dst := t.TempDir()
+	err := filepath.Walk("../../config", func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel("../../config", path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if info.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, raw, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dst
+}
+
+func TestBootReloadsStartGates(t *testing.T) {
+	dir := copyDemoConfig(t)
+	cfg, gaz, geo, err := loadDemoFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(context.Background(), options{configDir: dir}, slog.New(slog.NewTextHandler(io.Discard, nil)), cfg, gaz, geo)
+	a.start = func(context.Context, options, io.Writer) (*stack, error) {
+		return &stack{dir: t.TempDir(), cancel: func() {}}, nil
+	}
+	a.boot()
+	a.wg.Wait()
+	if a.phase != phaseReady {
+		t.Fatalf("phase %s", a.phase)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "gated", "flags.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := strings.Replace(string(raw), "ems_ambulance_request: false", "ems_ambulance_request: true", 1)
+	if changed == string(raw) {
+		t.Fatal("flags.yaml did not contain ems_ambulance_request: false")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "gated", "flags.yaml"), []byte(changed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.mu.Lock()
+	a.st, a.phase = nil, phaseResetting
+	a.mu.Unlock()
+	a.boot()
+	a.wg.Wait()
+	rec := httptest.NewRecorder()
+	a.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/state", nil))
+	var got struct {
+		GatedFlagsOn []string `json:"gated_flags_on"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(got.GatedFlagsOn, "ems_ambulance_request") {
+		t.Fatalf("reloaded gates = %v", got.GatedFlagsOn)
+	}
+	a.close()
+}
+
+func TestBootPassesReloadedUSSDCode(t *testing.T) {
+	dir := copyDemoConfig(t)
+	cfg, gaz, geo, err := loadDemoFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(context.Background(), options{configDir: dir, code: cfg.FrontDoor.USSDCode}, slog.New(slog.NewTextHandler(io.Discard, nil)), cfg, gaz, geo)
+	var got string
+	a.start = func(_ context.Context, o options, _ io.Writer) (*stack, error) {
+		got = o.code
+		return &stack{dir: t.TempDir(), cancel: func() {}}, nil
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "front-door.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := strings.Replace(string(raw), `ussd_code: "*384*1#"`, `ussd_code: "*384*9#"`, 1)
+	if changed == string(raw) {
+		t.Fatal("front-door.yaml did not contain the sandbox USSD code")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "front-door.yaml"), []byte(changed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.boot()
+	a.wg.Wait()
+	if a.phase != phaseReady || got != "*384*9#" {
+		t.Fatalf("phase %s code %q", a.phase, got)
+	}
+	a.close()
+}
+
+func TestStateShowsStartGates(t *testing.T) {
+	cfg, err := config.Load(os.DirFS("../../config"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(context.Background(), options{}, slog.New(slog.NewTextHandler(io.Discard, nil)), cfg, location.File{}, mapView{})
+	rec := httptest.NewRecorder()
+	a.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/state", nil))
+	var got struct {
+		Environment          string   `json:"environment"`
+		Laboratory           bool     `json:"laboratory"`
+		ObservedOnly         bool     `json:"observed_only"`
+		ModelledHealthImpact bool     `json:"modelled_health_impact"`
+		ProductionReady      bool     `json:"production_ready"`
+		ProtocolStatus       string   `json:"protocol_status"`
+		GatedFlagsOn         []string `json:"gated_flags_on"`
+		SpeechAssist         bool     `json:"speech_assist"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Environment != "dev" || !got.Laboratory || !got.ObservedOnly || got.ModelledHealthImpact ||
+		got.ProductionReady || got.ProtocolStatus != "pending" || got.SpeechAssist || len(got.GatedFlagsOn) != 0 {
+		t.Fatalf("/api/state start gates = %+v", got)
+	}
+	if !bytes.Contains(rec.Body.Bytes(), []byte(`"gated_flags_on":[]`)) {
+		t.Fatalf("/api/state gated_flags_on is not an empty array: %s", rec.Body.Bytes())
 	}
 }
 

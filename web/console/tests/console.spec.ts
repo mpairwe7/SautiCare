@@ -106,10 +106,13 @@ test("coordinator console end-to-end flows, multi-role RBAC, DPPA §23 breach cl
   await expect(page.getByRole("button", { name: /Suspend dispatch/i })).toBeVisible();
 
   await page.getByRole("link", { name: "Reliability" }).click();
+  await expect(page.getByRole("heading", { name: "Start gates" })).toBeVisible();
+  await expect(page.getByText("pending")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Operational reliability" })).toBeVisible();
   await expect(page.getByText(/No modelled health impact/i)).toBeVisible();
 
   await page.getByRole("link", { name: "MoH & Financing" }).click();
+  await expect(page.getByRole("heading", { name: "Start gates" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /MoH Strategic Plan II/i })).toBeVisible();
   await page.screenshot({ path: "test-results/04-reports.png", fullPage: true });
 
@@ -127,6 +130,7 @@ test("coordinator console end-to-end flows, multi-role RBAC, DPPA §23 breach cl
   await expect(page.getByRole("button", { name: "Log breach" })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Reliability" }).click();
+  await expect(page.getByRole("heading", { name: "Start gates" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Operational reliability" })).toBeVisible();
   await expect(
     page.getByText(/restricted to Coordinator, DPO, PI, and Medical Director/i),

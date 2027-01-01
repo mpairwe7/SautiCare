@@ -23,6 +23,7 @@ import (
 // that was shown: while one coordinator types the word, another splits the pair
 // and it is merged again, and that later merge stays.
 func TestASplitUndoesTheMergeThatWasConfirmed(t *testing.T) {
+	t.Setenv("SAUTI_ENV", "dev")
 	c := pgtest.Cluster(t)
 	pool, err := pg.Connect(t.Context(), c.DSN(pg.StoreOperational, "op_intake"), "test", 2)
 	if err != nil {

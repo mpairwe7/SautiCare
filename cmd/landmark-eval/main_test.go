@@ -12,6 +12,13 @@ func TestLandmarkEvalRefusesProduction(t *testing.T) {
 	}
 }
 
+func TestLandmarkEvalRefusesUnsetEnvironment(t *testing.T) {
+	t.Setenv("SAUTI_ENV", "")
+	if err := run(); err == nil || !strings.Contains(err.Error(), "SAUTI_ENV") {
+		t.Fatalf("unset SAUTI_ENV landmark-eval = %v", err)
+	}
+}
+
 func TestLandmarkEvalScoresSyntheticCases(t *testing.T) {
 	t.Setenv("SAUTI_ENV", "test")
 	t.Chdir("../..")

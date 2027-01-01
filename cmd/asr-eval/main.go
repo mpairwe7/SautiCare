@@ -3,7 +3,7 @@
 // invent a clinical word-error rate (ADR-0053).
 //
 //	SAUTI_ASR_URL   loopback sidecar (default http://127.0.0.1:8178)
-//	SAUTI_ENV       required as dev or test when -session is set
+//	SAUTI_ENV       required as dev or test
 //	-dir            directory of *.wav files
 //	-language       en or lg (required; auto-detect refused)
 //	-expect         optional expected transcript substring
@@ -50,7 +50,11 @@ func runArgs(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if os.Getenv("SAUTI_ENV") == "production" {
+	senv, err := env.Environment()
+	if err != nil {
+		return err
+	}
+	if senv != "dev" && senv != "test" {
 		return fmt.Errorf("asr-eval: development/testing only; production uses the in-country SALT GPU stack")
 	}
 	if err := assist.CheckLanguage(*language); err != nil {
@@ -74,10 +78,6 @@ func runArgs(args []string) error {
 		sessionGaz location.File
 	)
 	if *session {
-		senv, err := env.Environment()
-		if err != nil {
-			return err
-		}
 		raw, err := os.ReadFile(*gazetteer)
 		if err != nil {
 			return err

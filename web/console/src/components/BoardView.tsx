@@ -280,7 +280,8 @@ function Summary({ snapshot }: { snapshot: BoardSnapshot | null }) {
             <span className="block text-base font-semibold">
               Tool 4: {snapshot.tool4Status || "pending"}
               <span className="block text-muted">
-                Capability forwarding: {snapshot.capabilityAwareForwarding ? "on" : "off"}
+                Capability forwarding (console flag):{" "}
+                {snapshot.capabilityAwareForwarding ? "on" : "off"}
               </span>
             </span>
           ) : null

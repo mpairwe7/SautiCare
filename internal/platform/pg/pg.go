@@ -79,6 +79,7 @@ func Dial(ctx context.Context, dsn, appName string) (*pgx.Conn, error) {
 	if err != nil {
 		return nil, HideDSN(err)
 	}
+	cfg.ConnectTimeout = 5 * time.Second
 	cfg.RuntimeParams["application_name"] = appName
 	maps.Copy(cfg.RuntimeParams, serverKeepalives)
 	conn, err := pgx.ConnectConfig(ctx, cfg)
@@ -123,6 +124,7 @@ func connect(ctx context.Context, dsn, appName string, maxConns int32, statement
 		return nil, HideDSN(err)
 	}
 	cfg.MaxConns = maxConns
+	cfg.ConnConfig.ConnectTimeout = 5 * time.Second
 	cfg.ConnConfig.RuntimeParams["application_name"] = appName
 	cfg.ConnConfig.RuntimeParams["statement_timeout"] = strconv.FormatInt(statement.Milliseconds(), 10)
 	cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = "30000"

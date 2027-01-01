@@ -106,7 +106,7 @@ func (r *signInRig) begin(from string, cookies ...*http.Cookie) (callback string
 		r.t.Fatalf("/auth/login answers %d: %v", resp.StatusCode, err)
 	}
 	r.nonce = loc.Query().Get("nonce")
-	return "/auth/callback?" + url.Values{"state": {loc.Query().Get("state")}, "code": {"c"}}.Encode(), named(resp, "sauti_oidc_tx")
+	return "/auth/callback?" + url.Values{"state": {loc.Query().Get("state")}, "code": {"c"}}.Encode(), named(resp, "__Secure-sauti_oidc_tx")
 }
 
 func named(resp *http.Response, name string) *http.Cookie {
@@ -124,7 +124,7 @@ func TestTheSessionOutlivesTheIDToken(t *testing.T) {
 	r := newSignInRig(t)
 	before := time.Now()
 	callback, tx := r.begin("203.0.113.9:5000")
-	c := named(r.get(callback, "203.0.113.9:5000", tx), "sauti_session")
+	c := named(r.get(callback, "203.0.113.9:5000", tx), "__Secure-sauti_session")
 	if c == nil {
 		t.Fatal("no session")
 	}
@@ -145,7 +145,7 @@ func TestASignInEndsTheSessionBeforeIt(t *testing.T) {
 	var old *http.Cookie
 	for _, step := range []string{"/auth/login", "/auth/login?step_up=1"} {
 		callback, tx := r.begin(from)
-		if old = named(r.get(callback, from, tx), "sauti_session"); old == nil || !r.signedIn(old) {
+		if old = named(r.get(callback, from, tx), "__Secure-sauti_session"); old == nil || !r.signedIn(old) {
 			t.Fatal("no first session")
 		}
 		resp := r.get(step, from, old)
@@ -157,7 +157,7 @@ func TestASignInEndsTheSessionBeforeIt(t *testing.T) {
 		if !r.signedIn(old) {
 			t.Fatalf("%s ended the session before the new one was there", step)
 		}
-		next := named(r.get("/auth/callback?code=c&state="+loc.Query().Get("state"), from, named(resp, "sauti_oidc_tx")), "sauti_session")
+		next := named(r.get("/auth/callback?code=c&state="+loc.Query().Get("state"), from, named(resp, "__Secure-sauti_oidc_tx")), "__Secure-sauti_session")
 		if next == nil || !r.signedIn(next) {
 			t.Fatalf("%s: no second session", step)
 		}
@@ -173,16 +173,16 @@ func TestASignInThatCannotEndTheSessionBeforeItFails(t *testing.T) {
 	r := newSignInRig(t)
 	const from = "203.0.113.9:5000"
 	callback, tx := r.begin(from)
-	old := named(r.get(callback, from, tx), "sauti_session")
+	old := named(r.get(callback, from, tx), "__Secure-sauti_session")
 	callback, tx = r.begin(from, old)
 	r.store.delErr = errors.New("connection refused")
 	resp := r.get(callback, from, tx)
-	if resp.StatusCode != http.StatusInternalServerError || named(resp, "sauti_session") != nil || len(r.store.sessions) != 1 {
-		t.Errorf("answers %d with the cookie %v, and %d sessions are valid", resp.StatusCode, named(resp, "sauti_session"), len(r.store.sessions))
+	if resp.StatusCode != http.StatusInternalServerError || named(resp, "__Secure-sauti_session") != nil || len(r.store.sessions) != 1 {
+		t.Errorf("answers %d with the cookie %v, and %d sessions are valid", resp.StatusCode, named(resp, "__Secure-sauti_session"), len(r.store.sessions))
 	}
 	r.store.delErr = nil
 	callback, tx = r.begin(from, old)
-	if next := named(r.get(callback, from, tx), "sauti_session"); next == nil || !r.signedIn(next) || r.signedIn(old) {
+	if next := named(r.get(callback, from, tx), "__Secure-sauti_session"); next == nil || !r.signedIn(next) || r.signedIn(old) {
 		t.Error("the next sign-in does not replace the session")
 	}
 }
@@ -194,8 +194,8 @@ func TestASignInThatTheProviderHasEndedIsRefused(t *testing.T) {
 	callback, tx := r.begin(from)
 	before := time.Now()
 	r.store.putErr = fmt.Errorf("%w: ended", incident.ErrForbidden)
-	if resp := r.get(callback, from, tx); resp.StatusCode != http.StatusUnauthorized || named(resp, "sauti_session") != nil {
-		t.Errorf("answers %d with the cookie %v", resp.StatusCode, named(resp, "sauti_session"))
+	if resp := r.get(callback, from, tx); resp.StatusCode != http.StatusUnauthorized || named(resp, "__Secure-sauti_session") != nil {
+		t.Errorf("answers %d with the cookie %v", resp.StatusCode, named(resp, "__Secure-sauti_session"))
 	}
 	if began := r.store.refusedPut.SignInBegan; began.IsZero() || began.After(before) || before.Sub(began) > time.Minute {
 		t.Errorf("the sign-in is said to have begun at %s, and it was before %s", began, before)
@@ -207,7 +207,7 @@ func TestATransactionCookieCannotNameAnotherSession(t *testing.T) {
 	r := newSignInRig(t)
 	now := time.Now()
 	r.store.sessions[string(oidc.SessionHash("grace"))] = opstore.ConsoleSession{StaffID: uuid.NewV7(), Role: "coordinator", ExpiresAt: now.Add(time.Hour), IdleExpiresAt: now.Add(time.Hour)}
-	grace := &http.Cookie{Name: "sauti_session", Value: "grace"}
+	grace := &http.Cookie{Name: "__Secure-sauti_session", Value: "grace"}
 	callback, tx := r.begin("203.0.113.9:5000")
 	tx.Value += "." + hex.EncodeToString(oidc.SessionHash("grace"))
 	if resp := r.get(callback, "203.0.113.9:5000", tx); resp.StatusCode != http.StatusUnauthorized {
@@ -267,7 +267,7 @@ func oneNetwork(t *testing.T) (store *fakeStore, login func() int) {
 	r := newSignInRig(t)
 	b := &bff{
 		cfg:          ServerConfig{SessionStore: r.store, OIDC: r.oidc, Logger: slog.New(slog.DiscardHandler)},
-		txCookieName: "sauti_oidc_tx", loginLimit: newRateLimiter(6000, 1000), signIns: openSignIns{byState: map[string]openSignIn{}},
+		txCookieName: "__Secure-sauti_oidc_tx", loginLimit: newRateLimiter(6000, 1000), signIns: openSignIns{byState: map[string]openSignIn{}},
 	}
 	return r.store, func() int {
 		w := httptest.NewRecorder()
@@ -329,7 +329,7 @@ func TestASignInDoesNotBeginFromAnotherSite(t *testing.T) {
 	r := newSignInRig(t)
 	const from = "203.0.113.9:5000"
 	callback, tx := r.begin(from)
-	old := named(r.get(callback, from, tx), "sauti_session")
+	old := named(r.get(callback, from, tx), "__Secure-sauti_session")
 	for _, target := range []string{"/auth/login", "/auth/login?step_up=1"} {
 		req := httptest.NewRequest(http.MethodGet, target, nil)
 		req.RemoteAddr = from
@@ -342,7 +342,7 @@ func TestASignInDoesNotBeginFromAnotherSite(t *testing.T) {
 	}
 	// The console's own page sends the cookie, and its sign-in replaces the session.
 	callback, tx = r.begin(from, old)
-	if next := named(r.get(callback, from, tx), "sauti_session"); next == nil || !r.signedIn(next) || r.signedIn(old) {
+	if next := named(r.get(callback, from, tx), "__Secure-sauti_session"); next == nil || !r.signedIn(next) || r.signedIn(old) {
 		t.Error("the sign-in from the console's own page does not replace the session")
 	}
 }

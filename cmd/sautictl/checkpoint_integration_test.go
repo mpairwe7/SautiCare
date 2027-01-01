@@ -27,6 +27,7 @@ func TestMain(m *testing.M) { pgtest.Main(m) }
 // recomputes the chain. `sautictl checkpoint` must anchor on the witness and
 // refuse, not sign and witness the forged head (CodeRabbit PR #4).
 func TestCheckpointCommandRefusesARewrittenChain(t *testing.T) {
+	t.Setenv("SAUTI_ENV", "test")
 	c := pgtest.Cluster(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -73,6 +74,7 @@ func appendEntries(ctx context.Context, t *testing.T, ledger *auditstore.Store, 
 // entry 3 and recomputes the chain, which leaves seq 2 intact. The relay's
 // next checkpoint reads the witness again and refuses.
 func TestRelayCheckpointRefusesARewriteBehindTheCommandsCheckpoint(t *testing.T) {
+	t.Setenv("SAUTI_ENV", "test")
 	c := pgtest.Cluster(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()

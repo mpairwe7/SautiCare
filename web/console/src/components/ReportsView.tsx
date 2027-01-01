@@ -12,6 +12,7 @@ import { OutcomeNotice, useOutcome } from "../ui/Notice";
 import { Panel } from "../ui/Panel";
 import { QueryState } from "../ui/QueryState";
 import { Stat, StatGrid } from "../ui/Stat";
+import { StartGatesPanel, type StartGatesSnapshot } from "./StartGates";
 
 function buildFYOptions(): { value: string; label: string }[] {
   const start = Number.parseInt(currentUgandaFY().slice(2, 6), 10);
@@ -50,6 +51,7 @@ const INTERVAL_COLUMNS: Column<IntervalRow>[] = [
 function MoHReport({ rep }: { rep: GetMoHReportResponse }) {
   return (
     <div className="space-y-5">
+      {rep.disclaimer ? <p className="text-muted">{rep.disclaimer}</p> : null}
       <StatGrid label="Strategic Plan II indicators">
         <Stat label={`Total caseload (${rep.dhis2Period})`} value={rep.caseloadTotal} />
         <Stat
@@ -118,9 +120,10 @@ function Financing({ fin }: { fin: GetFinancingSummaryResponse }) {
     <Panel
       title={`Health financing & verified RBF claims (${fin.currency})`}
       description={
-        pendingM3
+        fin.disclaimer ||
+        (pendingM3
           ? "M3 arrival corroboration is pending; RBF verified claim counts are unavailable until arrival-grade and audit-reference evidence are wired."
-          : undefined
+          : undefined)
       }
       aside={<Badge tone="green">Caller fee: {formatUGX(fin.callerFeeUgx)}</Badge>}
     >
@@ -169,6 +172,21 @@ export function ReportsView() {
         trainedResponders: 0,
       }),
   });
+  const gatesQuery = useQuery({
+    queryKey: ["ops-snapshot-gates"],
+    queryFn: async () => {
+      const res = await fetch("/api/v1/ops/snapshot", {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) {
+        throw new Error(`ops snapshot failed (${res.status})`);
+      }
+      return (await res.json()) as StartGatesSnapshot;
+    },
+    refetchInterval: 10_000,
+  });
 
   const handleDownloadCSV = async () => {
     setExporting(true);
@@ -195,7 +213,7 @@ export function ReportsView() {
     <div className="min-w-0 space-y-5">
       <Panel
         title="MoH Strategic Plan II & Financing (2025/26–2029/30)"
-        description="Observed operational metrics only (Model Card §6). Zero caller fees. Cells below 5 are suppressed (R15)."
+        description="Observed operational metrics only (Model Card §6). Zero caller fees. MoH MPDSR cells below 5 are suppressed (R15). Caseload totals and financing incident counts stay raw observed numbers. Laboratory reports while the protocol is pending or a gated flag is on. This is not a production evaluation."
         aside={
           <div className="flex flex-wrap items-end gap-2">
             <SelectField
@@ -226,6 +244,14 @@ export function ReportsView() {
         }
       />
       <OutcomeNotice controls={outcome} />
+
+      <QueryState
+        query={gatesQuery}
+        loading="Loading start gates…"
+        failed="Unable to load start gates."
+      >
+        <StartGatesPanel gates={gatesQuery.data} />
+      </QueryState>
 
       <QueryState
         query={mohQuery}

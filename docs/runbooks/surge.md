@@ -28,7 +28,7 @@ In a surge, more calls are waiting for a first acceptance than there are respond
 
 - `SautiManyReportsFromOneNumber`: one phone number opened 5 or more emergencies in an hour (`sauti_reports_from_one_number`). See "Many reports from one number" below.
 - `SautiReportsPerNumberUnread`: for 10 minutes intake-gw could not count them (`sauti_reports_from_one_number_unread`; log line `reports per number not read`, with the cause). Reports go on as normal. Treat it as a slow or failing database.
-- `SautiDatabaseConnectionsHigh`: for 2 minutes a process used at least 90 percent of its database connections (`sauti_db_connections_in_use` of `sauti_db_connections_max`). See "Database connections nearly used up" below.
+- `SautiDatabaseConnectionsHigh`: for 2 minutes a process used at least 90 percent of its database connections (`sauti_db_connections_in_use` of `sauti_db_connections_max`). For console-api those gauges cover only the primary operational pool, not the session or reporting pools. See "Database connections nearly used up" below.
 
 ## Impact
 Calls wait longer for a responder; red calls may pass the 3-minute red escalation (decision 2), which escalates them to a coordinator.

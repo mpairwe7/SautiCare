@@ -6,12 +6,13 @@ This checklist is governance evidence. It is not a penetration test, not a state
 
 Status values: **evidence** (a named test or gate exists), **partial** (a control exists and a later milestone completes it), **gap** (not yet evidenced).
 
-The IDs are those of version 5.0.0. They were compared with the published text on 2026-12-28. Most of the IDs of the first version of this page belonged to other requirements.
+The IDs are those of version 5.0.0. They were compared with the published text on 2026-12-31. Most of the IDs of the first version of this page belonged to other requirements.
 
 | ID | Requirement (short) | Status | Evidence |
 |---|---|---|---|
 | V2.2.2 | Input validation at a trusted service layer | evidence | `internal/platform/africastalking/ussd_test.go::TestATOversizeBodyRejected`, `::TestATMalformedFieldsGiveVoiceLine`, `::TestATNetworkCodeValidated` |
-| V3.3.1 to V3.3.4 | Session cookie flags | partial | `internal/platform/consoleapi/bff.go` sets `Secure`, `HttpOnly`, `SameSite` and the `__Host-` prefix in production. No test reads the attributes yet |
+| V3.3.1 to V3.3.4 | Session cookie flags | evidence | Laboratory cookies use the `__Secure-` prefix; production cookies use `__Host-`. Both are `Secure`, `HttpOnly`, `Path=/` and have no `Domain` (`internal/platform/consoleapi/cookies_headers_test.go::TestLabSessionCookieMeetsASVSCookieSetup`, `::TestProductionSessionCookieUsesHostPrefix`) |
+| V3.4.1, V3.4.3 to V3.4.6 | HSTS, CSP, nosniff, referrer, frame-ancestors | evidence | Production HSTS of two years, CSP with `object-src 'none'` and `base-uri 'none'`, and the other browser headers (`internal/platform/consoleapi/cookies_headers_test.go::TestProductionBrowserHeadersMatchASVSAndOWASP`; `internal/platform/consoleapi/consoleapi_test.go::TestConsoleAPISecurityRBACRevealAndStream`) |
 | V6.3.3 | Multi-factor authentication | partial | Production refuses to start without it (`cmd/console-api/prod_test.go::TestCheckProductionOIDC`); IdP deployment is P0 |
 | V6.3.4 | No weaker way to sign in | partial | Dev authenticator refused in production (`cmd/console-api/main_test.go::TestRunRefusesDevAuthInProduction`) |
 | V7.1.1 | Session timeout | partial | Idle and fixed limits, which the identity provider's token does not change (`internal/platform/consoleapi/signin_test.go::TestTheSessionOutlivesTheIDToken`), and how they compare with NIST SP 800-63B-4: [D-6](open-decisions.md#d-6-how-long-an-unattended-board-stays-in-view). The DPO has not yet accepted them. |
@@ -28,4 +29,4 @@ The IDs are those of version 5.0.0. They were compared with the published text o
 | V16.4.3 | Logs sent to a separate system | gap | pgAudit and a log on another machine are P0 |
 | V16.5.1 | A general message for an unexpected error, with no internal detail | evidence | `internal/platform/consoleapi/faults_test.go::TestReportErrorsKeepTheStoreToThemselves`, `::TestAnUnexpectedFailureIsInTheLog` |
 
-Gaps that stay fail-closed: production OpenBao, Uganda hosting, recorded IVR prompts, live OIDC IdP, and the independent pentest.
+Gaps that stay fail-closed: production OpenBao, Uganda hosting, recorded IVR prompts, live OIDC IdP, pending protocol content, gated flags that stay off ([ADR-0078](../adr/ADR-0078-production-start-gated-flags.md)), production store TLS certificates ([ADR-0081](../adr/ADR-0081-production-store-tls-and-runtime-bounds.md)), and the independent pentest.

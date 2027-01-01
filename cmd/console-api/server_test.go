@@ -49,7 +49,7 @@ func TestAnOpenBoardDoesNotHoldUpAStop(t *testing.T) {
 	go func() { _ = srv.Serve(ln) }()
 	req, _ := http.NewRequest(http.MethodPost, "http://"+ln.Addr().String()+"/sauti.v1.ConsoleService/WatchBoard", strings.NewReader("\x00\x00\x00\x00\x02{}"))
 	req.Header.Set("Content-Type", "application/connect+json")
-	req.AddCookie(&http.Cookie{Name: "sauti_session", Value: "synthetic"})
+	req.AddCookie(&http.Cookie{Name: "__Secure-sauti_session", Value: "synthetic"})
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

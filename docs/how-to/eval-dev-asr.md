@@ -16,7 +16,7 @@ scripts/dev/eval-asr-dev.sh var/asr-bench-wavs en
 scripts/dev/eval-asr-dev.sh var/asr-bench-wavs en --session
 ```
 
-`-language` must be `en` or `lg`. Auto-detect is refused. `--session` drives the DEV synthetic AIR-004 path while `speech_assist` stays false. Each WAVE file opens a new session, so failure counts do not leak across files. Tone transcripts such as `[MUSIC PLAYING]` do not match a ward landmark, so the first unmatched offer reports retry (`kind=3`) rather than a read-back.
+`SAUTI_ENV` must be `dev` or `test`. The script sets `dev` when the variable is unset. `-language` must be `en` or `lg`. Auto-detect is refused. `--session` drives the DEV synthetic AIR-004 path while `speech_assist` stays false. Each WAVE file opens a new session, so failure counts do not leak across files. Tone transcripts such as `[MUSIC PLAYING]` do not match a ward landmark, so the first unmatched offer reports retry (`kind=3`) rather than a read-back.
 
 ## 3. What the output means
 

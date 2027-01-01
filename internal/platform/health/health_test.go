@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func get(t *testing.T, h http.Handler, path string) (int, string) {
@@ -27,6 +28,13 @@ func TestReadyFailsWhenACheckFails(t *testing.T) {
 	// Internal error detail (addresses) must not be exposed on the probe.
 	if strings.Contains(body, "10.0.0.5") {
 		t.Fatalf("probe leaked error detail: %s", body)
+	}
+}
+
+func TestAdminServerBoundsConnections(t *testing.T) {
+	s := AdminServer("127.0.0.1:0", Handler(nil, nil))
+	if s.ReadHeaderTimeout <= 0 || s.ReadTimeout <= 0 || s.IdleTimeout <= 0 || s.WriteTimeout <= 2*time.Second {
+		t.Fatalf("timeouts: header %v read %v write %v idle %v", s.ReadHeaderTimeout, s.ReadTimeout, s.WriteTimeout, s.IdleTimeout)
 	}
 }
 

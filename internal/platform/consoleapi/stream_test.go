@@ -82,6 +82,49 @@ func TestOneSessionCannotTakeEveryStream(t *testing.T) {
 	}
 }
 
+// The process keeps a live board for later sign-ins only while a slot remains.
+func TestTheProcessRefusesWhenEveryBoardSlotIsTaken(t *testing.T) {
+	srv := devServer(t, ServerConfig{Store: newFakeStore(), MaxConcurrentStreams: 2})
+	ctx := t.Context()
+	open := func(role string) (sautiv1connect.ConsoleServiceWatchBoardClientStream, error) {
+		s, err := clientOf(srv, loginCookie(t, srv.URL, role)).WatchBoard(ctx, &v1.WatchBoardRequest{})
+		if err == nil {
+			_, err = s.Receive()
+		}
+		return s, err
+	}
+	first, err := open("coordinator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := open("dpo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := open("pi"); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("third board = %v", err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBoardReadsCapabilityAwareForwarding(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		srv := devServer(t, ServerConfig{Store: newFakeStore(), CapabilityAwareForwarding: on})
+		snap, err := clientOf(srv, loginCookie(t, srv.URL, "coordinator")).GetBoardSnapshot(t.Context(), &v1.GetBoardSnapshotRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snap.GetSnapshot().GetCapabilityAwareForwarding() != on {
+			t.Fatalf("capability_aware_forwarding = %v, want %v", snap.GetSnapshot().GetCapabilityAwareForwarding(), on)
+		}
+	}
+}
+
 // Shutdown waits for open calls, and a board never ends by itself.
 func TestClosingEndsTheBoardsWithoutAnError(t *testing.T) {
 	dev, err := oidc.NewDevAuthenticator("test")

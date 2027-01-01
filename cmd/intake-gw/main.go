@@ -94,6 +94,13 @@ func run(log *slog.Logger) error {
 		if err := cfg.ProductionReady(); err != nil {
 			return err
 		}
+		dsn, err := env.Required("SAUTI_OP_DSN")
+		if err != nil {
+			return err
+		}
+		if err := pg.RequireVerifiedTLS(dsn); err != nil {
+			return err
+		}
 		return errors.New("intake-gw: production key provider (OpenBao) arrives in P0; refusing to start")
 	}
 	dsn, err := env.Required("SAUTI_OP_DSN")
@@ -169,13 +176,13 @@ func run(log *slog.Logger) error {
 	}
 	public := &http.Server{
 		Addr: env.Default("SAUTI_HTTP_ADDR", ":8080"), Handler: obshttp.Wrap(callbacks, obshttp.Options{Registry: reg, Service: "intake-gw"}),
-		ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second,
+		ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 	admin := http.NewServeMux()
 	admin.Handle("/livez", health.Handler(map[string]health.Check{}, nil))
 	admin.Handle("/readyz", health.Handler(nil, map[string]health.Check{"operational_db": pool.Ping}))
 	admin.Handle("/metrics", reg.Handler())
-	adminSrv := &http.Server{Addr: env.Default("SAUTI_ADMIN_ADDR", "127.0.0.1:9100"), Handler: admin, ReadHeaderTimeout: 2 * time.Second}
+	adminSrv := health.AdminServer(env.Default("SAUTI_ADMIN_ADDR", "127.0.0.1:9100"), admin)
 
 	errc := make(chan error, 2)
 	go func() { errc <- public.ListenAndServe() }()

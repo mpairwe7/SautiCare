@@ -12,7 +12,7 @@
 </head>
 <body>
 <a class="skip" href="#queue-h">Skip to the live queue</a>
-<aside class="banner" aria-label="About this demo"><strong>Demo, synthetic data only.</strong> Do not enter real names, phone numbers or health information. Everything is erased on restart.</aside>
+<aside class="banner" aria-label="About this demo"><strong>Demo, synthetic data only.</strong> Development mode. Production refuses to start while the protocol is pending or a gated flag is on. Do not enter real names, phone numbers or health information. Everything is erased on restart.</aside>
 
 <header class="top">
   <div class="brand">
@@ -140,8 +140,9 @@
   <section class="panel panel-analytics" aria-labelledby="analytics-h">
     <div class="panel-head">
       <h2 id="analytics-h">Analytics</h2>
-      <p class="hint inline">The protocol timestamps the pilot study analyses, T1 (the call) to T7 (at the facility), from the incidents in the queue.</p>
+      <p class="hint inline">The protocol timestamps the pilot study analyses, T1 (the call) to T7 (at the facility), from the incidents in the queue. Observed times only. No modelled health impact. This is not a production evaluation.</p>
     </div>
+    <p id="start-gates" class="hint" role="status">Start gates load with the demo.</p>
     <div id="analytics" class="analytics"></div>
   </section>
 

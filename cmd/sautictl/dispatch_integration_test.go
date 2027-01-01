@@ -102,6 +102,7 @@ func TestDispatchSuspendStatusResume(t *testing.T) {
 
 // F-48: a dry run finds what a load would refuse, and writes nothing.
 func TestGazetteerDryRunWritesNothing(t *testing.T) {
+	t.Setenv("SAUTI_ENV", "dev")
 	c := pgtest.Cluster(t)
 	owner := c.DSN(pg.StoreOperational, pg.StoreOperational.Owner())
 	load := func(file string, more ...string) (int, string) {

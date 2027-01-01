@@ -109,7 +109,8 @@ func (a *app) progress(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &q) {
 		return
 	}
-	p, id, err := checkProgress(q, st.phones, a.gaz)
+	_, gaz, _ := a.files()
+	p, id, err := checkProgress(q, st.phones, gaz)
 	if err == nil {
 		var state incident.State
 		if state, err = st.recordProgress(r.Context(), p, id, q); err == nil {

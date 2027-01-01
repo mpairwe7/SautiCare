@@ -1,6 +1,6 @@
 # web/console
 
-The coordinator console: a React 19 single-page app built with Vite 8. It shows the live board on a MapLibre map with PMTiles, tasks, what 912 has answered, logs, the study view, the Reliability tab, and responder history, and talks only to `cmd/console-api` through the contracts in `api/proto/sauti/v1`. `readonly_observer` does not see the MoH & Financing tab or Reliability security counters.
+The coordinator console: a React 19 single-page app built with Vite 8. It shows the live board on a MapLibre map with PMTiles, tasks, what 912 has answered, logs, the study view, the Reliability tab, and responder history, and talks only to `cmd/console-api` through the contracts in `api/proto/sauti/v1`. `readonly_observer` does not see the MoH & Financing tab or Reliability security counters. Reliability shows the laboratory start gates from `GET /api/v1/ops/snapshot`.
 
 - **Milestone:** M5 Console (`docs/superpowers/plans/2026-11-12-phased-roadmap.md`, phase 6; spec §5), proven by Vitest, and by a Playwright and axe suite against a running `console-api`.
 - **Owner:** the repository owner (`*` in `.github/CODEOWNERS`).

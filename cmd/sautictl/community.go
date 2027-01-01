@@ -11,7 +11,6 @@ import (
 
 	"sautihealth.com/sauti/internal/crypto"
 	"sautihealth.com/sauti/internal/platform/devkeys"
-	"sautihealth.com/sauti/internal/platform/pg"
 	"sautihealth.com/sauti/internal/platform/pg/opstore"
 	"sautihealth.com/sauti/internal/responder"
 )
@@ -33,7 +32,7 @@ func responderImport(ctx context.Context, args []string, out io.Writer) error {
 	if *file == "" || *dsn == "" || *lookup == "" {
 		return errors.New("--file, --dsn and --lookup-dsn are required")
 	}
-	finder, err := pg.Connect(ctx, *lookup, "sautictl", 2)
+	finder, err := connectStore(ctx, *lookup, "sautictl", 2)
 	if err != nil {
 		return err
 	}
@@ -89,7 +88,7 @@ func responderImport(ctx context.Context, args []string, out io.Writer) error {
 		fmt.Fprintln(out, "checked only; run again with --commit to register the new ones")
 		return nil
 	}
-	pool, err := pg.Connect(ctx, *dsn, "sautictl", 2)
+	pool, err := connectStore(ctx, *dsn, "sautictl", 2)
 	if err != nil {
 		return err
 	}
@@ -120,7 +119,7 @@ func responderReadiness(ctx context.Context, args []string, out io.Writer) error
 	if *dsn == "" {
 		return errors.New("--dsn or SAUTI_DSN is required")
 	}
-	pool, err := pg.Connect(ctx, *dsn, "sautictl", 2)
+	pool, err := connectStore(ctx, *dsn, "sautictl", 2)
 	if err != nil {
 		return err
 	}

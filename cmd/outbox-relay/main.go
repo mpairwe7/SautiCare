@@ -207,6 +207,20 @@ func run(log *slog.Logger) error {
 		if err := cfg.ProductionReady(); err != nil {
 			return err
 		}
+		opDSN, err := env.Required("SAUTI_OP_DSN")
+		if err != nil {
+			return err
+		}
+		auditDSN, err := env.Required("SAUTI_AUDIT_DSN")
+		if err != nil {
+			return err
+		}
+		if err := pg.RequireVerifiedTLS(opDSN); err != nil {
+			return err
+		}
+		if err := pg.RequireVerifiedTLS(auditDSN); err != nil {
+			return err
+		}
 		return errors.New("outbox-relay: production key provider (OpenBao) arrives in P0; refusing to start")
 	}
 	opDSN, err := env.Required("SAUTI_OP_DSN")
@@ -252,7 +266,7 @@ func run(log *slog.Logger) error {
 	// the relay out of rotation; the outbox simply grows (rule 3.14).
 	mux.Handle("/readyz", health.Handler(nil, map[string]health.Check{"operational_db": opPool.Ping}))
 	mux.Handle("/metrics", reg.Handler())
-	srv := &http.Server{Addr: adminAddr(log), Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	srv := health.AdminServer(adminAddr(log), mux)
 	adminErr := make(chan error, 1)
 	go func() { adminErr <- srv.ListenAndServe() }()
 

@@ -1177,6 +1177,12 @@ describe("Console component safety & workflow guarantees", () => {
         observed_only: true,
         modelled_health_impact: false,
         audit_pipeline_separate: true,
+        environment: "dev",
+        laboratory: true,
+        production_ready: false,
+        protocol_status: "pending",
+        gated_flags_on: [],
+        speech_assist: false,
         console: {
           rpc_requests: 4,
           rpc_errors: 0,
@@ -1202,6 +1208,9 @@ describe("Console component safety & workflow guarantees", () => {
     await flush();
     expect(container.textContent).toContain("Operational reliability");
     expect(container.textContent).toContain("No modelled health impact");
+    expect(container.textContent).toContain("Start gates");
+    expect(container.textContent).toContain("pending");
+    expect(container.textContent).toContain("Production ready");
     expect(container.textContent).toContain(
       "restricted to Coordinator, DPO, PI, and Medical Director",
     );

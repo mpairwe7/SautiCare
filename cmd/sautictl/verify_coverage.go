@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"sautihealth.com/sauti/internal/audit"
-	"sautihealth.com/sauti/internal/platform/pg"
 	"sautihealth.com/sauti/internal/platform/pg/auditstore"
 	"sautihealth.com/sauti/internal/platform/pg/opstore"
 )
@@ -37,12 +36,12 @@ func cmdVerifyCoverage(ctx context.Context, args []string, out io.Writer) error 
 	if *olderThan < 0 {
 		return errors.New("--older-than must not be negative")
 	}
-	op, err := pg.ConnectWholeStore(ctx, *dsn, "sautictl", 2)
+	op, err := connectWholeStore(ctx, *dsn, "sautictl", 2)
 	if err != nil {
 		return err
 	}
 	defer op.Close()
-	ledger, err := pg.Connect(ctx, *auditDSN, "sautictl", 2) // read in pages
+	ledger, err := connectStore(ctx, *auditDSN, "sautictl", 2) // read in pages
 	if err != nil {
 		return err
 	}

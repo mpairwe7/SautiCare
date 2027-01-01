@@ -15,6 +15,7 @@ import (
 	"time"
 	"uuid"
 
+	"sautihealth.com/sauti/internal/config"
 	"sautihealth.com/sauti/internal/dispatch"
 	"sautihealth.com/sauti/internal/location"
 	"sautihealth.com/sauti/internal/platform/lifecycle"
@@ -268,6 +269,52 @@ func TestProductionNeedsARealSMSAccount(t *testing.T) {
 		if err := try(key, value); err == nil {
 			t.Errorf("%s=%s accepted", key, value)
 		}
+	}
+}
+
+func TestProductionRefusesPendingProtocolWithoutTheStore(t *testing.T) {
+	t.Setenv("SAUTI_ENV", "production")
+	t.Setenv("SAUTI_CONFIG_DIR", "../../config")
+	for _, key := range []string{"SAUTI_AT_API_KEY", "SAUTI_AT_SENDER_ID", "SAUTI_AT_SMS_URL", "SAUTI_AT_USERNAME"} {
+		t.Setenv(key, map[string]string{
+			"SAUTI_AT_API_KEY": "k", "SAUTI_AT_SENDER_ID": "SAUTI",
+			"SAUTI_AT_SMS_URL": "https://api.africastalking.com", "SAUTI_AT_USERNAME": "sauti",
+		}[key])
+	}
+	t.Setenv("SAUTI_OP_DSN", "")
+	err := run(slog.New(slog.DiscardHandler))
+	if err == nil || !strings.Contains(err.Error(), "protocol_status") {
+		t.Fatalf("expected pending protocol refusal, got %v", err)
+	}
+}
+
+func TestProductionOpenBaoRefusesBeforeTheStore(t *testing.T) {
+	for _, key := range []string{"SAUTI_AT_API_KEY", "SAUTI_AT_SENDER_ID", "SAUTI_AT_SMS_URL", "SAUTI_AT_USERNAME"} {
+		t.Setenv(key, map[string]string{
+			"SAUTI_AT_API_KEY": "k", "SAUTI_AT_SENDER_ID": "SAUTI",
+			"SAUTI_AT_SMS_URL": "https://api.africastalking.com", "SAUTI_AT_USERNAME": "sauti",
+		}[key])
+	}
+	cfg := config.Bundle{ProtocolStatus: "approved"}
+	cfg.Screens.InternalError = map[string]string{"en": "Call 0800 100 200"}
+	cfg.Tool1.Status = "approved"
+	cfg.SMS.Status = "approved"
+	cfg.Responder.Status = "approved"
+	cfg.Field.Status = "approved"
+	cfg.Tool2.Status = "approved"
+	cfg.FrontDoor.FreeNumber = "0800 100 200"
+	if err := cfg.ProductionReady(); err != nil {
+		t.Fatalf("approved fixture: %v", err)
+	}
+	t.Setenv("SAUTI_OP_DSN", "postgres://op_dispatch@db.example.ug:5432/sauti_operational?sslmode=verify-full")
+	err := refuseProduction(cfg)
+	if err == nil || !strings.Contains(err.Error(), "OpenBao") {
+		t.Fatalf("expected OpenBao refusal, got %v", err)
+	}
+	t.Setenv("SAUTI_OP_DSN", "postgres://op_dispatch@127.0.0.1:5432/sauti_operational?sslmode=disable")
+	err = refuseProduction(cfg)
+	if err == nil || !strings.Contains(err.Error(), "verify-full") {
+		t.Fatalf("expected TLS refusal, got %v", err)
 	}
 }
 

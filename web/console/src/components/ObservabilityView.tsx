@@ -5,6 +5,7 @@ import { STREAM_LABELS, type StreamStatus } from "../lib/stream";
 import { Panel } from "../ui/Panel";
 import { QueryState } from "../ui/QueryState";
 import { Stat, StatGrid } from "../ui/Stat";
+import { StartGatesPanel, type StartGatesSnapshot } from "./StartGates";
 
 interface ObservabilityViewProps {
   snapshot: BoardSnapshot | null;
@@ -12,7 +13,7 @@ interface ObservabilityViewProps {
   streamStatus: StreamStatus;
 }
 
-interface OpsSnapshot {
+interface OpsSnapshot extends StartGatesSnapshot {
   observed_only: boolean;
   modelled_health_impact: boolean;
   audit_pipeline_separate: boolean;
@@ -62,6 +63,14 @@ export function ObservabilityView({ snapshot, role, streamStatus }: Observabilit
 
   return (
     <div className="min-w-0 space-y-5">
+      <QueryState
+        query={opsQuery}
+        loading="Loading start gates…"
+        failed="Unable to load start gates."
+      >
+        <StartGatesPanel gates={opsQuery.data} />
+      </QueryState>
+
       <Panel
         title="Operational reliability"
         description="Observed dispatch and console signals only (Model Card §6). No modelled health impact. Caller numbers never appear here. Audit ledger review stays on Audit & Control."

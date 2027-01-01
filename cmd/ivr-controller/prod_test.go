@@ -141,6 +141,19 @@ func TestTheCatalogueCoversWhatIsInForce(t *testing.T) {
 	}
 }
 
+func TestProductionSpeechAssistStaysRefused(t *testing.T) {
+	cfg := config.Bundle{}
+	cfg.Flags.SpeechAssist = true
+	err := refuseProductionSpeech(cfg, "production")
+	if err == nil || (!strings.Contains(err.Error(), "SALT") && !strings.Contains(err.Error(), "speech")) {
+		t.Fatalf("production speech assist = %v", err)
+	}
+	cfg.Flags.SpeechAssist = false
+	if err := refuseProductionSpeech(cfg, "production"); err != nil {
+		t.Fatalf("speech_assist off: %v", err)
+	}
+}
+
 func read(t *testing.T, path string) promptCatalogue {
 	t.Helper()
 	cat, err := readCatalogue(path)

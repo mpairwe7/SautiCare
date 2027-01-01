@@ -8,13 +8,44 @@ import (
 	"io"
 	"os"
 
+	"sautihealth.com/sauti/internal/config"
 	"sautihealth.com/sauti/internal/financing"
 	"sautihealth.com/sauti/internal/incident"
 	"sautihealth.com/sauti/internal/location"
-	"sautihealth.com/sauti/internal/platform/pg"
+	"sautihealth.com/sauti/internal/platform/env"
 	"sautihealth.com/sauti/internal/platform/pg/opstore"
 	"sautihealth.com/sauti/internal/reporting"
 )
+
+type reportGates struct {
+	Environment     string   `json:"environment"`
+	Laboratory      bool     `json:"laboratory"`
+	ProductionReady bool     `json:"production_ready"`
+	ProtocolStatus  string   `json:"protocol_status"`
+	GatedFlagsOn    []string `json:"gated_flags_on"`
+	SpeechAssist    bool     `json:"speech_assist"`
+}
+
+func loadReportGates(configDir string) (reportGates, error) {
+	cfg, err := config.Load(os.DirFS(configDir))
+	if err != nil {
+		return reportGates{}, err
+	}
+	senv := env.Default("SAUTI_ENV", "")
+	g := cfg.StartGates()
+	flags := g.GatedFlagsOn
+	if flags == nil {
+		flags = []string{}
+	}
+	return reportGates{
+		Environment:     senv,
+		Laboratory:      config.Laboratory(senv, g),
+		ProductionReady: g.ProductionReady,
+		ProtocolStatus:  g.ProtocolStatus,
+		GatedFlagsOn:    flags,
+		SpeechAssist:    g.SpeechAssist,
+	}, nil
+}
 
 func cmdReport(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
@@ -58,7 +89,7 @@ func loadReportingWindow(ctx context.Context, dsn, fyStr, quarterStr string, ful
 	if err != nil {
 		return reportingWindow{}, err
 	}
-	pool, err := pg.Connect(ctx, dsn, "sautictl", 2)
+	pool, err := connectStore(ctx, dsn, "sautictl", 2)
 	if err != nil {
 		return reportingWindow{}, err
 	}
@@ -85,6 +116,7 @@ func cmdReportMoHSP2(ctx context.Context, args []string, out io.Writer) error {
 	quarterStr := fs.String("quarter", "", "optional Uganda FY quarter Q1-Q4")
 	format := fs.String("format", "json", "output format: json or csv (DHIS2)")
 	minCell := fs.Int("min-cell", reporting.DefaultMinCellSize, "small-cell disclosure suppression threshold")
+	configDir := fs.String("config", "config", "configuration directory for the laboratory start gates")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -107,9 +139,22 @@ func cmdReportMoHSP2(ctx context.Context, args []string, out io.Writer) error {
 	if *format == "csv" {
 		return rep.WriteDHIS2CSV(out)
 	}
+	gates, err := loadReportGates(*configDir)
+	if err != nil {
+		return err
+	}
+	rep.Disclaimer = config.StampDisclaimer(rep.Disclaimer, gates.Environment, config.StartGates{
+		ProtocolStatus:  gates.ProtocolStatus,
+		ProductionReady: gates.ProductionReady,
+		GatedFlagsOn:    gates.GatedFlagsOn,
+		SpeechAssist:    gates.SpeechAssist,
+	})
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
-	return enc.Encode(rep)
+	return enc.Encode(struct {
+		reporting.Report
+		reportGates
+	}{Report: rep, reportGates: gates})
 }
 
 func cmdReportFinancing(ctx context.Context, args []string, out io.Writer) error {
@@ -121,6 +166,7 @@ func cmdReportFinancing(ctx context.Context, args []string, out io.Writer) error
 	format := fs.String("format", "json", "output format: json")
 	months := fs.Int("months", 0, "active operating months in window (0 derives 12 for full FY, 3 for a quarter)")
 	trained := fs.Int("trained", 0, "number of trained responders amortized in window")
+	configDir := fs.String("config", "config", "configuration directory for the laboratory start gates")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -184,10 +230,21 @@ func cmdReportFinancing(ctx context.Context, args []string, out io.Writer) error
 	if err != nil {
 		return err
 	}
+	gates, err := loadReportGates(*configDir)
+	if err != nil {
+		return err
+	}
+	hta.Disclaimer = config.StampDisclaimer(hta.Disclaimer, gates.Environment, config.StartGates{
+		ProtocolStatus:  gates.ProtocolStatus,
+		ProductionReady: gates.ProductionReady,
+		GatedFlagsOn:    gates.GatedFlagsOn,
+		SpeechAssist:    gates.SpeechAssist,
+	})
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
 	return enc.Encode(struct {
 		HTA financing.HTAEvaluation `json:"hta"`
 		RBF financing.RBFClaimPack  `json:"rbf"`
-	}{HTA: hta, RBF: rbf})
+		reportGates
+	}{HTA: hta, RBF: rbf, reportGates: gates})
 }

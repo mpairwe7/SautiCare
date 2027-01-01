@@ -15,6 +15,7 @@ import (
 
 	"sautihealth.com/sauti/internal/assist"
 	"sautihealth.com/sauti/internal/location"
+	"sautihealth.com/sauti/internal/platform/env"
 )
 
 type caseFile struct {
@@ -43,7 +44,11 @@ func main() {
 }
 
 func run() error {
-	if os.Getenv("SAUTI_ENV") == "production" {
+	senv, err := env.Environment()
+	if err != nil {
+		return err
+	}
+	if senv != "dev" && senv != "test" {
 		return fmt.Errorf("landmark-eval: development/testing only; production SALT serving stays undeployed")
 	}
 	casesPath := "tests/eval/landmarks.yaml"

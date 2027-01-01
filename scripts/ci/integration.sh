@@ -4,10 +4,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # The load test measures times, so it runs last, with the machine to itself.
-args=(-tags integration -count=1 -timeout 20m -skip '^TestTwoHundredCallersAtOnce$')
-if [ "$(go env CGO_ENABLED)" = "1" ]; then
-  args+=(-race)
+if [ "$(go env CGO_ENABLED)" != "1" ]; then
+  echo "integration tests: CGO_ENABLED must be 1 so the race detector runs" >&2
+  exit 1
 fi
+args=(-race -tags integration -count=1 -timeout 20m -skip '^TestTwoHundredCallersAtOnce$')
 go test "${args[@]}" ./...
 tests/load/run.sh
 scripts/ci/binary-smoke.sh

@@ -344,3 +344,14 @@ func TestTheCodeInTheTextsIsServed(t *testing.T) {
 		t.Fatalf("a code that nobody serves: %v", err)
 	}
 }
+
+func TestIntakeGWProductionRefusesPendingProtocol(t *testing.T) {
+	t.Setenv("SAUTI_ENV", "production")
+	t.Setenv("SAUTI_CONFIG_DIR", "../../config")
+	t.Setenv("SAUTI_USSD_SERVICE_CODES", "*384*1#")
+	t.Setenv("SAUTI_OP_DSN", "")
+	err := run(slog.New(slog.DiscardHandler))
+	if err == nil || !strings.Contains(err.Error(), "protocol_status") {
+		t.Fatalf("expected pending protocol refusal, got %v", err)
+	}
+}

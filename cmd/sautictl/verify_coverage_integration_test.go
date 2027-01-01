@@ -32,6 +32,7 @@ import (
 // F-47: the check passes on a healthy store, waits for the relay, and names a
 // record that somebody removed or changed, before the relay had it or after.
 func TestVerifyCoverage(t *testing.T) {
+	t.Setenv("SAUTI_ENV", "dev")
 	c := pgtest.Cluster(t)
 	ctx := pgtest.Context(t)
 	pool := func(s pg.Store, role string) *pgxpool.Pool {

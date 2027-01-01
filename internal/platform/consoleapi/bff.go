@@ -24,6 +24,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 
+	"sautihealth.com/sauti/internal/config"
 	"sautihealth.com/sauti/internal/financing"
 	"sautihealth.com/sauti/internal/incident"
 	"sautihealth.com/sauti/internal/location"
@@ -112,6 +113,12 @@ type ServerConfig struct {
 	DeskCallsOn bool
 	// Cases is set with the gated flag ems_phoned_cases only.
 	Cases CaseDesk
+	// Environment is SAUTI_ENV. StartGates is what Reliability and reports show.
+	Environment string
+	StartGates  config.StartGates
+	// CapabilityAwareForwarding is this console process's loaded gated flag of
+	// the same name. It is not a live reading of dispatch-worker. The flag stays off.
+	CapabilityAwareForwarding bool
 }
 
 // Handler serves the console. Register Close with the server's RegisterOnShutdown:
@@ -156,8 +163,11 @@ func NewHandler(cfg ServerConfig) (*Handler, error) {
 	svc := NewService(cfg)
 	svc.metrics = m
 
-	cookieName := "sauti_session"
-	txCookieName := "sauti_oidc_tx"
+	// ASVS 5.0.0 3.3.1: Secure, and a prefix. Production uses __Host- (3.3.3).
+	// The laboratory uses __Secure-, because a browser on plain HTTP would
+	// refuse a __Host- cookie that is not from a secure context on every stack.
+	cookieName := "__Secure-sauti_session"
+	txCookieName := "__Secure-sauti_oidc_tx"
 	if cfg.SecureCookies {
 		cookieName = "__Host-sauti_session"
 		txCookieName = "__Host-sauti_oidc_tx"
@@ -669,6 +679,9 @@ func (b *bff) handleLogout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	b.setSessionCookie(w, "", time.Time{}, -1)
+	// Cookies only: the console keeps its theme in localStorage, and that is
+	// not a session secret.
+	w.Header().Set("Clear-Site-Data", `"cookies"`)
 	if b.cfg.OIDC != nil {
 		if endURL, err := b.cfg.OIDC.EndSessionURL(r.Context()); err == nil && endURL != "" {
 			writeJSON(w, http.StatusOK, map[string]any{
@@ -842,10 +855,20 @@ func (b *bff) handleOpsSnapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reg := b.cfg.Metrics
+	flagsOn := b.cfg.StartGates.GatedFlagsOn
+	if flagsOn == nil {
+		flagsOn = []string{}
+	}
 	out := map[string]any{
 		"observed_only":           true,
 		"modelled_health_impact":  false,
 		"audit_pipeline_separate": true,
+		"environment":             b.cfg.Environment,
+		"laboratory":              config.Laboratory(b.cfg.Environment, b.cfg.StartGates),
+		"production_ready":        b.cfg.StartGates.ProductionReady,
+		"protocol_status":         b.cfg.StartGates.ProtocolStatus,
+		"gated_flags_on":          flagsOn,
+		"speech_assist":           b.cfg.StartGates.SpeechAssist,
 		"console": map[string]any{
 			"rpc_requests":   metricValue(reg, "sauti_console_rpc_requests_total"),
 			"rpc_errors":     metricValue(reg, "sauti_console_rpc_errors_total"),
@@ -968,7 +991,7 @@ func spaHandler(dir string) http.Handler {
 		}
 		if info, err := root.Stat(rel); err == nil && !info.IsDir() {
 			if rel == "index.html" {
-				w.Header().Set("Cache-Control", "no-cache")
+				w.Header().Set("Cache-Control", "no-store")
 			}
 			fs.ServeHTTP(w, r)
 			return
@@ -977,7 +1000,7 @@ func spaHandler(dir string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Cache-Control", "no-store")
 		http.ServeFileFS(w, r, root.FS(), "index.html")
 	})
 }

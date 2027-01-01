@@ -18,7 +18,7 @@ By the end you will have run the test suites against a real PostgreSQL 18 and wa
 scripts/ci/unit.sh
 ```
 
-Without a C compiler the race detector is skipped. CI runs it.
+The unit script requires a C compiler so that the race detector runs ([ADR-0081](../adr/ADR-0081-production-store-tls-and-runtime-bounds.md)).
 
 ## 3. Integration tests and the M0 demo
 

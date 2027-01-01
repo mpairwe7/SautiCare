@@ -14,7 +14,6 @@ import (
 
 	"sautihealth.com/sauti/internal/incident"
 	"sautihealth.com/sauti/internal/intake"
-	"sautihealth.com/sauti/internal/platform/pg"
 	"sautihealth.com/sauti/internal/platform/pg/opstore"
 )
 
@@ -52,7 +51,7 @@ func cmdEscalations(ctx context.Context, args []string, out io.Writer) error {
 	if *dsn == "" {
 		return errors.New("--dsn or SAUTI_DSN is required")
 	}
-	pool, err := pg.Connect(ctx, *dsn, "sautictl", 2)
+	pool, err := connectStore(ctx, *dsn, "sautictl", 2)
 	if err != nil {
 		return err
 	}
@@ -145,7 +144,7 @@ func cmdEscalateHandover(ctx context.Context, args []string, out io.Writer) erro
 	if *reason != incident.ReasonVoiceHandedOver && *reason != incident.ReasonSilentCaller {
 		return fmt.Errorf("--reason must be %s or %s", incident.ReasonVoiceHandedOver, incident.ReasonSilentCaller)
 	}
-	pool, err := pg.Connect(ctx, *dsn, "sautictl", 2)
+	pool, err := connectStore(ctx, *dsn, "sautictl", 2)
 	if err != nil {
 		return err
 	}

@@ -240,3 +240,14 @@ func TestTheRelayDoesNotStartWithAValueItCannotRunWith(t *testing.T) {
 		t.Fatalf("started: %v", err)
 	}
 }
+
+func TestOutboxRelayProductionRefusesPendingProtocol(t *testing.T) {
+	t.Setenv("SAUTI_ENV", "production")
+	t.Setenv("SAUTI_CONFIG_DIR", "../../config")
+	t.Setenv("SAUTI_OP_DSN", "")
+	t.Setenv("SAUTI_AUDIT_DSN", "")
+	err := run(slog.New(slog.DiscardHandler))
+	if err == nil || !strings.Contains(err.Error(), "protocol_status") {
+		t.Fatalf("expected pending protocol refusal, got %v", err)
+	}
+}

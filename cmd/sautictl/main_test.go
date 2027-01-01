@@ -240,6 +240,7 @@ func TestHelpSucceeds(t *testing.T) {
 
 // F-49: the DSN may come from SAUTI_DSN, and help never prints it.
 func TestTheDSNFromTheEnvironmentIsNotPrinted(t *testing.T) {
+	t.Setenv("SAUTI_ENV", "dev")
 	t.Setenv("SAUTI_DSN", "postgres://op:hunter2@127.0.0.1:1/x")
 	fs := flags("x")
 	var help bytes.Buffer

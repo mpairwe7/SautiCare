@@ -329,14 +329,15 @@ func (a *app) coordinate(st *stack) {
 			return
 		case <-t.C:
 		}
-		b, err := st.readBoard(st.ctx, a.cfg, a.gaz)
+		cfg, gaz, geo := a.files()
+		b, err := st.readBoard(st.ctx, cfg, gaz)
 		if err != nil {
 			if st.ctx.Err() == nil {
 				a.log.Warn("demo: coordination could not read the board", "err", err)
 			}
 			continue
 		}
-		for _, m := range st.coord.due(b, time.Now(), st.phones, a.gaz, a.geo) {
+		for _, m := range st.coord.due(b, time.Now(), st.phones, gaz, geo) {
 			st.sink.add(m.to, m.text)
 		}
 		a.arrivalTick(st, b, time.Now().UTC())
@@ -428,7 +429,8 @@ func (a *app) share(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &q) {
 		return
 	}
-	p, id, err := checkShare(q, st.phones, a.gaz, a.geo)
+	_, gaz, geo := a.files()
+	p, id, err := checkShare(q, st.phones, gaz, geo)
 	if err == nil {
 		var ok bool
 		if ok, err = st.accepted(r.Context(), p, id); err == nil && !ok {
@@ -437,9 +439,9 @@ func (a *app) share(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		fix := location.Point{Lat: q.Lat, Lon: q.Lon}
-		lm := nearestLandmark(a.gaz, fix)
+		lm := nearestLandmark(gaz, fix)
 		st.coord.put(id.String(), vhtShare{vht: p.Handle, facility: q.Facility, landmark: lm.ID, point: fix, number: p.Number, via: viaApp, at: time.Now().UTC()})
-		name, ward := landmarkNames(a.gaz, lm.ID)
+		name, ward := landmarkNames(gaz, lm.ID)
 		var to string
 		if to, err = st.transporterOn(r.Context(), id); err == nil {
 			writeJSON(w, http.StatusOK, map[string]string{"landmark": name, "ward": ward, "transporter": to})
@@ -574,7 +576,8 @@ func (m *menuSession) show(screen, prompt string, opts [][2]string) sim.Screen {
 
 // job finds the responder's open job: the incident whose alert they accepted.
 func (m *menuSession) job(ctx context.Context) (boardIncident, bool, error) {
-	b, err := m.st.readBoard(ctx, m.a.cfg, m.a.gaz)
+	cfg, gaz, _ := m.a.files()
+	b, err := m.st.readBoard(ctx, cfg, gaz)
 	if err != nil {
 		return boardIncident{}, false, err
 	}
@@ -620,7 +623,8 @@ func (m *menuSession) root(ctx context.Context) (sim.Screen, error) {
 	} else {
 		vht, _ := pair(inc)
 		if s, ok := m.st.coord.get(inc.ID); ok && vht != "" {
-			lm, _ := landmarkNames(m.a.gaz, s.landmark)
+			_, gaz, _ := m.a.files()
+			lm, _ := landmarkNames(gaz, s.landmark)
 			head += fmt.Sprintf("\n%s: near %s", vht, lm)
 		} else if vht != "" {
 			head += "\n" + vht + " is coming"
@@ -699,7 +703,8 @@ func arrivedRoles(inc boardIncident) map[string]bool {
 
 func (m *menuSession) facilityScreen() sim.Screen {
 	var opts [][2]string
-	for _, f := range m.a.gaz.Facilities {
+	_, gaz, _ := m.a.files()
+	for _, f := range gaz.Facilities {
 		opts = append(opts, [2]string{f.ID, f.Name.EN})
 	}
 	return m.show(mFacility, "PENDING-RESPONDER Which health facility do you work at?", opts)
@@ -707,7 +712,8 @@ func (m *menuSession) facilityScreen() sim.Screen {
 
 func (m *menuSession) wardScreen() sim.Screen {
 	var opts [][2]string
-	for _, w := range m.a.gaz.Wards {
+	_, gaz, _ := m.a.files()
+	for _, w := range gaz.Wards {
 		opts = append(opts, [2]string{w.ID, w.Name.EN})
 	}
 	return m.show(mWard, "PENDING-RESPONDER Which ward are you in?", opts)
@@ -715,7 +721,8 @@ func (m *menuSession) wardScreen() sim.Screen {
 
 // landmarkScreen lists the ward's menu landmarks, as the caller's screen 7.
 func (m *menuSession) landmarkScreen() sim.Screen {
-	return m.show(mLandmark, "PENDING-RESPONDER Nearest place to you?", menuLandmarks(m.a.gaz, m.ward))
+	_, gaz, _ := m.a.files()
+	return m.show(mLandmark, "PENDING-RESPONDER Nearest place to you?", menuLandmarks(gaz, m.ward))
 }
 
 func menuLandmarks(gaz location.File, ward string) [][2]string {
@@ -735,8 +742,9 @@ func menuLandmarks(gaz location.File, ward string) [][2]string {
 
 // destScreen lists the facilities, nearest the patient first.
 func (m *menuSession) destScreen() sim.Screen {
-	fs := slices.Clone(m.a.gaz.Facilities)
-	if at, ok := patientPoint(m.inc, m.a.gaz, m.a.geo); ok {
+	_, gaz, geo := m.a.files()
+	fs := slices.Clone(gaz.Facilities)
+	if at, ok := patientPoint(m.inc, gaz, geo); ok {
 		slices.SortStableFunc(fs, func(a, b location.Facility) int {
 			return cmp.Compare(distanceM(at, a.Point), distanceM(at, b.Point))
 		})
@@ -751,7 +759,8 @@ func (m *menuSession) destScreen() sim.Screen {
 // finishShare stores the VHT's share, chosen on the menu.
 func (m *menuSession) finishShare(ctx context.Context, landmarkID string) sim.Screen {
 	var point location.Point
-	for _, l := range m.a.gaz.Landmarks {
+	_, gaz, _ := m.a.files()
+	for _, l := range gaz.Landmarks {
 		if l.ID == landmarkID {
 			point = l.Point
 		}
@@ -764,7 +773,7 @@ func (m *menuSession) finishShare(ctx context.Context, landmarkID string) sim.Sc
 		return end("PENDING-RESPONDER Sauti: that incident is no longer open.")
 	}
 	m.st.coord.put(m.inc.ID, vhtShare{vht: m.p.Handle, facility: m.facility, landmark: landmarkID, point: point, number: m.number, via: viaUSSD, at: time.Now().UTC()})
-	lm, ward := landmarkNames(m.a.gaz, landmarkID)
+	lm, ward := landmarkNames(gaz, landmarkID)
 	if to, err := m.st.transporterOn(ctx, id); err == nil && to != "" {
 		return end(fmt.Sprintf("PENDING-RESPONDER Sent to %s: you are near %s, %s.", to, lm, ward))
 	}
@@ -774,7 +783,8 @@ func (m *menuSession) finishShare(ctx context.Context, landmarkID string) sim.Sc
 // record records a step through progress.go, as a smartphone does.
 func (m *menuSession) record(ctx context.Context, step, facility string) sim.Screen {
 	q := progressRequest{Phone: m.p.Handle, Incident: m.inc.ID, Step: step, Facility: facility}
-	p, id, err := checkProgress(q, m.st.phones, m.a.gaz)
+	_, gaz, _ := m.a.files()
+	p, id, err := checkProgress(q, m.st.phones, gaz)
 	if err == nil {
 		_, err = m.st.recordProgress(ctx, p, id, q)
 	}
@@ -795,6 +805,6 @@ func (m *menuSession) record(ctx context.Context, step, facility string) sim.Scr
 	case stepDeparted:
 		return end(fmt.Sprintf("PENDING-RESPONDER %s: on the way to the facility.", m.inc.Reference))
 	default:
-		return end(fmt.Sprintf("PENDING-RESPONDER Handed over at %s. Job complete, thank you.", facilityName(m.a.gaz, facility)))
+		return end(fmt.Sprintf("PENDING-RESPONDER Handed over at %s. Job complete, thank you.", facilityName(gaz, facility)))
 	}
 }

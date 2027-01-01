@@ -29,6 +29,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 
+	"sautihealth.com/sauti/internal/config"
 	"sautihealth.com/sauti/internal/consent"
 	"sautihealth.com/sauti/internal/crypto"
 	"sautihealth.com/sauti/internal/dispatch"
@@ -371,11 +372,11 @@ func loginCookie(t *testing.T, baseURL, role string) *http.Cookie {
 		t.Fatalf("dev-login status %d", resp.StatusCode)
 	}
 	for _, c := range resp.Cookies() {
-		if c.Name == "sauti_session" {
+		if strings.HasSuffix(c.Name, "sauti_session") {
 			return c
 		}
 	}
-	t.Fatal("missing sauti_session cookie")
+	t.Fatal("missing session cookie")
 	return nil
 }
 
@@ -401,6 +402,11 @@ func TestConsoleAPISecurityRBACRevealAndStream(t *testing.T) {
 		StreamPollInterval:   15 * time.Millisecond,
 		StreamKeepAlive:      200 * time.Millisecond,
 		SessionCheckInterval: 20 * time.Millisecond,
+		Environment:          "dev",
+		StartGates: config.StartGates{
+			ProtocolStatus: "pending",
+			GatedFlagsOn:   []string{},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -418,8 +424,9 @@ func TestConsoleAPISecurityRBACRevealAndStream(t *testing.T) {
 	if unauthResp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("expected 401 unauthenticated, got %d", unauthResp.StatusCode)
 	}
-	if !strings.Contains(unauthResp.Header.Get("Content-Security-Policy"), "default-src 'self'") {
-		t.Fatalf("missing strict CSP header: %q", unauthResp.Header.Get("Content-Security-Policy"))
+	csp := unauthResp.Header.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "default-src 'self'") || !strings.Contains(csp, "object-src 'none'") || !strings.Contains(csp, "base-uri 'none'") {
+		t.Fatalf("missing strict CSP header: %q", csp)
 	}
 	if got := unauthResp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
 		t.Fatalf("expected X-Content-Type-Options: nosniff, got %q", got)
@@ -527,6 +534,14 @@ func TestConsoleAPISecurityRBACRevealAndStream(t *testing.T) {
 	}
 	if obsOpsBody["modelled_health_impact"] != false || obsOpsBody["observed_only"] != true {
 		t.Fatalf("ops snapshot must stay observed-only: %+v", obsOpsBody)
+	}
+	if obsOpsBody["environment"] != "dev" || obsOpsBody["protocol_status"] != "pending" ||
+		obsOpsBody["production_ready"] != false || obsOpsBody["speech_assist"] != false ||
+		obsOpsBody["laboratory"] != true {
+		t.Fatalf("ops snapshot must show laboratory start gates: %+v", obsOpsBody)
+	}
+	if flags, ok := obsOpsBody["gated_flags_on"].([]any); !ok || len(flags) != 0 {
+		t.Fatalf("ops snapshot gated_flags_on = %#v", obsOpsBody["gated_flags_on"])
 	}
 	piCookie := loginCookie(t, srv.URL, "pi")
 	piClient := sautiv1connect.NewConsoleServiceClient(connect.NewClient(
@@ -663,6 +678,9 @@ func TestConsoleAPISecurityRBACRevealAndStream(t *testing.T) {
 	repRes, err := coordClient2.GetMoHReport(context.Background(), &v1.GetMoHReportRequest{FiscalYear: "FY2026/27"})
 	if err != nil || !repRes.GetObservedOnly() || repRes.GetOutcomesAvailable() {
 		t.Fatalf("GetMoHReport unexpected: %+v err=%v", repRes, err)
+	}
+	if !strings.Contains(repRes.GetDisclaimer(), "Laboratory analytics") || !strings.Contains(repRes.GetDisclaimer(), "Protocol pending") {
+		t.Fatalf("GetMoHReport disclaimer missing laboratory start gates: %q", repRes.GetDisclaimer())
 	}
 	coordOps, err := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/ops/snapshot", nil)
 	if err != nil {
@@ -850,7 +868,7 @@ func TestOIDCCallbackRejectsMixupIssAndImplicitTokens(t *testing.T) {
 			t.Fatal("missing state in redirect URL")
 		}
 		for _, c := range loginResp.Cookies() {
-			if c.Name == "sauti_oidc_tx" {
+			if strings.HasSuffix(c.Name, "sauti_oidc_tx") {
 				tx = c
 			}
 		}
@@ -953,7 +971,7 @@ func TestWatchBoardExpiryReturnsUnauthenticated(t *testing.T) {
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 
-	cookie := &http.Cookie{Name: "sauti_session", Value: "test-tok"}
+	cookie := &http.Cookie{Name: "__Secure-sauti_session", Value: "test-tok"}
 	client := sautiv1connect.NewConsoleServiceClient(connect.NewClient(
 		connecthttp.NewTransport(&http.Client{Transport: cookieRT{cookie: cookie}}, srv.URL, connecthttp.WithProtoJSON()),
 	))
@@ -1003,6 +1021,11 @@ func TestGetFinancingSummaryMarksRBFPending(t *testing.T) {
 			TrainingCostPerResponderUG: 50000,
 		},
 		HasCostRates: true,
+		Environment:  "dev",
+		StartGates: config.StartGates{
+			ProtocolStatus: "pending",
+			GatedFlagsOn:   []string{},
+		},
 	})
 	ctx := oidc.WithPrincipal(context.Background(), oidc.Principal{
 		StaffID: uuid.NewV7(),
@@ -1017,6 +1040,9 @@ func TestGetFinancingSummaryMarksRBFPending(t *testing.T) {
 	}
 	if !strings.Contains(res.GetDisclaimer(), "M3 arrival corroboration is pending") {
 		t.Fatalf("expected disclaimer to flag pending M3 RBF corroboration, got %q", res.GetDisclaimer())
+	}
+	if !strings.Contains(res.GetDisclaimer(), "Laboratory analytics") {
+		t.Fatalf("financing disclaimer missing laboratory start gates: %q", res.GetDisclaimer())
 	}
 }
 
@@ -1148,7 +1174,7 @@ func TestStepUpAuthTrustedProxiesAndBackchannelLogout(t *testing.T) {
 		ExpiresAt:     now.Add(time.Hour),
 		IdleExpiresAt: now.Add(30 * time.Minute),
 	}
-	cookie := &http.Cookie{Name: "sauti_session", Value: rawTok}
+	cookie := &http.Cookie{Name: "__Secure-sauti_session", Value: rawTok}
 	cl := sautiv1connect.NewConsoleServiceClient(connect.NewClient(
 		connecthttp.NewTransport(&http.Client{Transport: cookieRT{cookie: cookie}}, srv.URL, connecthttp.WithProtoJSON()),
 	))
@@ -1263,7 +1289,7 @@ func TestUnattendedCallsDoNotExtendTheSession(t *testing.T) {
 	for _, unattended := range []bool{false, true} {
 		req := httptest.NewRequest(http.MethodPost, sautiv1connect.ConsoleServiceGetIncidentProcedure, strings.NewReader(`{}`))
 		req.Header.Set("Content-Type", "application/json")
-		req.AddCookie(&http.Cookie{Name: "sauti_session", Value: "test-tok"})
+		req.AddCookie(&http.Cookie{Name: "__Secure-sauti_session", Value: "test-tok"})
 		if unattended {
 			req.Header.Set("Sauti-Unattended", "1")
 		}
@@ -1283,7 +1309,7 @@ func TestSessionSaysHowLongItLastsWithoutActivity(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/auth/session", nil)
-	req.AddCookie(&http.Cookie{Name: "sauti_session", Value: "test-tok"})
+	req.AddCookie(&http.Cookie{Name: "__Secure-sauti_session", Value: "test-tok"})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	var got struct {
@@ -1315,7 +1341,7 @@ func TestSessionStoreFailureIsNotASignOut(t *testing.T) {
 	}
 	srv := httptest.NewServer(obshttp.Wrap(h, obshttp.Options{Registry: reg, Service: "console-api"})) // as cmd/console-api does
 	defer srv.Close()
-	cookie := &http.Cookie{Name: "sauti_session", Value: "test-tok"}
+	cookie := &http.Cookie{Name: "__Secure-sauti_session", Value: "test-tok"}
 
 	for _, path := range []string{"/auth/session", "/api/v1/ops/snapshot"} {
 		req, _ := http.NewRequest(http.MethodGet, srv.URL+path, nil)
